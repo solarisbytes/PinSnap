@@ -159,4 +159,11 @@ PerformanceSignpost.emitEvent("CaptureHotKeyPressed")
 - [ ] 未提交 `.build`、`.xcodeproj`、证书、用户配置或测试敏感截图。
 - [ ] 需求或工程规范变化已同步对应文档（产品规则不改写进 `AGENTS.md`）。
 
-CI 与 Release 流水线统一使用 `macos-latest` runner（GitHub 官方稳定别名，当前指向 macOS 26；随官方镜像滚动升级工具链），CI 额外执行 Release build 验证编译。由于工具链随 `macos-latest` 滚动升级，版本标签升级后须关注新 Xcode/Swift 编译器在 warnings-as-errors 下的告警。工程配置声明 Xcode 16.0 兼容级别；本地可以使用更高 Xcode 版本，但若引入更高版本独有的工程对象格式，需评估 CI 与协作者的最低 Xcode 版本。
+CI 与 Release 流水线统一使用仓库自托管 runner（标签 `[self-hosted, macOS, ARM64]`，当前为所有者 Mac 上的 `lujin-mac-pinsnap`，避免 GitHub 托管 `macos-*` 池容量排队导致无法合并或发版），工具链随本机 Xcode 更新。自托管 runner 安装于 `~/actions-runners/pinsnap`，以 launchd 服务运行（管理命令：`~/actions-runners/pinsnap/svc.sh start|stop|status`）；需保持该机器开机且已登录才能执行流水线。CI 额外执行 Release build 验证编译。
+
+自托管 runner 安全与分支保护约束：
+
+- **禁止 fork PR 在自托管 runner 上执行代码**：`ci.yml` 的 `verify` job 必须保留条件 `if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository`（fork PR 的 job 会被跳过而不在本机运行，因此也不要把外部贡献者的 fork PR 当作已完成完整测试）。不得为了让 fork PR 跑测试而移除该条件，除非将测试拆回 GitHub 托管 runner。
+- **分支保护保留逃生口**：`main` 保留 `verify` 必需状态检查（`strict=true`）与 PR 合并要求，但关闭 `enforce_admins`，以便在自托管 runner 离线等异常情况下管理员可通过 `--admin` 紧急合并。
+
+工程配置声明 Xcode 16.0 兼容级别；本机可以使用更高 Xcode 版本，但若引入更高版本独有的工程对象格式，需评估协作者的最低 Xcode 版本，并在本机升级 Xcode 后留意 warnings-as-errors 下的新告警。

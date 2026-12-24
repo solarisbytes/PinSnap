@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   package-and-release:
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 40
 
     steps:
