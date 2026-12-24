@@ -2,10 +2,13 @@ import AppKit
 
 @MainActor
 final class CaptureSession {
-    enum FinishReason {
+    enum FinishReason: Equatable {
         case copy
         case pin
         case cancel
+        case colorPick(String)
+        case ocrCopy
+        case savePNG
     }
 
     let screenFrame: CGRect
@@ -15,17 +18,46 @@ final class CaptureSession {
 
     private(set) var isFinished = false
     var onFinish: ((CaptureSession, FinishReason) -> Void)?
+    var onRequestSavePNG: ((CaptureSession) -> Void)?
+    var onRequestOCR: ((CaptureSession) -> Void)?
 
-    init(screenFrame: CGRect, image: CGImage) {
+    init(
+        screenFrame: CGRect,
+        image: CGImage,
+        magnifierEnabled: Bool = true,
+        windowCandidates: [CGRect] = []
+    ) {
         self.screenFrame = screenFrame
         self.image = image
-        let view = SelectionView(image: image, screenSize: screenFrame.size)
+        let view = SelectionView(
+            image: image,
+            screenSize: screenFrame.size,
+            magnifierEnabled: magnifierEnabled,
+            windowCandidates: windowCandidates
+        )
         selectionView = view
         overlayWindow = OverlayWindow(screenFrame: screenFrame, contentView: view)
 
         view.onCancel = { [weak self] in self?.finish(reason: .cancel) }
         view.onConfirmCopy = { [weak self] in self?.finish(reason: .copy) }
         view.onPinSelection = { [weak self] in self?.finish(reason: .pin) }
+        view.onPickColor = { [weak self] hex in self?.finish(reason: .colorPick(hex)) }
+        view.onSavePNG = { [weak self] in
+            guard let self else { return }
+            guard selectionView.hasValidSelection else {
+                selectionView.showHint("请先选择截图区域")
+                return
+            }
+            onRequestSavePNG?(self)
+        }
+        view.onOCR = { [weak self] in
+            guard let self else { return }
+            guard selectionView.hasValidSelection else {
+                selectionView.showHint("请先选择截图区域")
+                return
+            }
+            onRequestOCR?(self)
+        }
     }
 
     func start() {
@@ -46,19 +78,30 @@ final class CaptureSession {
             screenSize: screenFrame.size,
             imagePixelSize: CGSize(width: image.width, height: image.height)
         )
-        return RenderEngine.renderCrop(image: image, pixelRect: pixelRect)
+        return RenderEngine.render(
+            image: image,
+            pixelRect: pixelRect,
+            screenSize: screenFrame.size,
+            annotations: selectionView.annotations
+        )
     }
 
     /// 所有结束路径的唯一出口；幂等，重复调用只执行一次清理。
     func finish(reason: FinishReason) {
         guard !isFinished else { return }
-        if reason == .copy || reason == .pin, !selectionView.hasValidSelection {
-            selectionView.showHint("请先选择截图区域")
-            return
+        switch reason {
+        case .copy, .pin:
+            if !selectionView.hasValidSelection {
+                selectionView.showHint("请先选择截图区域")
+                return
+            }
+        case .cancel, .colorPick, .ocrCopy, .savePNG:
+            break
         }
         isFinished = true
         overlayWindow.orderOut(nil)
         overlayWindow.close()
         onFinish?(self, reason)
+        selectionView.cleanup()
     }
 }

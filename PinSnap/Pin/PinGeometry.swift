@@ -1,0 +1,147 @@
+import CoreGraphics
+import Foundation
+
+/// 贴图窗口缩放、旋转、透明度与跨屏位置约束的纯几何计算模块。
+enum PinGeometry {
+    static let minScale: CGFloat = 0.1
+    static let maxScale: CGFloat = 10.0
+    static let minOpacity: CGFloat = 0.1
+    static let maxOpacity: CGFloat = 1.0
+    static let maxInitialScreenFraction: CGFloat = 0.8
+    static let cascadeStep: CGFloat = 24
+    static let maxCascadeIndex = 8
+
+    static func clampedScale(_ scale: CGFloat) -> CGFloat {
+        min(max(scale, minScale), maxScale)
+    }
+
+    static func clampedOpacity(_ opacity: CGFloat) -> CGFloat {
+        min(max(opacity, minOpacity), maxOpacity)
+    }
+
+    /// 围绕全局锚点（通常是鼠标指针位置）缩放贴图窗口，保持锚点对应的图像内容点不动。
+    static func zoomedFrame(
+        currentFrame: CGRect,
+        baseSize: CGSize,
+        currentScale: CGFloat,
+        proposedScale: CGFloat,
+        anchorInGlobal: CGPoint
+    ) -> (frame: CGRect, scale: CGFloat) {
+        let clampedCurrent = clampedScale(currentScale)
+        let targetScale = clampedScale(proposedScale)
+        guard abs(targetScale - clampedCurrent) > 0.0001,
+              currentFrame.width > 0, currentFrame.height > 0,
+              baseSize.width > 0, baseSize.height > 0
+        else {
+            return (currentFrame, clampedCurrent)
+        }
+
+        let newSize = CGSize(width: baseSize.width * targetScale, height: baseSize.height * targetScale)
+        let normalizedX = (anchorInGlobal.x - currentFrame.minX) / currentFrame.width
+        let normalizedY = (anchorInGlobal.y - currentFrame.minY) / currentFrame.height
+
+        let newOrigin = CGPoint(
+            x: anchorInGlobal.x - normalizedX * newSize.width,
+            y: anchorInGlobal.y - normalizedY * newSize.height
+        )
+        return (CGRect(origin: newOrigin, size: newSize), targetScale)
+    }
+
+    /// 将旋转 90° 的次数规范化到 0...3。
+    static func normalizedQuarterTurns(_ turns: Int) -> Int {
+        let mod = turns % 4
+        return mod >= 0 ? mod : mod + 4
+    }
+
+    /// 旋转 90° 后保持窗口视觉中心不变，交换宽高。
+    static func rotatedFrame(currentFrame: CGRect) -> CGRect {
+        let center = CGPoint(x: currentFrame.midX, y: currentFrame.midY)
+        let newSize = CGSize(width: currentFrame.height, height: currentFrame.width)
+        return CGRect(
+            x: center.x - newSize.width / 2,
+            y: center.y - newSize.height / 2,
+            width: newSize.width,
+            height: newSize.height
+        )
+    }
+
+    /// 根据原始基准尺寸与旋转次数计算当前 1x point 尺寸。
+    static func rotatedSize(baseSize: CGSize, quarterTurns: Int) -> CGSize {
+        let turns = normalizedQuarterTurns(quarterTurns)
+        if turns == 1 || turns == 3 {
+            return CGSize(width: baseSize.height, height: baseSize.width)
+        }
+        return baseSize
+    }
+
+    /// 剪贴板图像的初始 point 尺寸：按屏幕 scale 换算，并限制在可视区域 80% 以内，保持宽高比。
+    static func initialImagePointSize(
+        pixelSize: CGSize,
+        screenScale: CGFloat,
+        visibleFrame: CGRect
+    ) -> CGSize {
+        let scale = max(screenScale, 1)
+        let rawWidth = max(pixelSize.width / scale, 1)
+        let rawHeight = max(pixelSize.height / scale, 1)
+        let maxWidth = max(visibleFrame.width * maxInitialScreenFraction, 1)
+        let maxHeight = max(visibleFrame.height * maxInitialScreenFraction, 1)
+        let fitRatio = min(1, maxWidth / rawWidth, maxHeight / rawHeight)
+        return CGSize(width: (rawWidth * fitRatio).rounded(), height: (rawHeight * fitRatio).rounded())
+    }
+
+    /// 鼠标所在屏幕中心附近的级联初始位置，避免连续 F3 完全重叠。
+    static func cascadeFrame(
+        size: CGSize,
+        in visibleFrame: CGRect,
+        cascadeIndex: Int
+    ) -> CGRect {
+        let stepIndex = CGFloat(cascadeIndex % (maxCascadeIndex + 1)) - CGFloat(maxCascadeIndex / 2)
+        let offset = stepIndex * cascadeStep
+        let rawOrigin = CGPoint(
+            x: visibleFrame.midX - size.width / 2 + offset,
+            y: visibleFrame.midY - size.height / 2 - offset
+        )
+        let clampedOrigin = CGPoint(
+            x: min(max(rawOrigin.x, visibleFrame.minX), max(visibleFrame.minX, visibleFrame.maxX - size.width)),
+            y: min(max(rawOrigin.y, visibleFrame.minY), max(visibleFrame.minY, visibleFrame.maxY - size.height))
+        )
+        return CGRect(origin: clampedOrigin, size: size)
+    }
+
+    /// 外接显示器断开或参数变化时，将不可见贴图 clamp 回最近可见屏幕。
+    static func clampFrame(_ frame: CGRect, toVisibleScreens visibleFrames: [CGRect]) -> CGRect {
+        guard !visibleFrames.isEmpty else { return frame }
+        let minVisibleOverlap: CGFloat = 24
+        for visible in visibleFrames {
+            let intersection = frame.intersection(visible)
+            let hasWidth = intersection.width >= min(minVisibleOverlap, frame.width)
+            let hasHeight = intersection.height >= min(minVisibleOverlap, frame.height)
+            if !intersection.isNull, hasWidth, hasHeight {
+                return frame
+            }
+        }
+        let target = nearestScreen(to: frame, in: visibleFrames)
+        let width: CGFloat
+        let height: CGFloat
+        if frame.width > 0, frame.height > 0 {
+            let fitRatio = min(1, target.width / frame.width, target.height / frame.height)
+            width = frame.width * fitRatio
+            height = frame.height * fitRatio
+        } else {
+            width = min(frame.width, target.width)
+            height = min(frame.height, target.height)
+        }
+        let originX = min(max(frame.minX, target.minX), max(target.minX, target.maxX - width))
+        let originY = min(max(frame.minY, target.minY), max(target.minY, target.maxY - height))
+        return CGRect(x: originX, y: originY, width: width, height: height)
+    }
+
+    private static func nearestScreen(to frame: CGRect, in screens: [CGRect]) -> CGRect {
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        return screens.min { lhs, rhs in
+            let ld = hypot(center.x - lhs.midX, center.y - lhs.midY)
+            let rd = hypot(center.x - rhs.midX, center.y - rhs.midY)
+            return ld < rd
+        } ?? screens[0]
+    }
+}

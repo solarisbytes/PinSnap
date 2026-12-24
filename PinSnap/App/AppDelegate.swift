@@ -3,6 +3,11 @@ import OSLog
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private enum PrefKey {
+        static let magnifierEnabled = "capture.magnifierEnabled"
+        static let windowSnappingEnabled = "capture.windowSnappingEnabled"
+    }
+
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
         category: "App"
@@ -12,20 +17,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let permissionService = PermissionService()
     private let pasteboardService = PasteboardService()
     private let screenCaptureService = ScreenCaptureService()
+    private let ocrService = OCRService()
+    private let imageSaveService = ImageSaveService()
     private let pinManager = PinManager()
     private let hotKeyManager = HotKeyManager()
     private lazy var captureManager = CaptureManager(
         permissionService: permissionService,
         screenCaptureService: screenCaptureService,
         pasteboardService: pasteboardService,
-        pinManager: pinManager
+        pinManager: pinManager,
+        ocrService: ocrService,
+        imageSaveService: imageSaveService
     )
 
     private var statusBarController: StatusBarController?
     private var shortcutSettingsController: ShortcutSettingsWindowController?
+    private var pinOCRTask: Task<Void, Never>?
+    private var pinOCRRequestID: UInt64 = 0
+    private var isShowingPermissionAlert = false
 
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        loadPreferences()
+        setupPinCallbacks()
         setupCaptureCallbacks()
         setupStatusBar()
 
@@ -37,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.captureManager.startCapture()
         }
         hotKeyManager.onPinHotKey = { [weak self] in
-            self?.handlePinHotKey()
+            self?.handlePinAction()
         }
 
         if !failures.isEmpty {
@@ -49,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_: Notification) {
+        pinOCRTask?.cancel()
         hotKeyManager.stop()
         captureManager.cancelActiveSession()
         pinManager.closeAll()
@@ -62,6 +77,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    private func loadPreferences() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: PrefKey.magnifierEnabled) != nil {
+            captureManager.isMagnifierEnabled = defaults.bool(forKey: PrefKey.magnifierEnabled)
+        }
+        if defaults.object(forKey: PrefKey.windowSnappingEnabled) != nil {
+            captureManager.isWindowSnappingEnabled = defaults.bool(forKey: PrefKey.windowSnappingEnabled)
+        }
+    }
+
+    private func setupPinCallbacks() {
+        pinManager.onCopyImage = { [weak self] image, pointSize in
+            if self?.pasteboardService.writeImage(image, pointSize: pointSize) == false {
+                self?.showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+            }
+        }
+        pinManager.onCopyText = { [weak self] text in
+            if self?.pasteboardService.writeString(text) == false {
+                self?.showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+            }
+        }
+        pinManager.onSavePNG = { [weak self] image in
+            guard let self else { return }
+            if case let .failed(message) = imageSaveService.savePNG(image) {
+                showAlert(title: "保存失败", message: message)
+            }
+        }
+        pinManager.onOCR = { [weak self] image in
+            self?.runPinOCR(on: image)
+        }
+        pinManager.onMouseThroughChanged = { [weak self] in
+            self?.statusBarController?.refreshMenu()
+        }
+    }
+
+    private func runPinOCR(on image: CGImage) {
+        pinOCRTask?.cancel()
+        pinOCRRequestID &+= 1
+        let requestID = pinOCRRequestID
+        statusBarController?.showTransientStatusTooltip("正在识别贴图文字…")
+        pinOCRTask = Task { [weak self, ocrService] in
+            guard let self else { return }
+            defer {
+                if self.pinOCRRequestID == requestID {
+                    self.pinOCRTask = nil
+                }
+            }
+            do {
+                let text = try await ocrService.recognizeText(in: image)
+                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+                if pasteboardService.writeString(text) {
+                    statusBarController?.showTransientStatusTooltip("已识别并复制文字")
+                } else {
+                    showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+                }
+            } catch is CancellationError {
+                return
+            } catch OCRError.noTextFound {
+                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+                statusBarController?.showTransientStatusTooltip("未识别到文字，剪贴板未修改")
+            } catch {
+                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+                showAlert(title: "文字识别失败", message: "无法识别该贴图中的文字，请重试。")
+            }
+        }
+    }
+
     private func setupCaptureCallbacks() {
         captureManager.onPermissionDenied = { [weak self] in
             // 避免在 Carbon 热键回调栈内与系统权限弹窗叠加同步 runModal。
@@ -72,56 +154,99 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.onCaptureError = { [weak self] message in
             self?.showAlert(title: "截图未完成", message: message)
         }
+        captureManager.onStatusMessage = { [weak self] message in
+            self?.statusBarController?.showTransientStatusTooltip(message)
+        }
     }
 
     private func setupStatusBar() {
         let controller = StatusBarController()
         controller.stateProvider = { [weak self] in
-            StatusMenuState(
-                captureShortcut: self?.shortcutStore.captureShortcut ?? .defaultCapture,
-                pinShortcut: self?.shortcutStore.pinShortcut ?? .defaultPin,
-                permissionGranted: self?.permissionService.isGranted ?? false,
-                hasActiveSession: self?.captureManager.activeSession != nil
+            self?.currentMenuState() ?? StatusMenuState(
+                captureShortcut: .defaultCapture,
+                pinShortcut: .defaultPin,
+                permissionGranted: false,
+                hasActiveSession: false
             )
         }
         controller.onCapture = { [weak self] in self?.captureManager.startCapture() }
-        controller.onPin = { [weak self] in
-            guard let self else { return }
-            if captureManager.activeSession != nil {
-                captureManager.pinCurrentSelection()
-            } else {
-                showAlert(title: "剪贴板贴图", message: "剪贴板直接贴图将在阶段 2 提供。当前可在截图框选后按 F3 或选择菜单“贴图”将选区贴到屏幕。")
-            }
-        }
+        controller.onPin = { [weak self] in self?.handlePinAction() }
         controller.onCancelCapture = { [weak self] in self?.captureManager.cancelActiveSession() }
-        controller.onRestoreMouseEvents = { [weak self] in
-            guard let self else { return }
-            let restoredCount = pinManager.restoreAllMouseEvents()
-            logger.info("恢复鼠标穿透交互完成，恢复贴图数量: \(restoredCount, privacy: .public)")
-            statusBarController?.refreshMenu()
-        }
+        controller.onRestoreMouseEvents = { [weak self] in self?.restoreAllMouseEvents() }
+        controller.onToggleMagnifier = { [weak self] in self?.toggleMagnifier() }
+        controller.onToggleWindowSnapping = { [weak self] in self?.toggleWindowSnapping() }
         controller.onOpenShortcutSettings = { [weak self] in self?.openShortcutSettings() }
         controller.onOpenPermissionSettings = { [weak self] in self?.openPermissionSettings() }
-        controller.onCheckPermission = { [weak self] in
-            guard let self else { return }
-            statusBarController?.refreshMenu()
-            if permissionService.isGranted {
-                showAlert(title: "权限已生效", message: "屏幕录制权限已开启，可以正常使用截图功能。")
-            } else {
-                showPermissionGuideAlert()
-            }
-        }
+        controller.onCheckPermission = { [weak self] in self?.checkPermission() }
         controller.onQuit = { NSApp.terminate(nil) }
         statusBarController = controller
     }
 
-    private func handlePinHotKey() {
+    private func currentMenuState() -> StatusMenuState {
+        StatusMenuState(
+            captureShortcut: shortcutStore.captureShortcut,
+            pinShortcut: shortcutStore.pinShortcut,
+            permissionGranted: permissionService.isGranted,
+            hasActiveSession: captureManager.activeSession != nil,
+            mouseTransparentCount: pinManager.mouseTransparentCount,
+            magnifierEnabled: captureManager.isMagnifierEnabled,
+            windowSnappingEnabled: captureManager.isWindowSnappingEnabled
+        )
+    }
+
+    private func restoreAllMouseEvents() {
+        let restoredCount = pinManager.restoreAllMouseEvents()
+        logger.info("恢复鼠标穿透交互完成，恢复贴图数量: \(restoredCount, privacy: .public)")
+        statusBarController?.showTransientStatusTooltip(
+            restoredCount > 0 ? "已恢复 \(restoredCount) 个贴图交互" : "没有需要恢复的穿透贴图"
+        )
+        statusBarController?.refreshMenu()
+    }
+
+    private func toggleMagnifier() {
+        let next = !captureManager.isMagnifierEnabled
+        captureManager.isMagnifierEnabled = next
+        UserDefaults.standard.set(next, forKey: PrefKey.magnifierEnabled)
+        statusBarController?.refreshMenu()
+    }
+
+    private func toggleWindowSnapping() {
+        let next = !captureManager.isWindowSnappingEnabled
+        captureManager.isWindowSnappingEnabled = next
+        UserDefaults.standard.set(next, forKey: PrefKey.windowSnappingEnabled)
+        statusBarController?.refreshMenu()
+    }
+
+    private func checkPermission() {
+        statusBarController?.refreshMenu()
+        if permissionService.isGranted {
+            showAlert(title: "权限已生效", message: "屏幕录制权限已开启，可以正常使用截图功能。")
+        } else {
+            showPermissionGuideAlert()
+        }
+    }
+
+    private func handlePinAction() {
         if captureManager.activeSession != nil {
             captureManager.pinCurrentSelection()
-        } else {
-            // 剪贴板图像/颜色/文本贴图属于阶段 2 范围。
-            logger.info("非截图状态下的剪贴板贴图属于阶段 2，本次忽略 F3")
+            return
         }
+        if captureManager.isCapturingTransition {
+            return
+        }
+        guard let payload = pasteboardService.readPinPayload() else {
+            statusBarController?.showTransientStatusTooltip("剪贴板中没有可贴图的内容")
+            logger.info("剪贴板为空或不支持，未创建贴图")
+            return
+        }
+        let mouseLocation = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
+            ?? NSScreen.main ?? NSScreen.screens.first
+        else {
+            showAlert(title: "贴图失败", message: "未找到可用显示器。")
+            return
+        }
+        pinManager.addClipboardPin(payload: payload, on: screen)
     }
 
     private func openShortcutSettings() {
@@ -180,6 +305,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showPermissionGuideAlert() {
+        guard !isShowingPermissionAlert else { return }
+        isShowingPermissionAlert = true
+        defer { isShowingPermissionAlert = false }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "需要屏幕录制权限"
