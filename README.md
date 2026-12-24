@@ -16,8 +16,6 @@ Lightweight native macOS screenshot and pinning tool built with AppKit and Scree
 brew install --cask solarisbytes/tap/pinsnap
 ```
 
-> Available once the first stable GitHub Release is published.
-
 ### One-line Script
 
 Install the latest stable release from GitHub Releases (no `sudo` required):
@@ -47,7 +45,14 @@ make install INSTALL_DIR=~/Applications # user directory
 
 > **Note:** Builds are currently ad hoc signed and not notarized. If macOS blocks the first launch, right-click `PinSnap.app` and choose **Open**. If Screen Recording permission stops working after an update or rebuild, remove the old entry in System Settings and re-grant it.
 
-To uninstall, delete `PinSnap.app`.
+To uninstall, delete `PinSnap.app` or run:
+
+```bash
+make uninstall                            # removes /Applications/PinSnap.app
+make uninstall INSTALL_DIR=~/Applications # removes from a custom directory
+```
+
+Uninstall also clears preferences and removes the app container `~/Library/Containers/io.github.solarisbytes.PinSnap` when permitted. macOS protects container folders in Terminal without Full Disk Access; in that case an empty container folder may remain harmlessly and can be deleted in Finder. Screen Recording permission entries in System Settings are managed by macOS and can be removed there if desired.
 
 ## Development
 

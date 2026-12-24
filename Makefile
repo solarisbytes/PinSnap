@@ -1,4 +1,4 @@
-.PHONY: help bootstrap generate format lint check lint-ci build run dev install analyze test release verify hooks
+.PHONY: help bootstrap generate format lint check lint-ci build run dev install uninstall analyze test release verify hooks
 
 INSTALL_DIR ?= /Applications
 
@@ -36,6 +36,9 @@ dev: ## 监听源码变化，自动重编译并重启 PinSnap（Ctrl+C 停止）
 
 install: ## 编译 Release 并安装到 INSTALL_DIR（默认 /Applications）
 	./Scripts/install.sh "$(INSTALL_DIR)"
+
+uninstall: ## 从 INSTALL_DIR 卸载 PinSnap.app 并清理本地偏好设置
+	./Scripts/uninstall.sh "$(INSTALL_DIR)"
 
 analyze: ## 运行 Xcode 静态分析
 	./Scripts/analyze.sh

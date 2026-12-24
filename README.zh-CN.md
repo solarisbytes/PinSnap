@@ -47,7 +47,14 @@ make install INSTALL_DIR=~/Applications # 安装到用户目录
 
 > **提示：** 当前产物为 ad hoc 签名、未公证。首次打开若被拦截，请右键 `PinSnap.app` 选择“打开”。更新或重新编译后若屏幕录制权限失效，请在系统设置中移除旧项后重新授权。
 
-卸载只需删除对应的 `PinSnap.app`。
+卸载可删除 `PinSnap.app`，或运行：
+
+```bash
+make uninstall                            # 移除 /Applications/PinSnap.app
+make uninstall INSTALL_DIR=~/Applications # 移除自定义目录下的应用
+```
+
+卸载脚本还会清理偏好设置，并在系统允许时删除应用容器目录 `~/Library/Containers/io.github.solarisbytes.PinSnap`。若没有完全磁盘访问权限，macOS 可能保护容器目录本身而留下空的壳目录，不影响使用，可在访达中手动删除。系统设置中的屏幕录制权限项由 macOS 管理，需要时可手动移除。
 
 ## 开发
 
