@@ -46,6 +46,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     var onQuit: (() -> Void)?
     var stateProvider: (() -> StatusMenuState)?
 
+    var toastWindowNumber: Int? {
+        toastController.windowNumber
+    }
+
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
@@ -256,6 +260,10 @@ private final class StatusToastController {
     private let panel: StatusToastPanel
     private let toastView = StatusToastView()
     private var generation: UInt64 = 0
+
+    var windowNumber: Int? {
+        panel.windowNumber > 0 ? panel.windowNumber : nil
+    }
 
     init() {
         panel = StatusToastPanel(

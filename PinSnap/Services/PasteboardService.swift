@@ -21,8 +21,22 @@ final class TempScreenshotFileStore {
     }
 
     func writeTemporaryPNG(_ image: CGImage) -> URL? {
+        Self.writeTemporaryPNG(
+            image,
+            directoryURL: directoryURL,
+            maxRetainedFiles: maxRetainedFiles,
+            fileManager: fileManager
+        )
+    }
+
+    static func writeTemporaryPNG(
+        _ image: CGImage,
+        directoryURL: URL,
+        maxRetainedFiles: Int,
+        fileManager: FileManager = .default
+    ) -> URL? {
         do {
-            try ensureSafeDirectory()
+            try ensureSafeDirectory(at: directoryURL, fileManager: fileManager)
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
@@ -44,14 +58,19 @@ final class TempScreenshotFileStore {
                 return nil
             }
             try (data as Data).write(to: url, options: .atomic)
-            pruneOldFiles(protecting: url)
+            pruneOldFiles(
+                in: directoryURL,
+                maxRetainedFiles: maxRetainedFiles,
+                protecting: url,
+                fileManager: fileManager
+            )
             return url
         } catch {
             return nil
         }
     }
 
-    private func ensureSafeDirectory() throws {
+    private static func ensureSafeDirectory(at directoryURL: URL, fileManager: FileManager) throws {
         var isDirectory: ObjCBool = false
         if fileManager.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory) {
             let values = try directoryURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
@@ -68,6 +87,20 @@ final class TempScreenshotFileStore {
     }
 
     func pruneOldFiles(protecting protectedURL: URL? = nil) {
+        Self.pruneOldFiles(
+            in: directoryURL,
+            maxRetainedFiles: maxRetainedFiles,
+            protecting: protectedURL,
+            fileManager: fileManager
+        )
+    }
+
+    private static func pruneOldFiles(
+        in directoryURL: URL,
+        maxRetainedFiles: Int,
+        protecting protectedURL: URL?,
+        fileManager: FileManager
+    ) {
         guard let urls = try? fileManager.contentsOfDirectory(
             at: directoryURL,
             includingPropertiesForKeys: [.contentModificationDateKey],
@@ -132,6 +165,24 @@ final class PasteboardService {
         else {
             return false
         }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([url as NSURL])
+    }
+
+    /// 异步将 PNG 编码写入临时目录，再回到主线程更新剪贴板，避免大图编码阻塞主线程。
+    @discardableResult
+    func writeImageAsFileURLAsync(_ image: CGImage) async -> Bool {
+        guard image.width > 0, image.height > 0 else { return false }
+        let directoryURL = tempFileStore.directoryURL
+        let maxRetained = tempFileStore.maxRetainedFiles
+        let url = await Task.detached(priority: .userInitiated) {
+            TempScreenshotFileStore.writeTemporaryPNG(
+                image,
+                directoryURL: directoryURL,
+                maxRetainedFiles: maxRetained
+            )
+        }.value
+        guard let url else { return false }
         pasteboard.clearContents()
         return pasteboard.writeObjects([url as NSURL])
     }
