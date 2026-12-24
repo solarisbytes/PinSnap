@@ -1,32 +1,69 @@
 import AppKit
-import Carbon.HIToolbox
 
 @MainActor
-final class SelectionView: NSView {
-    private enum DragMode {
+final class SelectionView: NSView, NSTextFieldDelegate {
+    enum DragMode {
         case newSelection(start: CGPoint)
         case move(startMouse: CGPoint, originalRect: CGRect)
         case resize(handle: SelectionHandle, originalRect: CGRect)
+        case drawAnnotation(tool: AnnotationTool, start: CGPoint, current: CGPoint, points: [CGPoint])
     }
 
+    let sourceImage: CGImage
     let backgroundImage: NSImage
     let imagePixelSize: CGSize
     let screenSize: CGSize
 
     var selectionRect: CGRect?
-    private var dragMode: DragMode?
+    var dragMode: DragMode?
     private var hintText: String?
     private var hintGeneration = 0
+
+    // 标注状态（绑定原始截图局部 AppKit point 坐标系）
+    var history = AnnotationHistory()
+    var activeTool: AnnotationTool = .select
+    var activeColor: SRGBColor = .red
+    var activeLineWidth: CGFloat = 4
+    private let effectPatchCache = EffectPatchCache()
+    private var activeFontSize: CGFloat = 18
+    var activeTextField: NSTextField?
+    private var activeTextOrigin: CGPoint?
+
+    let toolbarView = ToolbarView(frame: .zero)
+    let magnifierView: MagnifierView
+    var isMagnifierEnabled: Bool
+
+    var windowCandidates: [CGRect] = []
+    var hoveredSnapRect: CGRect?
+    var pendingSnapRect: CGRect?
+    var snapHoverGeneration = 0
+    var mouseDownPoint: CGPoint?
+    var didDragSinceMouseDown = false
+
+    var annotations: [AnnotationItem] { history.annotations }
 
     var onCancel: (() -> Void)?
     var onConfirmCopy: (() -> Void)?
     var onPinSelection: (() -> Void)?
+    var onSavePNG: (() -> Void)?
+    var onOCR: (() -> Void)?
+    var onPickColor: ((String) -> Void)?
 
-    init(image: CGImage, screenSize: CGSize) {
+    init(
+        image: CGImage,
+        screenSize: CGSize,
+        magnifierEnabled: Bool = true,
+        windowCandidates: [CGRect] = []
+    ) {
+        sourceImage = image
         imagePixelSize = CGSize(width: image.width, height: image.height)
         self.screenSize = screenSize
         backgroundImage = NSImage(cgImage: image, size: screenSize)
+        isMagnifierEnabled = magnifierEnabled
+        self.windowCandidates = windowCandidates
+        magnifierView = MagnifierView(image: image, screenSize: screenSize)
         super.init(frame: CGRect(origin: .zero, size: screenSize))
+        setupSubviews()
     }
 
     @available(*, unavailable)
@@ -53,19 +90,160 @@ final class SelectionView: NSView {
         return size.width >= 2 && size.height >= 2
     }
 
-    func showHint(_ text: String) {
+    var isEditingText: Bool { activeTextField != nil }
+
+    private func setupSubviews() {
+        toolbarView.isHidden = true
+        toolbarView.onSelectTool = { [weak self] tool in
+            guard let self else { return }
+            commitActiveTextIfNeeded()
+            activeTool = tool
+            layoutToolbar()
+            needsDisplay = true
+        }
+        toolbarView.onSelectColor = { [weak self] color in
+            self?.activeColor = color
+            self?.activeTextField?.textColor = color.nsColor
+        }
+        toolbarView.onSelectLineWidth = { [weak self] width in self?.activeLineWidth = width }
+        toolbarView.onSelectFontSize = { [weak self] fontSize in
+            self?.activeFontSize = fontSize
+            self?.activeTextField?.font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+        }
+        toolbarView.onUndo = { [weak self] in self?.performUndo() }
+        toolbarView.onRedo = { [weak self] in self?.performRedo() }
+        toolbarView.onOCR = { [weak self] in
+            self?.commitActiveTextIfNeeded()
+            self?.onOCR?()
+        }
+        toolbarView.onSavePNG = { [weak self] in
+            self?.commitActiveTextIfNeeded()
+            self?.onSavePNG?()
+        }
+        toolbarView.onPin = { [weak self] in
+            self?.commitActiveTextIfNeeded()
+            self?.onPinSelection?()
+        }
+        toolbarView.onCancel = { [weak self] in self?.onCancel?() }
+        toolbarView.onConfirmCopy = { [weak self] in
+            self?.commitActiveTextIfNeeded()
+            self?.onConfirmCopy?()
+        }
+        addSubview(toolbarView)
+        addSubview(magnifierView)
+    }
+
+    func showHint(_ text: String, duration: TimeInterval? = 1.6) {
         hintGeneration += 1
         let currentGeneration = hintGeneration
         hintText = text
         needsDisplay = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+        guard let duration else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self, hintGeneration == currentGeneration else { return }
             hintText = nil
             needsDisplay = true
         }
     }
 
-    // MARK: - Drawing
+    func performUndo() {
+        guard activeTextField == nil, history.undo() else { return }
+        syncToolbarHistoryState()
+        needsDisplay = true
+    }
+
+    func performRedo() {
+        guard activeTextField == nil, history.redo() else { return }
+        syncToolbarHistoryState()
+        needsDisplay = true
+    }
+
+    func beginNewSelection(at point: CGPoint) {
+        dragMode = .newSelection(start: point)
+        toolbarView.isHidden = true
+        if hoveredSnapRect == nil { selectionRect = .zero }
+        updateCursor(for: point)
+        needsDisplay = true
+    }
+
+    func beginTextInput(at point: CGPoint) {
+        removeActiveTextField()
+        let fieldWidth = min(max(bounds.maxX - point.x - 16, 120), 320)
+        let fieldHeight = max(activeFontSize + 12, 28)
+        let rect = CGRect(x: point.x, y: point.y - fieldHeight / 2, width: fieldWidth, height: fieldHeight)
+        let field = NSTextField(frame: rect)
+        field.font = NSFont.systemFont(ofSize: activeFontSize, weight: .semibold)
+        field.textColor = activeColor.nsColor
+        field.backgroundColor = NSColor(white: 0.1, alpha: 0.65)
+        field.isBordered = true
+        field.focusRingType = .none
+        field.placeholderString = "输入文字，Enter 提交"
+        field.delegate = self
+        addSubview(field)
+        activeTextField = field
+        activeTextOrigin = CGPoint(x: point.x, y: point.y - activeFontSize / 2)
+        magnifierView.isHidden = true
+        window?.makeFirstResponder(field)
+    }
+
+    func commitActiveTextIfNeeded() {
+        guard let field = activeTextField, let origin = activeTextOrigin else { return }
+        if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() {
+            editor.unmarkText()
+        }
+        let rawText = field.currentEditor()?.string ?? field.stringValue
+        field.validateEditing()
+        window?.makeFirstResponder(self)
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        removeActiveTextField()
+        if !trimmed.isEmpty {
+            history.append(AnnotationItem(
+                kind: .text(origin: origin, content: trimmed, fontSize: activeFontSize),
+                color: activeColor,
+                lineWidth: activeLineWidth
+            ))
+            syncToolbarHistoryState()
+        }
+        needsDisplay = true
+    }
+
+    func cancelActiveText() {
+        removeActiveTextField()
+        window?.makeFirstResponder(self)
+        needsDisplay = true
+    }
+
+    func cleanup() {
+        removeActiveTextField()
+        history.reset()
+        snapHoverGeneration += 1
+    }
+
+    private func removeActiveTextField() {
+        activeTextField?.delegate = nil
+        activeTextField?.removeFromSuperview()
+        activeTextField = nil
+        activeTextOrigin = nil
+    }
+
+    func syncToolbarHistoryState() {
+        toolbarView.canUndo = history.canUndo
+        toolbarView.canRedo = history.canRedo
+    }
+
+    func layoutToolbar() {
+        guard let selection = selectionRect, hasValidSelection, dragMode == nil else {
+            toolbarView.isHidden = true
+            return
+        }
+        toolbarView.layoutSubtreeIfNeeded()
+        toolbarView.frame = ToolbarView.preferredFrame(
+            toolbarSize: toolbarView.fittingSize,
+            forSelection: selection,
+            in: bounds
+        )
+        toolbarView.isHidden = false
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
@@ -74,6 +252,23 @@ final class SelectionView: NSView {
         defer { context.restoreGState() }
 
         backgroundImage.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+
+        var previewAnnotations = history.annotations
+        if case let .drawAnnotation(tool, start, current, points) = dragMode, let draft = makeAnnotationItem(
+            tool: tool,
+            start: start,
+            end: current,
+            points: points
+        ) {
+            previewAnnotations.append(draft)
+        }
+        AnnotationRenderer.drawAnnotationsForPreview(
+            previewAnnotations,
+            in: context,
+            baseImage: sourceImage,
+            screenSize: screenSize,
+            patchCache: effectPatchCache
+        )
 
         if let selection = selectionRect, selection.width > 0, selection.height > 0 {
             let maskPath = NSBezierPath()
@@ -87,229 +282,37 @@ final class SelectionView: NSView {
             border.lineWidth = 1
             NSColor.white.setStroke()
             border.stroke()
-
             drawHandles(in: selection)
             drawSizeLabel(for: selection)
         } else {
-            let mask = NSBezierPath(rect: bounds)
             NSColor(white: 0, alpha: 0.45).setFill()
-            mask.fill()
+            NSBezierPath(rect: bounds).fill()
+            if let snap = hoveredSnapRect {
+                let highlight = NSBezierPath(rect: snap)
+                NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
+                highlight.fill()
+                NSColor.controlAccentColor.setStroke()
+                highlight.lineWidth = 2
+                highlight.stroke()
+            }
         }
-
         if let hintText {
             drawHintBanner(hintText)
         }
     }
 
-    private func drawHandles(in selection: CGRect) {
-        let side: CGFloat = 7
-        let centers = SelectionGeometry.handleCenters(for: selection)
-        for handle in SelectionHandle.allCases {
-            guard let center = centers[handle] else { continue }
-            let rect = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
-            NSColor.white.setFill()
-            NSColor.darkGray.setStroke()
-            let path = NSBezierPath(rect: rect)
-            path.lineWidth = 1
-            path.fill()
-            path.stroke()
+    func control(_: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if textView.hasMarkedText() {
+            return false
         }
-    }
-
-    private func drawSizeLabel(for selection: CGRect) {
-        let size = pixelCropSize
-        let text = "\(Int(size.width)) × \(Int(size.height)) px" as NSString
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: NSColor.white
-        ]
-        let textSize = text.size(withAttributes: attributes)
-        let padding: CGFloat = 5
-        let boxSize = CGSize(width: textSize.width + padding * 2, height: textSize.height + padding * 1.2)
-        let box = SelectionGeometry.labelFrame(labelSize: boxSize, near: selection, in: bounds)
-        NSColor(white: 0.15, alpha: 0.85).setFill()
-        NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
-        text.draw(
-            in: box.insetBy(dx: padding, dy: (box.height - textSize.height) / 2),
-            withAttributes: attributes
-        )
-    }
-
-    private func drawHintBanner(_ text: String) {
-        let str = text as NSString
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 14, weight: .medium),
-            .foregroundColor: NSColor.white
-        ]
-        let textSize = str.size(withAttributes: attributes)
-        let boxSize = CGSize(width: textSize.width + 28, height: textSize.height + 16)
-        let origin = CGPoint(
-            x: bounds.midX - boxSize.width / 2,
-            y: bounds.maxY - boxSize.height - 80
-        )
-        let box = CGRect(origin: origin, size: boxSize)
-        NSColor(white: 0.15, alpha: 0.9).setFill()
-        NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).fill()
-        str.draw(in: box.insetBy(dx: 14, dy: 8), withAttributes: attributes)
-    }
-
-    // MARK: - Mouse events
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
-        let point = convert(event.locationInWindow, from: nil)
-        handleMouseDown(at: point, clickCount: event.clickCount)
-    }
-
-    func handleMouseDown(at point: CGPoint, clickCount: Int = 1) {
-        guard let current = selectionRect else {
-            beginNewSelection(at: point)
-            return
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            commitActiveTextIfNeeded()
+            return true
         }
-        // 手柄命中优先于 rect.contains，避免点击外半边或 maxX/maxY 边缘时清空选区。
-        if let handle = SelectionGeometry.hitTestHandle(at: point, in: current) {
-            dragMode = .resize(handle: handle, originalRect: current)
-            needsDisplay = true
-        } else if current.contains(point) {
-            if clickCount >= 2 {
-                dragMode = nil
-                onConfirmCopy?()
-                return
-            }
-            dragMode = .move(startMouse: point, originalRect: current)
-            needsDisplay = true
-        } else {
-            beginNewSelection(at: point)
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            cancelActiveText()
+            return true
         }
-    }
-
-    private func beginNewSelection(at point: CGPoint) {
-        dragMode = .newSelection(start: point)
-        selectionRect = .zero
-        updateCursor(for: point)
-        needsDisplay = true
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let mode = dragMode else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        switch mode {
-        case let .newSelection(start):
-            selectionRect = SelectionGeometry.makeRect(from: start, to: point, in: bounds)
-        case let .move(startMouse, originalRect):
-            let proposed = CGPoint(
-                x: originalRect.origin.x + (point.x - startMouse.x),
-                y: originalRect.origin.y + (point.y - startMouse.y)
-            )
-            selectionRect = SelectionGeometry.move(rect: originalRect, proposedOrigin: proposed, in: bounds)
-        case let .resize(handle, originalRect):
-            let minPointSize = CGSize(
-                width: CoordinateConverter.pointDelta(
-                    forPixelDelta: 2,
-                    imagePixels: imagePixelSize.width,
-                    screenPoints: screenSize.width
-                ),
-                height: CoordinateConverter.pointDelta(
-                    forPixelDelta: 2,
-                    imagePixels: imagePixelSize.height,
-                    screenPoints: screenSize.height
-                )
-            )
-            selectionRect = SelectionGeometry.resize(
-                rect: originalRect,
-                handle: handle,
-                to: point,
-                in: bounds,
-                minSize: minPointSize
-            )
-        }
-        needsDisplay = true
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        if !hasValidSelection {
-            selectionRect = nil
-        }
-        dragMode = nil
-        let point = convert(event.locationInWindow, from: nil)
-        updateCursor(for: point)
-        needsDisplay = true
-    }
-
-    override func rightMouseDown(with _: NSEvent) {
-        onCancel?()
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        updateCursor(for: convert(event.locationInWindow, from: nil))
-    }
-
-    private func updateCursor(for point: CGPoint) {
-        guard let selection = selectionRect,
-              let handle = SelectionGeometry.hitTestHandle(at: point, in: selection)
-        else {
-            NSCursor.crosshair.set()
-            return
-        }
-        switch handle {
-        case .top, .bottom:
-            NSCursor.resizeUpDown.set()
-        case .left, .right:
-            NSCursor.resizeLeftRight.set()
-        case .topLeft, .topRight, .bottomLeft, .bottomRight:
-            cornerResizeCursor(for: handle).set()
-        }
-    }
-
-    private func cornerResizeCursor(for handle: SelectionHandle) -> NSCursor {
-        guard #available(macOS 15.0, *) else { return .crosshair }
-        switch handle {
-        case .topLeft: return .frameResize(position: .topLeft, directions: .all)
-        case .topRight: return .frameResize(position: .topRight, directions: .all)
-        case .bottomLeft: return .frameResize(position: .bottomLeft, directions: .all)
-        case .bottomRight: return .frameResize(position: .bottomRight, directions: .all)
-        default: return .crosshair
-        }
-    }
-
-    // MARK: - Keyboard
-
-    override func keyDown(with event: NSEvent) {
-        switch Int(event.keyCode) {
-        case kVK_Escape:
-            onCancel?()
-        case kVK_Return, kVK_ANSI_KeypadEnter:
-            onConfirmCopy?()
-        case kVK_LeftArrow, kVK_RightArrow, kVK_DownArrow, kVK_UpArrow:
-            moveSelectionWithArrow(keyCode: event.keyCode, isShiftPressed: event.modifierFlags.contains(.shift))
-        default:
-            super.keyDown(with: event)
-        }
-    }
-
-    private func moveSelectionWithArrow(keyCode: UInt16, isShiftPressed: Bool) {
-        guard let selection = selectionRect else { return }
-        let stepPixels: CGFloat = isShiftPressed ? 10 : 1
-        let dxPoints = CoordinateConverter.pointDelta(
-            forPixelDelta: stepPixels,
-            imagePixels: imagePixelSize.width,
-            screenPoints: screenSize.width
-        )
-        let dyPoints = CoordinateConverter.pointDelta(
-            forPixelDelta: stepPixels,
-            imagePixels: imagePixelSize.height,
-            screenPoints: screenSize.height
-        )
-        var delta = CGPoint.zero
-        switch Int(keyCode) {
-        case kVK_LeftArrow: delta = CGPoint(x: -dxPoints, y: 0)
-        case kVK_RightArrow: delta = CGPoint(x: dxPoints, y: 0)
-        case kVK_UpArrow: delta = CGPoint(x: 0, y: dyPoints)
-        case kVK_DownArrow: delta = CGPoint(x: 0, y: -dyPoints)
-        default: return
-        }
-        let proposed = CGPoint(x: selection.origin.x + delta.x, y: selection.origin.y + delta.y)
-        selectionRect = SelectionGeometry.move(rect: selection, proposedOrigin: proposed, in: bounds)
-        needsDisplay = true
+        return false
     }
 }

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 @testable import PinSnap
 import Testing
 
@@ -33,6 +34,11 @@ struct RenderEngineTests {
         #expect(cropped.width == 30)
         #expect(cropped.height == 40)
         #expect(cropped.colorSpace?.name == source.colorSpace?.name)
+        // 验证裁剪后缓冲区独立，不共享整屏原图 CGDataProvider。
+        let backingByteCount = cropped.dataProvider?.data.map(CFDataGetLength) ?? 0
+        let fullByteCount = source.bytesPerRow * source.height
+        #expect(backingByteCount > 0)
+        #expect(backingByteCount < fullByteCount)
 
         let partial = try #require(RenderEngine.renderCrop(
             image: source,
@@ -42,5 +48,146 @@ struct RenderEngineTests {
         #expect(partial.height == 10)
 
         #expect(RenderEngine.renderCrop(image: source, pixelRect: .zero) == nil)
+    }
+
+    @Test("RenderEngine.render 烘焙马赛克并保持输出尺寸与色彩空间")
+    func renderBakesMosaicAndPreservesExtent() throws {
+        let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
+        var pixels = [UInt8](repeating: 0, count: 40 * 40 * 4)
+        for row in 0 ..< 40 {
+            for col in 0 ..< 40 {
+                let idx = (row * 40 + col) * 4
+                pixels[idx] = (col + row) % 2 == 0 ? 255 : 0
+                pixels[idx + 1] = 0
+                pixels[idx + 2] = (col + row) % 2 == 0 ? 0 : 255
+                pixels[idx + 3] = 255
+            }
+        }
+        guard let context = CGContext(
+            data: &pixels,
+            width: 40,
+            height: 40,
+            bitsPerComponent: 8,
+            bytesPerRow: 40 * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let source = context.makeImage() else {
+            Issue.record("无法生成测试图像")
+            return
+        }
+
+        let rect = CGRect(x: 4, y: 4, width: 32, height: 32)
+        let mosaic = AnnotationItem(kind: .mosaic(rect: rect))
+        let rendered = try #require(RenderEngine.render(
+            image: source,
+            pixelRect: CGRect(x: 0, y: 0, width: 40, height: 40),
+            screenSize: CGSize(width: 40, height: 40),
+            annotations: [mosaic]
+        ))
+
+        #expect(rendered.width == 40)
+        #expect(rendered.height == 40)
+        #expect(rendered.colorSpace?.name == colorSpace.name)
+
+        // 断言马赛克区域内像素确实发生变化（不是空操作）。
+        let beforeBytes = try #require(source.dataProvider?.data as Data?)
+        let afterBytes = try #require(rendered.dataProvider?.data as Data?)
+        let centerIdx = (20 * 40 + 20) * 4
+        #expect(beforeBytes[centerIdx ..< centerIdx + 3] != afterBytes[centerIdx ..< centerIdx + 3])
+    }
+
+    @Test("RenderEngine.render 烘焙边缘高斯模糊且保持尺寸不变")
+    func renderBakesEdgeBlurAndPreservesExtent() throws {
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        var pixels = [UInt8](repeating: 0, count: 40 * 40 * 4)
+        for row in 0 ..< 40 {
+            for col in 0 ..< 40 {
+                let idx = (row * 40 + col) * 4
+                pixels[idx] = col < 20 ? 255 : 0
+                pixels[idx + 1] = 0
+                pixels[idx + 2] = col < 20 ? 0 : 255
+                pixels[idx + 3] = 255
+            }
+        }
+        guard let context = CGContext(
+            data: &pixels,
+            width: 40,
+            height: 40,
+            bitsPerComponent: 8,
+            bytesPerRow: 40 * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let source = context.makeImage() else {
+            Issue.record("无法生成测试图像")
+            return
+        }
+
+        let blur = AnnotationItem(kind: .blur(rect: CGRect(x: 0, y: 0, width: 40, height: 40)))
+        let rendered = try #require(RenderEngine.render(
+            image: source,
+            pixelRect: CGRect(x: 0, y: 0, width: 40, height: 40),
+            screenSize: CGSize(width: 40, height: 40),
+            annotations: [blur]
+        ))
+
+        #expect(rendered.width == 40)
+        #expect(rendered.height == 40)
+        let beforeBytes = try #require(source.dataProvider?.data as Data?)
+        let afterBytes = try #require(rendered.dataProvider?.data as Data?)
+        #expect(beforeBytes != afterBytes)
+    }
+
+    @Test("RenderEngine.renderRotated 奇数次交换宽高，像素方向正确且支持灰度色彩空间")
+    func renderRotatedQuarterTurns() throws {
+        var pixels = [UInt8](repeating: 0, count: 4 * 2 * 4)
+        // 左上角 (row=0, col=0) 设为纯红
+        pixels[0] = 255
+        pixels[3] = 255
+        guard let context = CGContext(
+            data: &pixels,
+            width: 4,
+            height: 2,
+            bitsPerComponent: 8,
+            bytesPerRow: 4 * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let source = context.makeImage() else {
+            Issue.record("无法生成测试图像")
+            return
+        }
+
+        let rot1 = try #require(RenderEngine.renderRotated(image: source, quarterTurns: 1))
+        #expect(rot1.width == 2)
+        #expect(rot1.height == 4)
+        let rot1Bytes = try #require(rot1.dataProvider?.data as Data?)
+        // 顺时针 90° 后左上像素应在右上角 (row=0, col=1)
+        let topRightIdx = 1 * 4
+        #expect(rot1Bytes[topRightIdx] > 200)
+
+        let rot2 = try #require(RenderEngine.renderRotated(image: source, quarterTurns: 2))
+        #expect(rot2.width == 4)
+        #expect(rot2.height == 2)
+
+        let rot4 = try #require(RenderEngine.renderRotated(image: source, quarterTurns: 4))
+        #expect(rot4.width == 4)
+        #expect(rot4.height == 2)
+
+        // 灰度（非 RGB）图像也应成功旋转而不返回 nil
+        var grayPixels = [UInt8](repeating: 180, count: 6 * 3)
+        guard let grayCtx = CGContext(
+            data: &grayPixels,
+            width: 6,
+            height: 3,
+            bitsPerComponent: 8,
+            bytesPerRow: 6,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ), let grayImage = grayCtx.makeImage() else {
+            Issue.record("无法生成灰度测试图像")
+            return
+        }
+        let grayRotated = try #require(RenderEngine.renderRotated(image: grayImage, quarterTurns: 1))
+        #expect(grayRotated.width == 3)
+        #expect(grayRotated.height == 6)
     }
 }
