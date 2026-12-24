@@ -190,4 +190,61 @@ struct RenderEngineTests {
         #expect(grayRotated.width == 3)
         #expect(grayRotated.height == 6)
     }
+
+    @Test("ExportStyle.cardPreset 自动外扩画布并保持四角透明，默认样式保持 1:1 裁剪")
+    func exportStylePaddingAndTransparency() throws {
+        var pixels = [UInt8](repeating: 0, count: 40 * 30 * 4)
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            pixels[index] = 200
+            pixels[index + 1] = 100
+            pixels[index + 2] = 50
+            pixels[index + 3] = 255
+        }
+        guard let context = CGContext(
+            data: &pixels,
+            width: 40,
+            height: 30,
+            bitsPerComponent: 8,
+            bytesPerRow: 40 * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let source = context.makeImage() else {
+            Issue.record("无法生成测试图像")
+            return
+        }
+
+        let plain = try #require(RenderEngine.render(
+            image: source,
+            pixelRect: CGRect(x: 0, y: 0, width: 40, height: 30),
+            screenSize: CGSize(width: 40, height: 30),
+            annotations: [],
+            exportStyle: .none
+        ))
+        #expect(plain.width == 40)
+        #expect(plain.height == 30)
+
+        let style = ExportStyle.cardPreset
+        let pad = style.pixelPadding(scale: 2)
+        let styled = try #require(RenderEngine.applyExportStyle(to: source, style: style, scale: 2))
+        #expect(styled.width == 40 + pad.left + pad.right)
+        #expect(styled.height == 30 + pad.top + pad.bottom)
+
+        // 最左上角像素应处于阴影外扩透明区（alpha == 0）
+        let bytes = try #require(styled.dataProvider?.data as Data?)
+        #expect(bytes[3] == 0)
+
+        // 端到端验证 render 叠加标注与 ExportStyle.cardPreset
+        let step = AnnotationItem(kind: .stepCounter(center: CGPoint(x: 20, y: 15), number: 1, radius: 6))
+        let combined = try #require(RenderEngine.render(
+            image: source,
+            pixelRect: CGRect(x: 0, y: 0, width: 40, height: 30),
+            screenSize: CGSize(width: 20, height: 15),
+            annotations: [step],
+            exportStyle: style
+        ))
+        #expect(combined.width == 40 + pad.left + pad.right)
+        #expect(combined.height == 30 + pad.top + pad.bottom)
+        let combinedBytes = try #require(combined.dataProvider?.data as Data?)
+        #expect(combinedBytes[3] == 0)
+    }
 }

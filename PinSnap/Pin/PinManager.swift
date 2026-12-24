@@ -9,6 +9,7 @@ final class PinManager: PinWindowActionDelegate {
     var onCopyText: ((String) -> Void)?
     var onSavePNG: ((CGImage) -> Void)?
     var onOCR: ((CGImage) -> Void)?
+    var onBarcode: ((CGImage) -> Void)?
     var onMouseThroughChanged: (() -> Void)?
 
     init() {
@@ -30,13 +31,13 @@ final class PinManager: PinWindowActionDelegate {
     }
 
     @discardableResult
-    func addPin(image: CGImage, frame: CGRect) -> PinItem {
-        addPin(content: .image(image), frame: frame, baseSize: frame.size)
+    func addPin(image: CGImage, frame: CGRect, hasBakedShadow: Bool = false) -> PinItem {
+        addPin(content: .image(image), frame: frame, baseSize: frame.size, hasBakedShadow: hasBakedShadow)
     }
 
     @discardableResult
-    func addPin(content: PinContent, frame: CGRect, baseSize: CGSize) -> PinItem {
-        let window = PinWindow(content: content, frame: frame, baseSize: baseSize)
+    func addPin(content: PinContent, frame: CGRect, baseSize: CGSize, hasBakedShadow: Bool = false) -> PinItem {
+        let window = PinWindow(content: content, frame: frame, baseSize: baseSize, hasBakedShadow: hasBakedShadow)
         window.actionDelegate = self
         let item = PinItem(content: content, window: window, baseSize: baseSize)
         items.append(item)
@@ -167,6 +168,15 @@ final class PinManager: PinWindowActionDelegate {
         let rendered = RenderEngine
             .renderRotated(image: cgImage, quarterTurns: item.rotationQuarterTurns) ?? cgImage
         onOCR?(rendered)
+    }
+
+    func pinWindowDidRequestBarcode(_ window: PinWindow) {
+        guard let item = items.first(where: { $0.window === window }),
+              case let .image(cgImage) = item.content
+        else { return }
+        let rendered = RenderEngine
+            .renderRotated(image: cgImage, quarterTurns: item.rotationQuarterTurns) ?? cgImage
+        onBarcode?(rendered)
     }
 
     private func exportableImage(for item: PinItem) -> CGImage? {

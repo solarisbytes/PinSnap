@@ -143,4 +143,64 @@ struct AnnotationHistoryTests {
             Issue.record("期望提交为文本标注")
         }
     }
+
+    @Test("nextStepNumber 在删除与撤销后按最大序号 + 1 递增")
+    func stepCounterIncrement() {
+        var history = AnnotationHistory()
+        #expect(history.nextStepNumber == 1)
+
+        let step1 = AnnotationItem(kind: .stepCounter(center: .zero, number: history.nextStepNumber, radius: 14))
+        history.append(step1)
+        let step2 = AnnotationItem(kind: .stepCounter(
+            center: CGPoint(x: 40, y: 40),
+            number: history.nextStepNumber,
+            radius: 14
+        ))
+        history.append(step2)
+        #expect(history.nextStepNumber == 3)
+
+        // 删除 1 号后，现有最大仍为 2，下一个为 3
+        let removed = history.remove(id: step1.id)
+        #expect(removed)
+        #expect(history.nextStepNumber == 3)
+
+        // 撤销删除后，1 与 2 均存在，下一个仍为 3
+        let undoDelete = history.undo()
+        #expect(undoDelete)
+        #expect(history.annotations.count == 2)
+        #expect(history.nextStepNumber == 3)
+
+        // 删除最大序号 2 后，现存最大为 1，下一个为 2
+        let removedMax = history.remove(id: step2.id)
+        #expect(removedMax)
+        #expect(history.nextStepNumber == 2)
+    }
+
+    @Test("previewReplace + commitChange 只产生一个撤销单元")
+    func secondaryEditSingleUndoStep() {
+        var history = AnnotationHistory()
+        let item = AnnotationItem(kind: .rectangle(rect: CGRect(x: 10, y: 10, width: 40, height: 40)))
+        history.append(item)
+        let baseline = history.annotations
+        let beforeUndoCount = history.undoCount
+
+        // 模拟拖拽多帧预览
+        history.previewReplace(
+            id: item.id,
+            with: AnnotationItem(id: item.id, kind: .rectangle(rect: CGRect(x: 20, y: 20, width: 40, height: 40)))
+        )
+        history.previewReplace(
+            id: item.id,
+            with: AnnotationItem(id: item.id, kind: .rectangle(rect: CGRect(x: 50, y: 60, width: 40, height: 40)))
+        )
+        #expect(history.undoCount == beforeUndoCount)
+
+        history.commitChange(previousAnnotations: baseline)
+        #expect(history.undoCount == beforeUndoCount + 1)
+
+        // 单次撤销直接回到拖拽前位置
+        let undoMove = history.undo()
+        #expect(undoMove)
+        #expect(history.annotations == baseline)
+    }
 }

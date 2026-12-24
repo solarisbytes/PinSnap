@@ -7,6 +7,13 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         case move(startMouse: CGPoint, originalRect: CGRect)
         case resize(handle: SelectionHandle, originalRect: CGRect)
         case drawAnnotation(tool: AnnotationTool, start: CGPoint, current: CGPoint, points: [CGPoint])
+        case moveAnnotation(id: UUID, startMouse: CGPoint, original: AnnotationItem, baseline: [AnnotationItem])
+        case resizeAnnotation(
+            id: UUID,
+            handle: AnnotationControlHandle,
+            original: AnnotationItem,
+            baseline: [AnnotationItem]
+        )
     }
 
     let sourceImage: CGImage
@@ -24,10 +31,18 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var activeTool: AnnotationTool = .select
     var activeColor: SRGBColor = .red
     var activeLineWidth: CGFloat = 4
-    private let effectPatchCache = EffectPatchCache()
-    private var activeFontSize: CGFloat = 18
+    var activeExportStyle: ExportStyle = .none
+    var selectedAnnotationID: UUID? {
+        didSet { syncToolbarSelectionState() }
+    }
+
+    let effectPatchCache = EffectPatchCache()
+    var activeFontSize: CGFloat = 18
     var activeTextField: NSTextField?
-    private var activeTextOrigin: CGPoint?
+    var activeTextOrigin: CGPoint?
+    var editingAnnotationID: UUID?
+    var savedTextEditColor: SRGBColor?
+    var savedTextEditFontSize: CGFloat?
 
     let toolbarView = ToolbarView(frame: .zero)
     let magnifierView: MagnifierView
@@ -39,12 +54,17 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var didDragSinceMouseDown = false
 
     var annotations: [AnnotationItem] { history.annotations }
+    var selectedAnnotation: AnnotationItem? {
+        guard let selectedAnnotationID else { return nil }
+        return history.annotations.first { $0.id == selectedAnnotationID }
+    }
 
     var onCancel: (() -> Void)?
     var onConfirmCopy: (() -> Void)?
     var onPinSelection: (() -> Void)?
     var onSavePNG: (() -> Void)?
     var onOCR: (() -> Void)?
+    var onBarcode: (() -> Void)?
     var onPickColor: ((String) -> Void)?
 
     init(
@@ -91,44 +111,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var isEditingText: Bool { activeTextField != nil }
 
     private func setupSubviews() {
-        toolbarView.isHidden = true
-        toolbarView.onSelectTool = { [weak self] tool in
-            guard let self else { return }
-            commitActiveTextIfNeeded()
-            activeTool = tool
-            layoutToolbar()
-            needsDisplay = true
-        }
-        toolbarView.onSelectColor = { [weak self] color in
-            self?.activeColor = color
-            self?.activeTextField?.textColor = color.nsColor
-        }
-        toolbarView.onSelectLineWidth = { [weak self] width in self?.activeLineWidth = width }
-        toolbarView.onSelectFontSize = { [weak self] fontSize in
-            self?.activeFontSize = fontSize
-            self?.activeTextField?.font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
-        }
-        toolbarView.onUndo = { [weak self] in self?.performUndo() }
-        toolbarView.onRedo = { [weak self] in self?.performRedo() }
-        toolbarView.onOCR = { [weak self] in
-            self?.commitActiveTextIfNeeded()
-            self?.onOCR?()
-        }
-        toolbarView.onSavePNG = { [weak self] in
-            self?.commitActiveTextIfNeeded()
-            self?.onSavePNG?()
-        }
-        toolbarView.onPin = { [weak self] in
-            self?.commitActiveTextIfNeeded()
-            self?.onPinSelection?()
-        }
-        toolbarView.onCancel = { [weak self] in self?.onCancel?() }
-        toolbarView.onConfirmCopy = { [weak self] in
-            self?.commitActiveTextIfNeeded()
-            self?.onConfirmCopy?()
-        }
-        addSubview(toolbarView)
-        addSubview(magnifierView)
+        setupToolbarBindings()
     }
 
     func showHint(_ text: String, duration: TimeInterval? = 1.6) {
@@ -146,14 +129,29 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     func performUndo() {
         guard activeTextField == nil, history.undo() else { return }
+        if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
+            selectedAnnotationID = nil
+        }
         syncToolbarHistoryState()
         needsDisplay = true
     }
 
     func performRedo() {
         guard activeTextField == nil, history.redo() else { return }
+        if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
+            selectedAnnotationID = nil
+        }
         syncToolbarHistoryState()
         needsDisplay = true
+    }
+
+    func deleteSelectedAnnotation() {
+        guard activeTextField == nil, let id = selectedAnnotationID else { return }
+        if history.remove(id: id) {
+            selectedAnnotationID = nil
+            syncToolbarHistoryState()
+            needsDisplay = true
+        }
     }
 
     func beginNewSelection(at point: CGPoint) {
@@ -164,48 +162,13 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         needsDisplay = true
     }
 
-    func beginTextInput(at point: CGPoint) {
-        removeActiveTextField()
-        let fieldWidth = min(max(bounds.maxX - point.x - 16, 120), 320)
-        let fieldHeight = max(activeFontSize + 12, 28)
-        let rect = CGRect(x: point.x, y: point.y - fieldHeight / 2, width: fieldWidth, height: fieldHeight)
-        let field = NSTextField(frame: rect)
-        field.font = NSFont.systemFont(ofSize: activeFontSize, weight: .semibold)
-        field.textColor = activeColor.nsColor
-        field.backgroundColor = NSColor(white: 0.1, alpha: 0.65)
-        field.isBordered = true
-        field.focusRingType = .none
-        field.placeholderString = "输入文字，Enter 提交"
-        field.delegate = self
-        addSubview(field)
-        activeTextField = field
-        activeTextOrigin = CGPoint(x: point.x, y: point.y - activeFontSize / 2)
-        magnifierView.isHidden = true
-        window?.makeFirstResponder(field)
-    }
-
-    func commitActiveTextIfNeeded() {
-        guard let field = activeTextField, let origin = activeTextOrigin else { return }
-        if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() {
-            editor.unmarkText()
-        }
-        let rawText = field.currentEditor()?.string ?? field.stringValue
-        field.validateEditing()
-        window?.makeFirstResponder(self)
-        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        removeActiveTextField()
-        if !trimmed.isEmpty {
-            history.append(AnnotationItem(
-                kind: .text(origin: origin, content: trimmed, fontSize: activeFontSize),
-                color: activeColor,
-                lineWidth: activeLineWidth
-            ))
-            syncToolbarHistoryState()
-        }
-        needsDisplay = true
-    }
-
     func cancelActiveText() {
+        if let savedColor = savedTextEditColor {
+            activeColor = savedColor
+        }
+        if let savedSize = savedTextEditFontSize {
+            activeFontSize = savedSize
+        }
         removeActiveTextField()
         window?.makeFirstResponder(self)
         needsDisplay = true
@@ -213,6 +176,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     func cleanup() {
         removeActiveTextField()
+        selectedAnnotationID = nil
         history.reset()
         hoveredSnapRect = nil
     }
@@ -232,11 +196,35 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         }
     }
 
-    private func removeActiveTextField() {
+    func removeActiveTextField() {
         activeTextField?.delegate = nil
         activeTextField?.removeFromSuperview()
         activeTextField = nil
         activeTextOrigin = nil
+        editingAnnotationID = nil
+        savedTextEditColor = nil
+        savedTextEditFontSize = nil
+    }
+
+    func syncToolbarSelectionState() {
+        guard let item = selectedAnnotation else {
+            toolbarView.inspectedAnnotationTool = nil
+            return
+        }
+        let tool = AnnotationEditing.tool(for: item)
+        toolbarView.inspectedAnnotationTool = tool
+        if tool.usesColor {
+            toolbarView.selectedColor = item.color
+        }
+        if tool.usesLineWidth {
+            toolbarView.selectedLineWidth = item.lineWidth
+        }
+        if case let .text(_, _, fontSize) = item.kind {
+            toolbarView.selectedFontSize = fontSize
+        }
+        if dragMode == nil {
+            layoutToolbar()
+        }
     }
 
     func syncToolbarHistoryState() {
@@ -284,34 +272,44 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         )
 
         if let selection = selectionRect, selection.width > 0, selection.height > 0 {
-            let maskPath = NSBezierPath()
-            maskPath.appendRect(bounds)
-            maskPath.appendRect(selection)
-            maskPath.windingRule = .evenOdd
-            NSColor(white: 0, alpha: 0.45).setFill()
-            maskPath.fill()
-
-            let border = NSBezierPath(rect: selection)
-            border.lineWidth = 1
-            NSColor.white.setStroke()
-            border.stroke()
-            drawHandles(in: selection)
-            drawSizeLabel(for: selection)
+            drawSelectionMask(for: selection)
         } else {
-            NSColor(white: 0, alpha: 0.45).setFill()
-            NSBezierPath(rect: bounds).fill()
-            if let snap = hoveredSnapRect {
-                let highlight = NSBezierPath(rect: snap)
-                NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
-                highlight.fill()
-                NSColor.controlAccentColor.setStroke()
-                highlight.lineWidth = 2
-                highlight.stroke()
-            }
+            drawIdleMask()
         }
         if let hintText {
             drawHintBanner(hintText)
         }
+    }
+
+    private func drawSelectionMask(for selection: CGRect) {
+        let maskPath = NSBezierPath()
+        maskPath.appendRect(bounds)
+        maskPath.appendRect(selection)
+        maskPath.windingRule = .evenOdd
+        NSColor(white: 0, alpha: 0.45).setFill()
+        maskPath.fill()
+
+        let border = NSBezierPath(rect: selection)
+        border.lineWidth = 1
+        NSColor.white.setStroke()
+        border.stroke()
+        drawHandles(in: selection)
+        drawSizeLabel(for: selection)
+        if let selectedItem = selectedAnnotation {
+            drawAnnotationSelection(for: selectedItem)
+        }
+    }
+
+    private func drawIdleMask() {
+        NSColor(white: 0, alpha: 0.45).setFill()
+        NSBezierPath(rect: bounds).fill()
+        guard let snap = hoveredSnapRect else { return }
+        let highlight = NSBezierPath(rect: snap)
+        NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
+        highlight.fill()
+        NSColor.controlAccentColor.setStroke()
+        highlight.lineWidth = 2
+        highlight.stroke()
     }
 
     func control(_: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

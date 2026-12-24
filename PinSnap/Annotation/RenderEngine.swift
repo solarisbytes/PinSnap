@@ -1,5 +1,73 @@
 import CoreGraphics
 
+/// 导出的四边外扩边距。
+struct EdgePadding<T: Sendable & Equatable>: Equatable, Sendable {
+    let top: T
+    let bottom: T
+    let left: T
+    let right: T
+}
+
+/// 可选导出样式（圆角矩形、外边框、外阴影）。默认关闭，保证 1:1 精准像素裁剪。
+struct ExportStyle: Equatable, Sendable {
+    var cornerRadius: CGFloat
+    var borderWidth: CGFloat
+    var borderColor: SRGBColor
+    var shadowEnabled: Bool
+    var shadowBlur: CGFloat
+    var shadowOffsetY: CGFloat
+    var shadowOpacity: CGFloat
+
+    static let none = ExportStyle(
+        cornerRadius: 0,
+        borderWidth: 0,
+        borderColor: .white,
+        shadowEnabled: false,
+        shadowBlur: 0,
+        shadowOffsetY: 0,
+        shadowOpacity: 0
+    )
+
+    static let cardPreset = ExportStyle(
+        cornerRadius: 12,
+        borderWidth: 1,
+        borderColor: .white,
+        shadowEnabled: true,
+        shadowBlur: 18,
+        shadowOffsetY: -6,
+        shadowOpacity: 0.30
+    )
+
+    var isDefault: Bool {
+        cornerRadius <= 0 && borderWidth <= 0 && !shadowEnabled
+    }
+
+    /// 计算阴影/边框在 point 空间的外扩边距，避免导出裁切。
+    func pointPadding() -> EdgePadding<CGFloat> {
+        guard !isDefault else { return EdgePadding(top: 0, bottom: 0, left: 0, right: 0) }
+        let borderPad = max(0, borderWidth)
+        guard shadowEnabled, shadowBlur > 0, shadowOpacity > 0 else {
+            return EdgePadding(top: borderPad, bottom: borderPad, left: borderPad, right: borderPad)
+        }
+        let spread = ceil(shadowBlur * 1.5)
+        let extraTop = max(0, spread + shadowOffsetY) + borderPad
+        let extraBottom = max(0, spread - shadowOffsetY) + borderPad
+        let extraSide = spread + borderPad
+        return EdgePadding(top: extraTop, bottom: extraBottom, left: extraSide, right: extraSide)
+    }
+
+    func pixelPadding(scale: CGFloat) -> EdgePadding<Int> {
+        let clampedScale = max(1, scale)
+        let pad = pointPadding()
+        return EdgePadding(
+            top: Int(ceil(pad.top * clampedScale)),
+            bottom: Int(ceil(pad.bottom * clampedScale)),
+            left: Int(ceil(pad.left * clampedScale)),
+            right: Int(ceil(pad.right * clampedScale))
+        )
+    }
+}
+
 /// 统一导出链路：原始 CGImage + 选区 + 标注 → 输出 CGImage。
 /// 复制、贴图和保存共用同一个 RenderEngine，保证标注、马赛克和裁剪范围一致。
 enum RenderEngine {
@@ -23,27 +91,122 @@ enum RenderEngine {
         image: CGImage,
         pixelRect: CGRect,
         screenSize: CGSize,
-        annotations: [AnnotationItem]
+        annotations: [AnnotationItem],
+        exportStyle: ExportStyle = .none
     ) -> CGImage? {
-        guard !annotations.isEmpty else {
-            return renderCrop(image: image, pixelRect: pixelRect)
+        let cropped: CGImage?
+        if annotations.isEmpty {
+            cropped = renderCrop(image: image, pixelRect: pixelRect)
+        } else {
+            guard let context = makeRGBContext(width: image.width, height: image.height, for: image) else {
+                return nil
+            }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            AnnotationRenderer.drawAnnotations(
+                annotations,
+                in: context,
+                baseImage: image,
+                screenSize: screenSize
+            )
+            guard let composited = context.makeImage() else {
+                return nil
+            }
+            cropped = renderCrop(image: composited, pixelRect: pixelRect)
         }
-        guard let context = makeRGBContext(width: image.width, height: image.height, for: image) else {
+        guard let cropped else { return nil }
+        guard !exportStyle.isDefault else { return cropped }
+        let scale = screenSize.width > 0 ? CGFloat(image.width) / screenSize.width : 1
+        return applyExportStyle(to: cropped, style: exportStyle, scale: scale)
+    }
+
+    /// 对已裁剪图像叠加圆角矩形、外边框与柔和外阴影，保留 Alpha 透明通道并自动外扩画布防止裁切。
+    static func applyExportStyle(
+        to image: CGImage,
+        style: ExportStyle,
+        scale: CGFloat = 1
+    ) -> CGImage? {
+        guard !style.isDefault else { return image }
+        let effectiveScale = max(1, scale)
+        let pad = style.pixelPadding(scale: effectiveScale)
+        let outWidth = image.width + pad.left + pad.right
+        let outHeight = image.height + pad.top + pad.bottom
+        guard outWidth > 0, outHeight > 0,
+              let context = makeRGBContext(width: outWidth, height: outHeight, for: image)
+        else {
             return nil
         }
 
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        AnnotationRenderer.drawAnnotations(
-            annotations,
-            in: context,
-            baseImage: image,
-            screenSize: screenSize
+        let contentRect = CGRect(
+            x: CGFloat(pad.left),
+            y: CGFloat(pad.bottom),
+            width: CGFloat(image.width),
+            height: CGFloat(image.height)
         )
+        let maxRadius = min(contentRect.width, contentRect.height) / 2
+        let radius = min(max(0, style.cornerRadius * effectiveScale), maxRadius)
+        let clipPath = CGPath(roundedRect: contentRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-        guard let composited = context.makeImage() else {
-            return nil
-        }
-        return renderCrop(image: composited, pixelRect: pixelRect)
+        drawExportShadow(in: context, clipPath: clipPath, style: style, scale: effectiveScale)
+
+        context.saveGState()
+        context.addPath(clipPath)
+        context.clip()
+        context.draw(image, in: contentRect)
+        context.restoreGState()
+
+        drawExportBorder(
+            in: context,
+            contentRect: contentRect,
+            radius: radius,
+            style: style,
+            scale: effectiveScale
+        )
+        return context.makeImage()
+    }
+
+    private static func drawExportShadow(
+        in context: CGContext,
+        clipPath: CGPath,
+        style: ExportStyle,
+        scale: CGFloat
+    ) {
+        guard style.shadowEnabled, style.shadowBlur > 0, style.shadowOpacity > 0 else { return }
+        context.saveGState()
+        let shadowColor = CGColor(gray: 0, alpha: min(max(style.shadowOpacity, 0), 1))
+        context.setShadow(
+            offset: CGSize(width: 0, height: style.shadowOffsetY * scale),
+            blur: style.shadowBlur * scale,
+            color: shadowColor
+        )
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.addPath(clipPath)
+        context.fillPath()
+        context.restoreGState()
+    }
+
+    private static func drawExportBorder(
+        in context: CGContext,
+        contentRect: CGRect,
+        radius: CGFloat,
+        style: ExportStyle,
+        scale: CGFloat
+    ) {
+        guard style.borderWidth > 0 else { return }
+        context.saveGState()
+        let lineWidth = style.borderWidth * scale
+        let borderRect = contentRect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
+        let borderRadius = max(0, radius - lineWidth / 2)
+        let borderPath = CGPath(
+            roundedRect: borderRect,
+            cornerWidth: borderRadius,
+            cornerHeight: borderRadius,
+            transform: nil
+        )
+        context.setStrokeColor(style.borderColor.cgColor)
+        context.setLineWidth(lineWidth)
+        context.addPath(borderPath)
+        context.strokePath()
+        context.restoreGState()
     }
 
     /// 按 90° 倍数无损旋转原始图像，用于贴图复制、保存与 OCR。

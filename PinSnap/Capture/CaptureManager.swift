@@ -12,14 +12,17 @@ final class CaptureManager {
     private let pasteboardService: PasteboardService
     private let pinManager: PinManager
     private let ocrService: OCRService
+    private let barcodeService: BarcodeService
     private let imageSaveService: ImageSaveService
 
     private(set) var activeSession: CaptureSession?
     private(set) var isCapturingTransition = false
     private var captureTask: Task<Void, Never>?
     private var ocrTask: Task<Void, Never>?
+    private var barcodeTask: Task<Void, Never>?
     private var captureRequestID: UInt64 = 0
     private var ocrRequestID: UInt64 = 0
+    private var barcodeRequestID: UInt64 = 0
     private var previousFrontmostApp: NSRunningApplication?
 
     var isMagnifierEnabled = true
@@ -29,6 +32,7 @@ final class CaptureManager {
     var onPermissionDenied: (() -> Void)?
     var onCaptureError: ((String) -> Void)?
     var onStatusMessage: ((String) -> Void)?
+    var onBarcodeWebURLDetected: ((URL) -> Void)?
 
     init(
         permissionService: ScreenCapturePermissionProviding,
@@ -36,6 +40,7 @@ final class CaptureManager {
         pasteboardService: PasteboardService,
         pinManager: PinManager,
         ocrService: OCRService = OCRService(),
+        barcodeService: BarcodeService = BarcodeService(),
         imageSaveService: ImageSaveService = ImageSaveService()
     ) {
         self.permissionService = permissionService
@@ -43,6 +48,7 @@ final class CaptureManager {
         self.pasteboardService = pasteboardService
         self.pinManager = pinManager
         self.ocrService = ocrService
+        self.barcodeService = barcodeService
         self.imageSaveService = imageSaveService
     }
 
@@ -140,6 +146,8 @@ final class CaptureManager {
         captureTask = nil
         ocrTask?.cancel()
         ocrTask = nil
+        barcodeTask?.cancel()
+        barcodeTask = nil
         isCapturingTransition = false
         if let activeSession {
             activeSession.finish(reason: .cancel)
@@ -163,6 +171,9 @@ final class CaptureManager {
         }
         session.onRequestOCR = { [weak self] currentSession in
             self?.handleOCR(from: currentSession)
+        }
+        session.onRequestBarcode = { [weak self] currentSession in
+            self?.handleBarcode(from: currentSession)
         }
         activeSession = session
         session.start()
@@ -203,6 +214,10 @@ final class CaptureManager {
             session.selectionView.showHint("无法生成选区图像")
             return
         }
+        // 与条码识别任务互斥，避免并发后台 Vision 请求浪费算力。
+        barcodeTask?.cancel()
+        barcodeTask = nil
+        barcodeRequestID &+= 1
         session.selectionView.showHint("正在识别文字…", duration: nil)
         ocrTask?.cancel()
         ocrRequestID &+= 1
@@ -252,12 +267,14 @@ final class CaptureManager {
         guard activeSession === session else { return }
         ocrTask?.cancel()
         ocrTask = nil
+        barcodeTask?.cancel()
+        barcodeTask = nil
         // 先完成裁剪与导出，再释放会话，确保 Pin/剪贴板不持有整屏原图。
         // 错误/状态回调延后到会话状态清理完成后执行，避免模态弹窗期间 activeSession 残留。
         var deferredError: String?
         var deferredStatus: String?
         switch reason {
-        case .cancel, .savePNG, .ocrCopy:
+        case .cancel, .savePNG, .ocrCopy, .barcodeCopy:
             break
         case let .colorPick(hex):
             if !pasteboardService.writeString(hex) {
@@ -271,6 +288,7 @@ final class CaptureManager {
         session.onFinish = nil
         session.onRequestSavePNG = nil
         session.onRequestOCR = nil
+        session.onRequestBarcode = nil
         activeSession = nil
         captureTask = nil
         restorePreviousAppFocus()
@@ -291,8 +309,9 @@ final class CaptureManager {
                 return "写入剪贴板失败，请重试。"
             }
         case .pin:
-            pinManager.addPin(image: cropped, frame: globalRect)
-        case .cancel, .colorPick, .ocrCopy, .savePNG:
+            let hasBakedShadow = session.selectionView.activeExportStyle.shadowEnabled
+            pinManager.addPin(image: cropped, frame: globalRect, hasBakedShadow: hasBakedShadow)
+        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG:
             break
         }
         return nil
@@ -306,5 +325,67 @@ final class CaptureManager {
             NSApp.deactivate()
         }
         previousFrontmostApp = nil
+    }
+}
+
+extension CaptureManager {
+    func handleBarcode(from session: CaptureSession) {
+        guard activeSession === session else { return }
+        guard let cropped = session.croppedImage() else {
+            session.selectionView.showHint("无法生成选区图像")
+            return
+        }
+        // 与 OCR 识别任务互斥，避免并发后台 Vision 请求浪费算力。
+        ocrTask?.cancel()
+        ocrTask = nil
+        ocrRequestID &+= 1
+        session.selectionView.showHint("正在识别二维码 / 条形码…", duration: nil)
+        barcodeTask?.cancel()
+        barcodeRequestID &+= 1
+        let requestID = barcodeRequestID
+        barcodeTask = Task { [weak self, barcodeService] in
+            guard let self else { return }
+            defer {
+                if self.barcodeRequestID == requestID {
+                    self.barcodeTask = nil
+                }
+            }
+            do {
+                let payloads = try await barcodeService.detectBarcodes(in: cropped)
+                handleBarcodeSuccess(payloads, requestID: requestID, session: session)
+            } catch is CancellationError {
+                return
+            } catch {
+                handleBarcodeError(error, requestID: requestID, session: session)
+            }
+        }
+    }
+
+    private func handleBarcodeSuccess(_ payloads: [String], requestID: UInt64, session: CaptureSession) {
+        guard !Task.isCancelled, barcodeRequestID == requestID, activeSession === session else { return }
+        let merged = BarcodeService.formatClipboardText(from: payloads)
+        if pasteboardService.writeString(merged) {
+            let webURL = BarcodeService.webURL(from: payloads)
+            session.finish(reason: .barcodeCopy)
+            if payloads.count > 1 {
+                onStatusMessage?("已识别 \(payloads.count) 个条码并复制")
+            } else {
+                onStatusMessage?("已识别并复制条码内容")
+            }
+            if let webURL {
+                onBarcodeWebURLDetected?(webURL)
+            }
+        } else {
+            session.selectionView.showHint("写入剪贴板失败")
+        }
+    }
+
+    private func handleBarcodeError(_ error: Error, requestID: UInt64, session: CaptureSession) {
+        guard !Task.isCancelled, barcodeRequestID == requestID, activeSession === session else { return }
+        if case BarcodeError.noBarcodeFound = error {
+            session.selectionView.showHint("未识别到二维码 / 条形码，剪贴板未修改")
+        } else {
+            session.selectionView.showHint("条码识别失败，请重试")
+        }
     }
 }
