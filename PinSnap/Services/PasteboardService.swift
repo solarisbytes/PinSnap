@@ -86,6 +86,16 @@ final class TempScreenshotFileStore {
         }
     }
 
+    /// 仅删除本临时目录内的 PNG 文件，用于取消/失败的文件复制回滚，避免残留或误删其他路径。
+    func removeTemporaryPNG(at url: URL) {
+        let standardizedDir = directoryURL.standardizedFileURL
+        let standardizedFile = url.standardizedFileURL
+        guard standardizedFile.deletingLastPathComponent().path == standardizedDir.path,
+              standardizedFile.pathExtension.lowercased() == "png"
+        else { return }
+        try? fileManager.removeItem(at: standardizedFile)
+    }
+
     func pruneOldFiles(protecting protectedURL: URL? = nil) {
         Self.pruneOldFiles(
             in: directoryURL,
@@ -169,10 +179,9 @@ final class PasteboardService {
         return pasteboard.writeObjects([url as NSURL])
     }
 
-    /// 异步将 PNG 编码写入临时目录，再回到主线程更新剪贴板，避免大图编码阻塞主线程。
-    @discardableResult
-    func writeImageAsFileURLAsync(_ image: CGImage) async -> Bool {
-        guard image.width > 0, image.height > 0 else { return false }
+    /// 异步将 PNG 编码写入临时目录并返回文件 URL；此步骤绝不触碰剪贴板，便于取消后安全丢弃结果。
+    func writeTemporaryPNGAsync(_ image: CGImage) async -> URL? {
+        guard image.width > 0, image.height > 0, !Task.isCancelled else { return nil }
         let directoryURL = tempFileStore.directoryURL
         let maxRetained = tempFileStore.maxRetainedFiles
         let url = await Task.detached(priority: .userInitiated) {
@@ -182,7 +191,16 @@ final class PasteboardService {
                 maxRetainedFiles: maxRetained
             )
         }.value
-        guard let url else { return false }
+        if Task.isCancelled, let url {
+            tempFileStore.removeTemporaryPNG(at: url)
+            return nil
+        }
+        return url
+    }
+
+    /// 在主线程将已生成的临时 PNG 文件 URL 写入剪贴板。
+    @discardableResult
+    func writeImageFileURL(_ url: URL) -> Bool {
         pasteboard.clearContents()
         return pasteboard.writeObjects([url as NSURL])
     }

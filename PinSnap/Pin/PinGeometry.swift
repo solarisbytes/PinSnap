@@ -136,6 +136,18 @@ enum PinGeometry {
         return CGRect(x: originX, y: originY, width: width, height: height)
     }
 
+    /// 计算新贴图初始 frame：按目标屏幕可视上限缩放并级联放置，最后钳制在当前有效屏幕集合内（防止断屏后落到离屏坐标）。
+    static func pinFrame(
+        pixelSize: CGSize,
+        scale: CGFloat,
+        targetVisibleFrame: CGRect,
+        allVisibleFrames: [CGRect]
+    ) -> CGRect {
+        let size = initialImagePointSize(pixelSize: pixelSize, screenScale: scale, visibleFrame: targetVisibleFrame)
+        let rawFrame = cascadeFrame(size: size, in: targetVisibleFrame, cascadeIndex: 0)
+        return clampFrame(rawFrame, toVisibleScreens: allVisibleFrames)
+    }
+
     private static func nearestScreen(to frame: CGRect, in screens: [CGRect]) -> CGRect {
         let center = CGPoint(x: frame.midX, y: frame.midY)
         return screens.min { lhs, rhs in

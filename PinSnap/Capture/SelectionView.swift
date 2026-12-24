@@ -55,6 +55,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var exactSizeEditorView: NSView?
     var exactSizeWidthField: NSTextField?
     var exactSizeHeightField: NSTextField?
+    var inlineConfirmBar: InlineConfirmBar?
     var activeTextOrigin: CGPoint?
     var editingAnnotationID: UUID?
     var savedTextEditColor: SRGBColor?
@@ -217,6 +218,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         isCleanedUp = true
         commitPendingOpacityChangeIfNeeded()
         removeExactSizeEditor()
+        removeInlineConfirmation()
         removeActiveTextField()
         selectedAnnotationID = nil
         history.reset()

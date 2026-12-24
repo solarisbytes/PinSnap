@@ -79,7 +79,8 @@ final class CaptureManager {
             self?.onStatusMessage?(message)
         }
         scrollCaptureCoordinator.onError = { [weak self] message in
-            self?.onCaptureError?(message)
+            // 滚动会话进行中面板仍可见，错误用非模态 toast + 面板状态呈现，避免 NSAlert 模态打断与层级问题。
+            self?.onStatusMessage?(message)
         }
     }
 

@@ -215,23 +215,16 @@ extension CaptureManager {
             session.finish(reason: .scrollCapture)
             return
         }
-        let previousLevel = session.overlayWindow.level
-        session.overlayWindow.level = .normal
-        session.overlayWindow.orderOut(nil)
-        let alert = NSAlert()
-        alert.messageText = "滚动长截图不会保留当前标注或遮挡"
-        alert.informativeText = "检测到当前选区包含标注、马赛克或模糊遮挡。滚动长截图仅拼接原始画面内容，继续后这些标注不会应用到长图中。"
-        alert.addButton(withTitle: "继续长截图")
-        alert.addButton(withTitle: "返回编辑")
-        let response = alert.runModal()
-        guard activeSession === session, !session.isFinished else { return }
-        if response == .alertFirstButtonReturn {
-            session.finish(reason: .scrollCapture)
-        } else {
-            session.overlayWindow.level = previousLevel
-            session.overlayWindow.makeKeyAndOrderFront(nil)
-            session.overlayWindow.makeFirstResponder(session.selectionView)
-        }
+        session.selectionView.showInlineConfirmation(
+            message: "长截图仅拼接原始画面，当前标注、马赛克与模糊不会带入",
+            confirmTitle: "继续长截图",
+            cancelTitle: "返回编辑",
+            onConfirm: { [weak self, weak session] in
+                guard let self, let session, activeSession === session, !session.isFinished else { return }
+                session.finish(reason: .scrollCapture)
+            },
+            onCancel: {}
+        )
     }
 
     func makeScrollCaptureRequest(from session: CaptureSession, displayID: CGDirectDisplayID) -> ScrollCaptureRequest? {

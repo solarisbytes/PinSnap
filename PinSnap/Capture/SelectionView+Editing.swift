@@ -55,7 +55,7 @@ extension SelectionView {
     }
 
     func layoutToolbar() {
-        guard let selection = selectionRect, hasValidSelection, dragMode == nil, !isEditingExactSize else {
+        guard let selection = selectionRect, hasValidSelection, dragMode == nil, !isInlineBarActive else {
             toolbarView.isHidden = true
             return
         }

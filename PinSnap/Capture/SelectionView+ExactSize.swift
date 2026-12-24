@@ -14,10 +14,9 @@ extension SelectionView {
             return
         }
         commitActiveTextIfNeeded()
-        let scaleX = imagePixelSize.width / max(screenSize.width, 1)
-        let scaleY = imagePixelSize.height / max(screenSize.height, 1)
-        let initialWidth = sizeUnit == .px ? current.width * scaleX : current.width
-        let initialHeight = sizeUnit == .px ? current.height * scaleY : current.height
+        let scale = exactSizePixelScale
+        let initialWidth = sizeUnit == .px ? current.width * scale.width : current.width
+        let initialHeight = sizeUnit == .px ? current.height * scale.height : current.height
 
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 236, height: 36))
         container.wantsLayer = true
@@ -42,7 +41,7 @@ extension SelectionView {
         exactSizeHeightField = heightField
         toolbarView.isHidden = true
         magnifierView.isHidden = true
-        positionExactSizeEditor(container, near: current)
+        placeInlineBarNearSelection(container, near: current)
         window?.makeFirstResponder(widthField)
         widthField.selectText(nil)
         showHint("输入精确宽高（\(sizeUnit.rawValue)），Enter 应用，Esc 取消", duration: 2.5)
@@ -53,29 +52,38 @@ extension SelectionView {
     @discardableResult
     func commitExactSizeInput() -> Bool {
         guard isEditingExactSize, let current = selectionRect else { return false }
-        let rawWidth = exactSizeWidthField?.currentEditor()?.string ?? exactSizeWidthField?.stringValue ?? ""
-        let rawHeight = exactSizeHeightField?.currentEditor()?.string ?? exactSizeHeightField?.stringValue ?? ""
-        guard let width = Double(rawWidth.trimmingCharacters(in: .whitespaces)),
-              let height = Double(rawHeight.trimmingCharacters(in: .whitespaces)),
+        let rawWidth = exactSizeInputText(exactSizeWidthField)
+        let rawHeight = exactSizeInputText(exactSizeHeightField)
+        guard let width = Double(rawWidth),
+              let height = Double(rawHeight),
               width.isFinite, height.isFinite, width > 0, height > 0
         else {
             showHint("请输入有效的正数尺寸")
             return false
         }
-        let scale = CGSize(
-            width: imagePixelSize.width / max(screenSize.width, 1),
-            height: imagePixelSize.height / max(screenSize.height, 1)
-        )
-        applyExactSize(width: width, height: height, current: current, scale: scale)
-        removeExactSizeEditor()
-        window?.makeFirstResponder(self)
-        layoutToolbar()
-        needsDisplay = true
+        applyExactSize(width: width, height: height, current: current, scale: exactSizePixelScale)
+        dismissExactSizeEditor()
         return true
     }
 
     func cancelExactSizeInput() {
         guard isEditingExactSize else { return }
+        dismissExactSizeEditor()
+    }
+
+    private var exactSizePixelScale: CGSize {
+        CGSize(
+            width: imagePixelSize.width / max(screenSize.width, 1),
+            height: imagePixelSize.height / max(screenSize.height, 1)
+        )
+    }
+
+    private func exactSizeInputText(_ field: NSTextField?) -> String {
+        let raw = field?.currentEditor()?.string ?? field?.stringValue ?? ""
+        return raw.trimmingCharacters(in: .whitespaces)
+    }
+
+    private func dismissExactSizeEditor() {
         removeExactSizeEditor()
         window?.makeFirstResponder(self)
         layoutToolbar()
@@ -107,20 +115,6 @@ extension SelectionView {
         return label
     }
 
-    private func positionExactSizeEditor(_ editor: NSView, near selection: CGRect) {
-        let size = editor.frame.size
-        var originY = selection.maxY + 8
-        if originY + size.height > bounds.maxY - 4 {
-            originY = selection.minY - size.height - 8
-        }
-        originY = min(max(originY, bounds.minY + 4), max(bounds.minY + 4, bounds.maxY - size.height - 4))
-        let originX = min(
-            max(selection.midX - size.width / 2, bounds.minX + 4),
-            max(bounds.minX + 4, bounds.maxX - size.width - 4)
-        )
-        editor.frame.origin = CGPoint(x: originX, y: originY)
-    }
-
     private func applyExactSize(width: Double, height: Double, current: CGRect, scale: CGSize) {
         let targetPointSize = sizeUnit == .px
             ? CGSize(width: CGFloat(width) / scale.width, height: CGFloat(height) / scale.height)
@@ -132,7 +126,5 @@ extension SelectionView {
             minSize: minSelectionPointSize(),
             pixelScale: sizeUnit == .px ? scale : nil
         )
-        layoutToolbar()
-        needsDisplay = true
     }
 }

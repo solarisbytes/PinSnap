@@ -5,6 +5,12 @@ extension SelectionView {
     override func mouseDown(with event: NSEvent) {
         commitPendingOpacityChangeIfNeeded()
         let point = convert(event.locationInWindow, from: nil)
+        if isShowingInlineConfirmation {
+            if let barFrame = inlineConfirmBar?.frame, !barFrame.contains(point) {
+                cancelInlineConfirmation()
+            }
+            return
+        }
         if isEditingExactSize {
             if !commitExactSizeInput() { cancelExactSizeInput() }
             return
@@ -225,7 +231,9 @@ extension SelectionView {
     }
 
     override func rightMouseDown(with _: NSEvent) {
-        if isEditingExactSize {
+        if isShowingInlineConfirmation {
+            cancelInlineConfirmation()
+        } else if isEditingExactSize {
             cancelExactSizeInput()
         } else if activeTextField != nil {
             cancelActiveText()
@@ -251,7 +259,7 @@ extension SelectionView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard activeTextField == nil, !isEditingExactSize else { return super.performKeyEquivalent(with: event) }
+        guard activeTextField == nil, !isInlineBarActive else { return super.performKeyEquivalent(with: event) }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "z" {
             performUndo()
@@ -334,17 +342,9 @@ extension SelectionView {
         let hasAnyColorModifier = !event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
         switch Int(event.keyCode) {
         case kVK_Escape:
-            if activeTextField != nil {
-                cancelActiveText()
-            } else {
-                onCancel?()
-            }
+            handleEscapeKey()
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if activeTextField != nil {
-                commitActiveTextIfNeeded()
-            } else {
-                onConfirmCopy?()
-            }
+            handleReturnKey()
         case kVK_ANSI_C where !hasAnyColorModifier && activeTextField == nil:
             handleColorPickKey()
         case kVK_ANSI_U where !hasAnyColorModifier && activeTextField == nil:

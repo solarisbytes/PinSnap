@@ -42,20 +42,8 @@ actor ScrollStitchingWorker {
         return makeSnapshot(status: status, includeThumbnail: true)
     }
 
-    func appendFullFrame(
-        _ fullImage: CGImage,
-        localSelectionRect: CGRect,
-        screenSize: CGSize
-    ) -> Snapshot? {
-        let pixelRect = CoordinateConverter.pixelCropRect(
-            forLocalAppKit: localSelectionRect,
-            screenSize: screenSize,
-            imagePixelSize: CGSize(width: fullImage.width, height: fullImage.height)
-        )
-        guard let cropped = RenderEngine.renderCrop(image: fullImage, pixelRect: pixelRect) else {
-            return nil
-        }
-        let status = stitcher.appendFrame(cropped)
+    func appendRegionImage(_ regionImage: CGImage) -> Snapshot {
+        let status = stitcher.appendFrame(regionImage)
         let shouldRenderThumb = switch status {
         case .initialized, .appended, .limitReached:
             true
@@ -124,6 +112,9 @@ final class ScrollCaptureCoordinator {
     var sessionGeneration: UInt64 = 0
     var isCopyAsFileEnabled = false
     var isExporting = false
+    var showsCaptureUI = true
+    var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
+    var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
     private var screenObserver: NSObjectProtocol?
 
     var extraExcludedWindowNumbersProvider: (() -> [Int])?
@@ -164,16 +155,18 @@ final class ScrollCaptureCoordinator {
         activeRequest = request
         isCopyAsFileEnabled = copyAsFileEnabled
 
-        let border = ScrollCaptureBorderWindow(regionGlobalRect: request.globalSelectionRect)
-        let panel = ScrollPreviewPanel(
-            anchorRect: request.globalSelectionRect,
-            screenVisibleFrame: request.visibleFrame
-        )
-        bindPanelActions(panel)
-        borderWindow = border
-        previewPanel = panel
-        border.orderFrontRegardless()
-        panel.orderFrontRegardless()
+        if showsCaptureUI {
+            let border = ScrollCaptureBorderWindow(regionGlobalRect: request.globalSelectionRect)
+            let panel = ScrollPreviewPanel(
+                anchorRect: request.globalSelectionRect,
+                screenVisibleFrame: request.visibleFrame
+            )
+            bindPanelActions(panel)
+            borderWindow = border
+            previewPanel = panel
+            border.orderFrontRegardless()
+            panel.orderFrontRegardless()
+        }
         installScreenObserver()
 
         let stitchWorker = ScrollStitchingWorker(limits: limits)
@@ -193,18 +186,19 @@ final class ScrollCaptureCoordinator {
         }
     }
 
-    func resumeSampling() {
+    func resumeSampling(statusMessage: String? = nil, statusIsWarning: Bool = false) {
         guard isActive, isPaused, !isLimitReached, !isScreenConfigInvalid, !isExporting,
               let request = activeRequest, let stitchWorker = worker
         else { return }
         isPaused = false
         previewPanel?.setResumeVisible(false)
-        borderWindow?.setStatusColor(.controlAccentColor)
+        borderWindow?.setStatusColor(statusIsWarning ? .systemOrange : .controlAccentColor)
         previewPanel?.updatePreview(
             thumbnail: nil,
             width: lastStitchedWidth,
             height: lastStitchedHeight,
-            status: "已恢复采样，请继续向下滚动"
+            status: statusMessage ?? "已恢复采样，请继续向下滚动",
+            isWarning: statusIsWarning
         )
         let generation = sessionGeneration
         stopSamplingTask()
