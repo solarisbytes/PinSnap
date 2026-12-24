@@ -43,8 +43,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         super.init()
 
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "scissors", accessibilityDescription: "PinSnap")
+            button.image = NSImage(named: NSImage.Name("MenuBarIcon"))
             button.image?.isTemplate = true
+            button.image?.accessibilityDescription = "PinSnap"
             button.toolTip = "PinSnap 截图贴图"
         }
 
