@@ -52,6 +52,9 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     let effectPatchCache = EffectPatchCache()
     var activeFontSize: CGFloat = 18
     var activeTextField: NSTextField?
+    var exactSizeEditorView: NSView?
+    var exactSizeWidthField: NSTextField?
+    var exactSizeHeightField: NSTextField?
     var activeTextOrigin: CGPoint?
     var editingAnnotationID: UUID?
     var savedTextEditColor: SRGBColor?
@@ -212,6 +215,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     func cleanup() {
         isCleanedUp = true
         commitPendingOpacityChangeIfNeeded()
+        removeExactSizeEditor()
         removeActiveTextField()
         selectedAnnotationID = nil
         history.reset()
@@ -308,20 +312,5 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         NSColor.controlAccentColor.setStroke()
         highlight.lineWidth = 2
         highlight.stroke()
-    }
-
-    func control(_: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        if textView.hasMarkedText() {
-            return false
-        }
-        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-            commitActiveTextIfNeeded()
-            return true
-        }
-        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
-            cancelActiveText()
-            return true
-        }
-        return false
     }
 }

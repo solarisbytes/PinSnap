@@ -5,6 +5,10 @@ extension SelectionView {
     override func mouseDown(with event: NSEvent) {
         commitPendingOpacityChangeIfNeeded()
         let point = convert(event.locationInWindow, from: nil)
+        if isEditingExactSize {
+            if !commitExactSizeInput() { cancelExactSizeInput() }
+            return
+        }
         if !toolbarView.isHidden, toolbarView.frame.contains(point) { return }
         if activeTextField != nil { commitActiveTextIfNeeded() }
         window?.makeFirstResponder(self)
@@ -221,7 +225,9 @@ extension SelectionView {
     }
 
     override func rightMouseDown(with _: NSEvent) {
-        if activeTextField != nil {
+        if isEditingExactSize {
+            cancelExactSizeInput()
+        } else if activeTextField != nil {
             cancelActiveText()
         } else {
             onCancel?()
@@ -245,7 +251,7 @@ extension SelectionView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard activeTextField == nil else { return super.performKeyEquivalent(with: event) }
+        guard activeTextField == nil, !isEditingExactSize else { return super.performKeyEquivalent(with: event) }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "z" {
             performUndo()
@@ -260,7 +266,7 @@ extension SelectionView {
             return true
         }
         if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "e" {
-            promptForExactSize()
+            beginExactSizeInput()
             return true
         }
         return super.performKeyEquivalent(with: event)

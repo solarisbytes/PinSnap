@@ -55,7 +55,7 @@ extension SelectionView {
     }
 
     func layoutToolbar() {
-        guard let selection = selectionRect, hasValidSelection, dragMode == nil else {
+        guard let selection = selectionRect, hasValidSelection, dragMode == nil, !isEditingExactSize else {
             toolbarView.isHidden = true
             return
         }
@@ -92,7 +92,7 @@ extension SelectionView {
         toolbarView.onToggleMagnifierConnector = { [weak self] in self?.toggleMagnifierConnector() }
         toolbarView.onCycleAspectRatio = { [weak self] in self?.cycleAspectRatio() }
         toolbarView.onToggleSizeUnit = { [weak self] in self?.toggleSizeUnit() }
-        toolbarView.onEditExactSize = { [weak self] in self?.promptForExactSize() }
+        toolbarView.onEditExactSize = { [weak self] in self?.beginExactSizeInput() }
         toolbarView.onUndo = { [weak self] in self?.performUndo() }
         toolbarView.onRedo = { [weak self] in self?.performRedo() }
         bindToolbarActions()
@@ -210,67 +210,6 @@ extension SelectionView {
         showHint("尺寸单位：\(sizeUnit.rawValue)", duration: 1.0)
     }
 
-    func promptForExactSize() {
-        guard let current = selectionRect, hasValidSelection, let overlay = window else {
-            showHint("请先选择截图区域")
-            return
-        }
-        let scaleX = imagePixelSize.width / max(screenSize.width, 1)
-        let scaleY = imagePixelSize.height / max(screenSize.height, 1)
-        let initialWidth = sizeUnit == .px ? current.width * scaleX : current.width
-        let initialHeight = sizeUnit == .px ? current.height * scaleY : current.height
-
-        let previousLevel = overlay.level
-        overlay.level = .normal
-        defer {
-            if !isCleanedUp, self.window === overlay {
-                overlay.level = previousLevel
-                overlay.makeKeyAndOrderFront(nil)
-                overlay.makeFirstResponder(self)
-            }
-        }
-
-        let alert = NSAlert()
-        alert.messageText = "精确选区尺寸（\(sizeUnit.rawValue)）"
-        alert.informativeText = "请输入目标宽和高（以 \(sizeUnit.rawValue) 为单位）："
-        let widthField = NSTextField(string: "\(Int(initialWidth.rounded()))")
-        let heightField = NSTextField(string: "\(Int(initialHeight.rounded()))")
-        let xLabel = NSTextField(labelWithString: "×")
-        widthField.frame = NSRect(x: 0, y: 0, width: 76, height: 24)
-        heightField.frame = NSRect(x: 0, y: 0, width: 76, height: 24)
-        let accessory = NSStackView(views: [widthField, xLabel, heightField])
-        accessory.orientation = .horizontal
-        accessory.spacing = 8
-        accessory.frame = NSRect(x: 0, y: 0, width: 190, height: 26)
-        alert.accessoryView = accessory
-        alert.addButton(withTitle: "应用")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn, !isCleanedUp, window === overlay else { return }
-        guard let wVal = Double(widthField.stringValue.trimmingCharacters(in: .whitespaces)),
-              let hVal = Double(heightField.stringValue.trimmingCharacters(in: .whitespaces)),
-              wVal.isFinite, hVal.isFinite, wVal > 0, hVal > 0
-        else {
-            showHint("请输入有效的正数尺寸")
-            return
-        }
-        applyExactSize(width: wVal, height: hVal, current: current, scale: CGSize(width: scaleX, height: scaleY))
-    }
-
-    private func applyExactSize(width: Double, height: Double, current: CGRect, scale: CGSize) {
-        let targetPointSize = sizeUnit == .px
-            ? CGSize(width: CGFloat(width) / scale.width, height: CGFloat(height) / scale.height)
-            : CGSize(width: CGFloat(width), height: CGFloat(height))
-        selectionRect = SelectionGeometry.resizedToSize(
-            rect: current,
-            targetSize: targetPointSize,
-            in: bounds,
-            minSize: minSelectionPointSize(),
-            pixelScale: sizeUnit == .px ? scale : nil
-        )
-        layoutToolbar()
-        needsDisplay = true
-    }
-
     private func applyStyleToSelectedAnnotation(_ transform: (AnnotationItem) -> AnnotationItem) {
         guard let item = selectedAnnotation else { return }
         if history.replace(id: item.id, with: transform(item)) {
@@ -367,5 +306,31 @@ extension SelectionView {
             syncToolbarHistoryState()
         }
         needsDisplay = true
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if textView.hasMarkedText() {
+            return false
+        }
+        if control === exactSizeWidthField || control === exactSizeHeightField {
+            if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+                commitExactSizeInput()
+                return true
+            }
+            if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+                cancelExactSizeInput()
+                return true
+            }
+            return false
+        }
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            commitActiveTextIfNeeded()
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            cancelActiveText()
+            return true
+        }
+        return false
     }
 }
