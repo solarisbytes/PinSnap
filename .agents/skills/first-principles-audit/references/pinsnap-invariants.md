@@ -1,6 +1,6 @@
 # PinSnap 审计不变量与高风险回归目录
 
-本文件用于审计时快速加载 PinSnap 的核心不变量，**不能替代** `docs/REQUIREMENTS.md` 与 `docs/ENGINEERING.md`。发生冲突时遵循 `SKILL.md` 中的需求来源优先级，并指出文档漂移。
+本文件用于审计时快速加载 PinSnap 的核心不变量，**不能替代** `docs/adr/` 与 `docs/ENGINEERING.md`。发生冲突时遵循 `SKILL.md` 中的需求来源优先级，并指出文档漂移。
 
 ## 1. 应用、会话与资源生命周期
 
@@ -15,7 +15,7 @@
 
 - 必须先 `SCScreenshotManager` 截取静态画面，成功后再创建/显示截图遮罩，防止把自身暗色遮罩或工具栏截进背景。
 - 用 display ID 将鼠标所在 `NSScreen` 映射到 `SCDisplay`，不能用数组下标假定顺序一致。
-- 阶段 1 只在鼠标所在屏幕创建遮罩，选区 clamp 在该屏；禁止跨屏选区不等于禁止贴图跨屏拖动。
+- 单次静态截图只在鼠标所在屏幕创建遮罩，选区 clamp 在该屏；禁止跨屏选区不等于禁止贴图跨屏拖动。
 - 遮罩 `canBecomeKey` 与显示激活行为必须保证 Esc、Enter、方向键可达；不可见/透明遮罩不得残留并拦截底层鼠标。
 - 全局快捷键优先 Carbon `RegisterEventHotKey`，默认 F1/F3 可修改并注销；不为此申请 Accessibility 权限，不引入全局 `CGEventTap` 键盘拦截。
 - 权限检查/请求使用 Screen Capture 对应 API。拒绝、未重启生效或截图抛错时不得显示空白遮罩或静默进入失败状态；授权引导需有“重新检查”路径。
@@ -42,7 +42,7 @@
 
 - 复制、图像 Pin 和 PNG 保存共用同一 RenderEngine 输出链路，不得出现各出口裁剪或标注不同。
 - 标注坐标绑定原始截图局部 point（绑定内容而非浮动选区），选区移动/调整只改变导出裁剪范围；撤销栈属于当前 CaptureSession。
-- 文字编辑时输入法正常工作：Esc 优先结束/取消编辑而非退出会话；文本编辑中快捷键优先符合 `REQUIREMENTS.md` 的分级规则，C 不在文本输入或带修饰键时触发。
+- 文字编辑时输入法正常工作：Esc 优先结束/取消编辑而非退出会话，`Cmd+Z` 优先交给文本编辑撤销，C 不在文本输入或带修饰键时触发。
 - 模糊/马赛克在像素尺度正确计算半径或块大小，模糊结果裁剪回原 extent；遮挡结果必须烘焙进导出像素，不是可移除覆盖层。
 - 取色转 sRGB 后生成 `#RRGGBB`；放大镜窗口忽略鼠标事件，不抢 key window，不进入导出。
 - OCR 使用本地 Vision `.accurate`，后台执行；语言列表按设备支持校验，结果为空或失败时不以空字符串覆盖用户原剪贴板。
@@ -61,7 +61,7 @@
 - Swift 6 严格并发与 warnings-as-errors 不得通过随意的 `@unchecked Sendable` / `nonisolated(unsafe)` 绕过。
 - SwiftFormat 管排版，SwiftLint strict 管质量；ShellCheck 和 actionlint 保护脚本与 workflow。
 - `Scripts/verify.sh` 执行 `check-repo.sh` + lint + analyze + test；`check-repo.sh` 直接扫描文件而非依赖在干净 CI 中为空的 `git diff --check`。
-- CI 与 Release 流水线统一使用 `macos-latest` runner 并额外验证 Release build（随官方稳定镜像滚动工具链，升级后需关注新编译器告警）；本地构建和测试默认使用 ad hoc 签名（无需开发者账号），CI 通过不等于已真机验证所有 TCC 权限交互。
+- CI 与 Release 流水线统一使用仓库自托管 runner（`[self-hosted, macOS, ARM64]`），`ci.yml` 保留 fork PR 跳过条件并额外验证 Release build；本地构建和测试默认使用 ad hoc 签名（无需开发者账号），CI 通过不等于已真机验证所有 TCC 权限交互。
 
 ## 高风险反例清单（优先尝试构造）
 

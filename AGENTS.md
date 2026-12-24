@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件只说明在本仓库中工作的执行约定。产品需求、功能优先级和阶段验收规则统一维护在 `docs/REQUIREMENTS.md`，不要在本文件重复或改写它们。
+本文件只说明在本仓库中工作的执行约定。工程、并发与测试规范见 `docs/ENGINEERING.md`，难以逆转的架构决策见 `docs/adr/`。
 
 ## 仓库概览
 
@@ -9,14 +9,14 @@
 - Swift 使用 6.0 语言模式、严格并发检查和 warnings-as-errors。
 - 开发工具由 `Brewfile` 管理：XcodeGen、SwiftLint、SwiftFormat、ShellCheck、actionlint。
 - 最低使用 Xcode 16.0 生成/编译；XcodeGen 配置中的工程兼容版本固定为 16.0。
-- 当前仅有最小启动骨架与宿主单元测试；业务实现范围以用户当前指令和需求文档为准。
+- 核心截图、标注、贴图、OCR/条码、滚动长截图与发布更新链路均已实现；改动范围以用户当前指令和相关文档为准。
 
 ## 开始前
 
 1. 先运行 `git status --short`，保留并避免覆盖用户已有的未提交修改。
-2. 涉及功能行为、界面或交互时，阅读 `docs/REQUIREMENTS.md` 中对应章节；不要只凭历史对话猜测需求。
+2. 涉及功能行为、界面或交互时，先核对现有源码、测试与 `docs/adr/`；不要只凭历史对话猜测现状。
 3. 涉及目录结构、并发、测试或日志时，阅读 `docs/ENGINEERING.md`。
-4. 修改代码前先确认它属于用户当前要求；不要顺手提前实现后续阶段功能或做大范围重构。
+4. 修改代码前先确认它属于用户当前要求；不要顺手实现暂缓项或做大范围重构。
 
 ## 目录与文件入口
 
@@ -26,7 +26,6 @@
 - `Scripts/`：本地与 CI 共用的校验脚本。
 - `.agents/skills/`：项目本地 skills（同名时优先使用项目版本；含 `release`、`first-principles-audit`、`security-and-hardening`）。
 - `.github/workflows/`：CI 与 GitHub Releases 打包发布配置。
-- `docs/REQUIREMENTS.md`：产品需求与验收标准。
 - `docs/ENGINEERING.md`：工程、并发与测试规范。
 - `docs/adr/`：难以逆转的架构与工程决策记录。
 
@@ -49,7 +48,7 @@
 ./Scripts/package-release.sh    # 打包 Release 通用二进制 zip + update.json（供 GitHub Releases 流水线与本地产物验证）
 ./Scripts/analyze.sh            # Xcode 静态分析
 ./Scripts/test.sh               # 运行单元测试
-./Scripts/verify.sh             # lint + analyze + test + git diff --check
+./Scripts/verify.sh             # check-repo + lint + analyze + test
 ```
 
 约定：
@@ -97,10 +96,9 @@
 
 ## 文档维护边界
 
-- 产品需求、交互规则和阶段验收变化：更新 `docs/REQUIREMENTS.md`。
 - 编码、并发、测试、lint 或签名策略变化：更新 `docs/ENGINEERING.md` 及相关配置文件。
 - 常用脚本或环境准备方式变化：同步更新 `README.md` 和本文件。
-- 新增难以逆转的架构决策时在 `docs/adr/` 新建编号 ADR 并更新其 README 索引；不要把产品需求正文复制进 `AGENTS.md`。
+- 新增难以逆转的架构决策时在 `docs/adr/` 新建编号 ADR 并更新其 README 索引。
 
 ## 安全与 Git 边界
 

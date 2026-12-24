@@ -78,7 +78,6 @@ make help                # List all Make targets
 
 ## Documentation
 
-- [Requirements](docs/REQUIREMENTS.md)
 - [Engineering Guidelines](docs/ENGINEERING.md)
 - [Architecture Decision Records (ADRs)](docs/adr/README.md)
 - [Agent & Contributor Guide](AGENTS.md)

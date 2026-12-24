@@ -1,6 +1,6 @@
 # Swift 工程规范与质量策略
 
-本文定义仓库初始化后的日常开发规范。产品范围与阶段边界见 [`REQUIREMENTS.md`](REQUIREMENTS.md)，AI 代理约束见根目录 `AGENTS.md`。
+本文定义日常开发规范。架构决策见 [`adr/README.md`](adr/README.md)，AI 代理约束见根目录 `AGENTS.md`。
 
 ## 1. 工具分工
 
@@ -50,7 +50,7 @@
 open PinSnap.xcodeproj
 ```
 
-所有脚本也可通过 `make help` 查看 Make 入口（如 `make lint`、`make check`、`make release`、`make verify`）。Makefile 只是薄封装，不在其中复制构建逻辑。日常手测可用 `make run`（编译并重启一次）或 `make dev`（即 `Scripts/dev.sh`：监听 `PinSnap/` 与 `project.yml` 变化，自动重编译并重启 App，构建失败时保留旧实例，`Ctrl+C` 关闭由它启动的进程）。本地安装用 `make install`（即 `Scripts/install.sh`）：构建 Release、退出旧实例后用 `ditto` 安装到 `INSTALL_DIR`（默认 `/Applications`，不用 sudo；也可传 `~/Applications`），卸载直接移除目标 `PinSnap.app`。
+所有脚本也可通过 `make help` 查看 Make 入口（如 `make lint`、`make check`、`make release`、`make verify`）。Makefile 只是薄封装，不在其中复制构建逻辑。日常手测可用 `make run`（编译并重启一次）或 `make dev`（即 `Scripts/dev.sh`：监听 `PinSnap/` 与 `project.yml` 变化，自动重编译并重启 App，构建失败时保留旧实例，`Ctrl+C` 关闭由它启动的进程）。本地安装用 `make install`（即 `Scripts/install.sh`）：构建 Release、退出旧实例后用 `ditto` 安装到 `INSTALL_DIR`（默认 `/Applications`，不用 sudo；也可传 `~/Applications`），卸载用 `make uninstall`（即 `Scripts/uninstall.sh`）。
 
 ### 可选 pre-commit
 
@@ -80,7 +80,7 @@ open PinSnap.xcodeproj
 - 不为“可 mock”给所有类型套一层空协议；只有在需要替换系统副作用、控制依赖方向或编写测试时才抽象。
 - 避免全局可变单例。服务可由 App 层组合根（composition root）创建，再注入会话/管理器。
 - 不使用 KVO/swizzle 掩盖控制流问题；能用目标-动作、闭包回调、Combine/async stream 清晰表达时选最简单且生命周期可控的方式。
-- 目录按领域组织而非按文件类型堆满 `Models/`、`Views/`。阶段 1 可先扁平，领域复杂后再拆目录，不提前拆十几个微小程序包。
+- 目录按领域组织而非按文件类型堆满 `Models/`、`Views/`，避免提前拆出过度零碎的微小程序包。
 
 ## 5. 测试策略
 
@@ -94,7 +94,7 @@ open PinSnap.xcodeproj
    - 使用 `PinSnapTests` target。验证依赖 AppKit 的窗口属性、配置、模型转换，但不调用真实截图权限。
 3. **UI / 手工验收**
    - 菜单栏、全局热键、全屏 Space、多显示器、输入法、屏幕录制权限提示对 XCUITest 成本高，放在后续核心链路稳定后少量建设。
-   - 因此初始化阶段刻意不创建“只能启动 App 然后断言 true”的空 UI 测试 target。当前用单元测试验证启动配置，用 CI 保证可构建和测试，真机交互按需求阶段验收表人工验收。
+   - 因此刻意不创建“只能启动 App 然后断言 true”的空 UI 测试 target。当前用单元测试验证纯逻辑与启动配置，用 CI 保证可构建和测试，真机交互按需求文档中的手动验证基线验收。
 
 ### 测试纪律
 

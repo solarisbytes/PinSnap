@@ -17,8 +17,6 @@ brew trust solarisbytes/tap # 启用 Tap Trust 校验的 Homebrew 版本需要�
 brew install --cask solarisbytes/tap/pinsnap
 ```
 
-> 首个正式 GitHub Release 发布后可用。
-
 ### 一键脚本
 
 从 GitHub Releases 一键安装最新稳定版（无需 `sudo`）：
@@ -80,7 +78,6 @@ make help                # 查看所有 Make 目标
 
 ## 文档
 
-- [产品需求与验收规范](docs/REQUIREMENTS.md)
 - [工程规范](docs/ENGINEERING.md)
 - [架构决策记录（ADR）](docs/adr/README.md)
 - [协作指南（AGENTS.md）](AGENTS.md)
