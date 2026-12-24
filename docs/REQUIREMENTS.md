@@ -36,7 +36,7 @@ PinSnap 是一款参考 Snipaste 核心体验的轻量级原生 Mac 截图与贴
 
 ### 2.1 签名、沙盒与权限
 
-- 启用 App Sandbox，并配置用户选择文件读写能力；通过 `NSSavePanel` 选择保存位置。
+- 启用 App Sandbox，并配置用户选择文件读写能力；通过 `NSSavePanel` 选择保存位置。仅声明最小额外出站网络权限 `com.apple.security.network.client` 用于 GitHub 版本检查。
 - 若需重启应用后继续静默写入用户上次目录，必须保存并恢复 security-scoped bookmark；否则仅记录非持久授权范围内的默认目录，不承诺跨启动任意路径写入。
 - 全局 Carbon 热键和本应用窗口内的鼠标键盘事件不要求辅助功能权限；不得为了普通热键额外请求 Accessibility 权限。
 - 屏幕录制权限：
@@ -52,6 +52,14 @@ PinSnap 是一款参考 Snipaste 核心体验的轻量级原生 Mac 截图与贴
 - 快捷键设置需处理注册失败和冲突，并持久化；修改后立即重新注册，不残留旧热键。
 - 截图会话中 F3 将当前有效选区贴图并结束会话；非截图状态下 F3 将剪贴板内容贴图。
 - 非截图状态下按 F1 不得叠加多个截图会话；若已有截图会话，再次按 F1 将现有截图窗口置前（或忽略），默认采用“忽略重复触发”。
+
+### 2.3 GitHub Releases 发布与版本更新检查
+
+- 分发与签名约束按 [ADR-0004](adr/0004-github-release-and-periodic-update-check.md)：现阶段 GitHub Releases 产物使用 App Sandbox + ad hoc 签名（不做无感自替换），Release 说明需写明右键“打开”与 TCC 权限提示。
+- 发布流水线由推 `v*` 标签或手动触发，产物包含通用二进制 `PinSnap-<version>.zip`、固定名称 `PinSnap.zip`、一键安装脚本 `install-latest.sh`（同卷暂存 + 原子替换）及 `update.json` 清单；预发布版本不进入 `latest` 更新通道。
+- 正式 Release 渠道包默认开启自动检查（本地开发构建默认不自动检查、支持手动检查）：每 6 小时一次，启动时若距上次成功检查超过间隔（或从未成功）则补检；网络总资源超时不超过 30 秒；菜单栏提供“检查更新…”手动入口、“自动检查更新”持久化开关和新版本入口。若新版本 `minimumSystemVersion` 高于当前系统版本则提示升级 macOS 而不提供下载。
+- 自动检查到新版只通过非模态提示与菜单项呈现，不抢占当前工作焦点；手动查看时展示非模态窗口，下载与发布页通过浏览器打开。
+- 客户端只接受本项目 `https://github.com/solarisbytes/PinSnap/releases/` 前缀的 HTTPS 地址，版本比较遵循 SemVer，网络或格式错误在手动检查时明确提示，不破坏既有状态。
 
 ## 3. 不可违反的坐标与 Retina 规范
 
@@ -576,7 +584,7 @@ PinSnap/
 
 ## 8. 非功能性要求
 
-- 本地开发、测试和屏幕录制权限验证默认采用 ad hoc 签名（Sign to Run Locally），不要求 Apple Developer 账号、开发者证书或付费会员；对外分发签名仅在后续明确决定对外发布时再讨论。
+- 本地开发、测试和屏幕录制权限验证默认采用 ad hoc 签名（Sign to Run Locally），不要求 Apple Developer 账号、开发者证书或付费会员；当前对外 GitHub Releases 分发与检查更新策略见 ADR-0004，Developer ID 与公证升级留待后续单独 ADR 决策。
 
 - 性能：普通 Retina 单屏静态截图与 overlay 展示应尽量在 200ms 左右完成；所有耗时 API 异步化，主线程不做 PNG 大文件编码。
 - 内存：关闭截图会话后释放全屏 `CGImage` 引用（若仍存在 Pin 则 Pin 持有裁剪后的图，不持有整屏原图，除非编辑会话需要）。Pin 不保留无关整屏截图。

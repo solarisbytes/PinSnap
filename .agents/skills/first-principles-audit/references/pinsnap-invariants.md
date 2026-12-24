@@ -61,7 +61,7 @@
 - Swift 6 严格并发与 warnings-as-errors 不得通过随意的 `@unchecked Sendable` / `nonisolated(unsafe)` 绕过。
 - SwiftFormat 管排版，SwiftLint strict 管质量；ShellCheck 和 actionlint 保护脚本与 workflow。
 - `Scripts/verify.sh` 执行 `check-repo.sh` + lint + analyze + test；`check-repo.sh` 直接扫描文件而非依赖在干净 CI 中为空的 `git diff --check`。
-- CI 使用固定 `macos-15` runner 并额外验证 Release build；本地构建和测试默认使用 ad hoc 签名（无需开发者账号），CI 通过不等于已真机验证所有 TCC 权限交互。
+- CI 与 Release 流水线统一使用 `macos-latest` runner 并额外验证 Release build（随官方稳定镜像滚动工具链，升级后需关注新编译器告警）；本地构建和测试默认使用 ad hoc 签名（无需开发者账号），CI 通过不等于已真机验证所有 TCC 权限交互。
 
 ## 高风险反例清单（优先尝试构造）
 

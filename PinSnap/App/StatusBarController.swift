@@ -8,6 +8,9 @@ struct StatusMenuState {
     var magnifierEnabled: Bool = true
     var windowSnappingEnabled: Bool = false
     var copyAsFileEnabled: Bool = false
+    var autoCheckUpdatesEnabled: Bool = true
+    var isCheckingUpdate: Bool = false
+    var availableUpdateVersion: String?
 }
 
 @MainActor
@@ -28,6 +31,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let magnifierItem = NSMenuItem(title: "取色放大镜", action: nil, keyEquivalent: "")
     private let snappingItem = NSMenuItem(title: "窗口自动吸附", action: nil, keyEquivalent: "")
     private let copyAsFileItem = NSMenuItem(title: "复制截图为文件对象", action: nil, keyEquivalent: "")
+    private let updateAvailableItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let checkForUpdatesItem = NSMenuItem(title: "检查更新…", action: nil, keyEquivalent: "")
+    private let autoCheckUpdatesItem = NSMenuItem(title: "自动检查更新", action: nil, keyEquivalent: "")
     private let permissionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
     var onCapture: (() -> Void)?
@@ -40,6 +46,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     var onToggleMagnifier: (() -> Void)?
     var onToggleWindowSnapping: (() -> Void)?
     var onToggleCopyAsFile: (() -> Void)?
+    var onCheckForUpdates: (() -> Void)?
+    var onToggleAutoCheckUpdates: (() -> Void)?
+    var onShowAvailableUpdate: (() -> Void)?
     var onOpenShortcutSettings: (() -> Void)?
     var onOpenPermissionSettings: (() -> Void)?
     var onCheckPermission: (() -> Void)?
@@ -91,6 +100,16 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         magnifierItem.state = state.magnifierEnabled ? .on : .off
         snappingItem.state = state.windowSnappingEnabled ? .on : .off
         copyAsFileItem.state = state.copyAsFileEnabled ? .on : .off
+        autoCheckUpdatesItem.state = state.autoCheckUpdatesEnabled ? .on : .off
+        checkForUpdatesItem.title = state.isCheckingUpdate ? "正在检查更新…" : "检查更新…"
+        checkForUpdatesItem.isEnabled = !state.isCheckingUpdate
+        updateAvailableItem.isHidden = state.availableUpdateVersion == nil
+        if let version = state.availableUpdateVersion {
+            updateAvailableItem.attributedTitle = NSAttributedString(
+                string: "发现新版本 v\(version)，下载更新…",
+                attributes: [.font: NSFont.boldSystemFont(ofSize: 13)]
+            )
+        }
         permissionStatusItem.title = state.permissionGranted ? "屏幕录制权限：已授权" : "屏幕录制权限：未授权"
     }
 
@@ -126,6 +145,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         setupPreferenceItems()
         menu.addItem(.separator())
+        setupUpdateItems()
+        menu.addItem(.separator())
         setupPermissionAndQuitItems()
     }
 
@@ -151,6 +172,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         )
         shortcutSettingsItem.target = self
         menu.addItem(shortcutSettingsItem)
+    }
+
+    private func setupUpdateItems() {
+        updateAvailableItem.isHidden = true
+        addMenuItem(updateAvailableItem, action: #selector(showAvailableUpdateClicked))
+        addMenuItem(checkForUpdatesItem, action: #selector(checkForUpdatesClicked))
+        addMenuItem(autoCheckUpdatesItem, action: #selector(toggleAutoCheckUpdatesClicked))
     }
 
     private func setupPermissionAndQuitItems() {
@@ -206,6 +234,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func toggleSnappingClicked() { onToggleWindowSnapping?() }
     @objc
     private func toggleCopyAsFileClicked() { onToggleCopyAsFile?() }
+    @objc
+    private func checkForUpdatesClicked() { onCheckForUpdates?() }
+    @objc
+    private func toggleAutoCheckUpdatesClicked() { onToggleAutoCheckUpdates?() }
+    @objc
+    private func showAvailableUpdateClicked() { onShowAvailableUpdate?() }
     @objc
     private func shortcutSettingsClicked() { onOpenShortcutSettings?() }
     @objc
