@@ -87,19 +87,15 @@ extension ScrollCaptureCoordinator {
         generation: UInt64
     ) async -> Bool {
         do {
-            let fullImage = try await screenCaptureService.captureFullScreen(
+            let regionImage = try await screenCaptureService.captureRegion(
                 displayID: request.displayID,
-                pixelSize: pixelSize,
+                localSelectionRect: request.localSelectionRect,
+                screenSize: request.screenFrame.size,
+                screenPixelSize: pixelSize,
                 excludingWindowNumbers: currentExcludedWindowNumbers()
             )
             guard !Task.isCancelled, isCurrentSession(generation), !isPaused else { return false }
-            guard let snapshot = await worker.appendFullFrame(
-                fullImage,
-                localSelectionRect: request.localSelectionRect,
-                screenSize: request.screenFrame.size
-            ) else {
-                return true
-            }
+            let snapshot = await worker.appendRegionImage(regionImage)
             guard !Task.isCancelled, isCurrentSession(generation) else { return false }
             applySnapshot(snapshot)
             if snapshot.isLimitReached {
@@ -204,10 +200,14 @@ extension ScrollCaptureCoordinator {
 
         exportTask = Task { [weak self] in
             guard let self else { return }
+            var recovery: ExportRecovery?
             defer {
                 if isCurrentSession(generation) {
                     exportTask = nil
                     isExporting = false
+                    if let recovery {
+                        resumeSampling(statusMessage: recovery.status, statusIsWarning: recovery.isWarning)
+                    }
                 }
             }
             guard let bundle = await worker.renderExportBundle(
@@ -215,13 +215,31 @@ extension ScrollCaptureCoordinator {
                 scale: request.screenScale
             ) else {
                 guard isCurrentSession(generation) else { return }
-                previewPanel?.setExportEnabled(true)
-                onError?("无法生成长截图图像，请重试。")
+                reportExportError("无法生成长截图图像，请重试。")
+                recovery = defaultResumeRecovery
                 return
             }
             guard !Task.isCancelled, isCurrentSession(generation) else { return }
-            await handleExportBundle(bundle, request: request, action: action, generation: generation)
+            recovery = await handleExportBundle(bundle, request: request, action: action, generation: generation)
         }
+    }
+
+    typealias ExportRecovery = (status: String, isWarning: Bool)
+
+    private var defaultResumeRecovery: ExportRecovery? {
+        canResumeAfterExport ? ("已恢复采样，请继续向下滚动", false) : nil
+    }
+
+    private func reportExportError(_ message: String) {
+        previewPanel?.setExportEnabled(true)
+        previewPanel?.updatePreview(
+            thumbnail: nil,
+            width: lastStitchedWidth,
+            height: lastStitchedHeight,
+            status: message,
+            isWarning: true
+        )
+        onError?(message)
     }
 
     private func handleExportBundle(
@@ -229,32 +247,20 @@ extension ScrollCaptureCoordinator {
         request: ScrollCaptureRequest,
         action: ExportAction,
         generation: UInt64
-    ) async {
+    ) async -> ExportRecovery? {
         switch action {
         case .copy:
-            let pointSize = CGSize(
-                width: CGFloat(bundle.image.width) / max(request.screenScale, 1),
-                height: CGFloat(bundle.image.height) / max(request.screenScale, 1)
-            )
-            let ok = isCopyAsFileEnabled
-                ? await pasteboardService.writeImageAsFileURLAsync(bundle.image)
-                : pasteboardService.writeImage(bundle.image, pointSize: pointSize)
-            guard !Task.isCancelled, isCurrentSession(generation) else { return }
-            if ok {
-                let message = copySuccessMessage(forHeight: bundle.image.height)
-                finishSession(notify: true)
-                onStatusMessage?(message)
-            } else {
-                previewPanel?.setExportEnabled(true)
-                onError?("写入剪贴板失败，请重试。")
-            }
+            return await handleCopyExport(bundle: bundle, request: request, generation: generation)
         case .pin:
-            let size = PinGeometry.initialImagePointSize(
-                pixelSize: CGSize(width: bundle.image.width, height: bundle.image.height),
-                screenScale: request.screenScale,
-                visibleFrame: request.visibleFrame
+            let size = CGSize(width: bundle.image.width, height: bundle.image.height)
+            let targetVisible = currentVisibleFrame(for: request)
+            let allVisible = NSScreen.screens.map(\.visibleFrame)
+            let frame = PinGeometry.pinFrame(
+                pixelSize: size,
+                scale: request.screenScale,
+                targetVisibleFrame: targetVisible,
+                allVisibleFrames: allVisible.isEmpty ? [targetVisible] : allVisible
             )
-            let frame = PinGeometry.cascadeFrame(size: size, in: request.visibleFrame, cascadeIndex: 0)
             pinManager.addPin(
                 image: bundle.image,
                 frame: frame,
@@ -262,9 +268,62 @@ extension ScrollCaptureCoordinator {
             )
             finishSession(notify: true)
             onStatusMessage?("已生成长截图贴图")
+            return nil
         case .savePNG:
-            await handleSavePNG(bundle: bundle, generation: generation)
+            return await handleSavePNG(bundle: bundle, generation: generation)
         }
+    }
+
+    private func currentVisibleFrame(for request: ScrollCaptureRequest) -> CGRect {
+        let matched = NSScreen.screens.first { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
+                .uint32Value == request.displayID
+        }
+        return matched?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? request.visibleFrame
+    }
+
+    private func handleCopyExport(
+        bundle: ScrollStitchingWorker.ExportBundle,
+        request: ScrollCaptureRequest,
+        generation: UInt64
+    ) async -> ExportRecovery? {
+        guard isCopyAsFileEnabled else {
+            let pointSize = CGSize(
+                width: CGFloat(bundle.image.width) / max(request.screenScale, 1),
+                height: CGFloat(bundle.image.height) / max(request.screenScale, 1)
+            )
+            guard pasteboardService.writeImage(bundle.image, pointSize: pointSize) else {
+                reportExportError("写入剪贴板失败，请重试。")
+                return defaultResumeRecovery
+            }
+            finishSession(notify: true)
+            onStatusMessage?(copySuccessMessage(forHeight: bundle.image.height))
+            return nil
+        }
+
+        let url: URL? = if let temporaryPNGWriter {
+            await temporaryPNGWriter(bundle.image)
+        } else {
+            await pasteboardService.writeTemporaryPNGAsync(bundle.image)
+        }
+        guard let url else {
+            guard !Task.isCancelled, isCurrentSession(generation) else { return nil }
+            reportExportError("写入剪贴板失败，请重试。")
+            return defaultResumeRecovery
+        }
+        // 后台编码完成后必须再次确认会话未取消且未结束，才允许触碰用户剪贴板。
+        guard !Task.isCancelled, isCurrentSession(generation) else {
+            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
+            return nil
+        }
+        guard pasteboardService.writeImageFileURL(url) else {
+            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
+            reportExportError("写入剪贴板失败，请重试。")
+            return defaultResumeRecovery
+        }
+        finishSession(notify: true)
+        onStatusMessage?(copySuccessMessage(forHeight: bundle.image.height))
+        return nil
     }
 
     private func copySuccessMessage(forHeight height: Int) -> String {
@@ -283,26 +342,48 @@ extension ScrollCaptureCoordinator {
         previewPanel?.orderFrontRegardless()
     }
 
-    private func handleSavePNG(bundle: ScrollStitchingWorker.ExportBundle, generation: UInt64) async {
+    private func handleSavePNG(
+        bundle: ScrollStitchingWorker.ExportBundle,
+        generation: UInt64
+    ) async -> ExportRecovery? {
         borderWindow?.orderOut(nil)
         previewPanel?.orderOut(nil)
-        let result = await imageSaveService.savePNGAsync(bundle.image)
-        guard !Task.isCancelled, isCurrentSession(generation) else { return }
+        let result: ImageSaveResult = if let savePNGHandler {
+            await savePNGHandler(bundle.image)
+        } else {
+            await imageSaveService.savePNGAsync(bundle.image)
+        }
+        guard !Task.isCancelled, isCurrentSession(generation) else { return nil }
         switch result {
         case .saved:
             finishSession(notify: true)
             onStatusMessage?("已保存长截图 PNG")
+            return nil
         case .cancelled:
             restorePanelsForExport()
-            previewPanel?.updatePreview(
-                thumbnail: nil,
-                width: bundle.stitchedWidth,
-                height: bundle.stitchedHeight,
-                status: "已取消保存，可继续导出"
-            )
+            guard canResumeAfterExport else {
+                previewPanel?.updatePreview(
+                    thumbnail: nil,
+                    width: bundle.stitchedWidth,
+                    height: bundle.stitchedHeight,
+                    status: "已取消保存，可完成导出",
+                    isWarning: false
+                )
+                return nil
+            }
+            return ("已恢复采样，请继续向下滚动", false)
         case let .failed(message):
             restorePanelsForExport()
+            guard canResumeAfterExport else {
+                reportExportError(message)
+                return nil
+            }
             onError?(message)
+            return ("已恢复采样（上次保存未完成，可重试导出）", true)
         }
+    }
+
+    private var canResumeAfterExport: Bool {
+        !isLimitReached && !isScreenConfigInvalid && !Task.isCancelled
     }
 }

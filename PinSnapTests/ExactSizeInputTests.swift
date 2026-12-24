@@ -46,9 +46,7 @@ struct ExactSizeInputTests {
         view.exactSizeWidthField?.stringValue = "200"
         view.exactSizeHeightField?.stringValue = "100"
 
-        let committed = view.commitExactSizeInput()
-
-        #expect(committed)
+        #expect(view.commitExactSizeInput())
         #expect(!view.isEditingExactSize)
         #expect(view.exactSizeEditorView == nil)
         #expect(!view.toolbarView.isHidden)

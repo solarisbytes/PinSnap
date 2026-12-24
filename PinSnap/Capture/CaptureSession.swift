@@ -130,6 +130,8 @@ final class CaptureSession {
     /// 所有结束路径的唯一出口；幂等，重复调用只执行一次清理。
     func finish(reason: FinishReason) {
         guard !isFinished else { return }
+        // 内联精确尺寸输入未回车时，通过全局快捷键（如 F3）导出也需应用已输入的合法尺寸。
+        _ = selectionView.commitExactSizeInput()
         switch reason {
         case .copy, .pin, .scrollCapture:
             if !selectionView.hasValidSelection {

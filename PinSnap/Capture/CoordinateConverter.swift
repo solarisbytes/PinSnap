@@ -67,6 +67,17 @@ enum CoordinateConverter {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
+    /// 屏幕局部 AppKit point（左下原点）→ 该显示器逻辑点坐标（左上原点，y 向下），供 SCStreamConfiguration.sourceRect 使用。
+    static func displayLocalTopLeftRect(fromLocalAppKit rect: CGRect, screenSize: CGSize) -> CGRect {
+        let standardized = rect.standardized
+        return CGRect(
+            x: standardized.minX,
+            y: screenSize.height - standardized.maxY,
+            width: standardized.width,
+            height: standardized.height
+        )
+    }
+
     /// 将截图像素步进（如 1 px / 10 px）换算为当前屏幕上的 point 步进。
     static func pointDelta(forPixelDelta pixels: CGFloat, imagePixels: CGFloat, screenPoints: CGFloat) -> CGFloat {
         guard imagePixels > 0 else { return pixels }
