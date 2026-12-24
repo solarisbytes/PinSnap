@@ -63,6 +63,13 @@ final class CaptureSession {
     func start() {
         NSApp.activate(ignoringOtherApps: true)
         overlayWindow.makeKeyAndOrderFront(nil)
+        let mouseLocation = NSEvent.mouseLocation
+        let localPoint = CGPoint(
+            x: mouseLocation.x - screenFrame.minX,
+            y: mouseLocation.y - screenFrame.minY
+        )
+        selectionView.updateHoveredSnap(at: localPoint)
+        selectionView.updateCursor(for: localPoint)
         overlayWindow.makeFirstResponder(selectionView)
     }
 
@@ -101,6 +108,7 @@ final class CaptureSession {
         isFinished = true
         overlayWindow.orderOut(nil)
         overlayWindow.close()
+        NSCursor.arrow.set()
         onFinish?(self, reason)
         selectionView.cleanup()
     }
