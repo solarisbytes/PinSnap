@@ -1,6 +1,6 @@
 # PinSnap
 
-PinSnap 是一款基于原生 AppKit 与 ScreenCaptureKit 的轻量级 macOS 截图与贴图工具。目前仓库已完成工程与质量脚手架初始化，尚未实现截图业务功能。
+PinSnap 是一款基于原生 AppKit 与 ScreenCaptureKit 的轻量级 macOS 截图与贴图工具。目前已实现阶段 1 MVP（菜单栏常驻、全局 F1 截图、框选微调、Enter 复制、选区 F3 贴图），后续阶段能力见需求文档。
 
 ## 环境要求
 
@@ -21,6 +21,26 @@ open PinSnap.xcodeproj
 make help
 make verify
 ```
+
+也可以使用 Make 一键运行或开启开发自动重载：
+
+```bash
+make run   # 编译 Debug 并重启 PinSnap（先关闭已在运行的旧实例）
+make dev   # 监听 PinSnap/ 与 project.yml，保存后自动重编译并重启 App；Ctrl+C 停止并关闭 App
+```
+
+`make dev` 构建失败时会保留当前运行中的旧实例，避免编译报错打断手测。原生 AppKit 应用的重载方式是“重编译 + 重启进程”，不是保留运行时状态的热替换。
+
+本地安装（编译 Release 并复制 `.app`，同时退出正在运行的旧实例）：
+
+```bash
+make install                                  # 安装到 /Applications/PinSnap.app（目录需可写，不使用 sudo）
+make install INSTALL_DIR=~/Applications       # 免 sudo 安装到用户 Applications 目录
+```
+
+安装后通过 `open /Applications/PinSnap.app`、Spotlight 或 Launchpad 启动。卸载直接删除对应目录下的 `PinSnap.app` 即可（不会保留后台守护进程）。
+
+首次截图时需在系统弹窗或菜单栏“屏幕录制权限”引导中授予权限；ad hoc 重新构建后若权限未生效，在系统设置的“屏幕录制”列表中移除旧项或重新开关授权即可。退出请使用菜单栏菜单中的“退出 PinSnap”（或 `Cmd+Q`）。
 
 常用命令见 [`docs/ENGINEERING.md`](docs/ENGINEERING.md)。`project.yml` 是工程配置唯一事实源，生成的 `PinSnap.xcodeproj` 不入库。
 

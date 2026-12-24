@@ -20,9 +20,9 @@ enum PerformanceSignpost {
     }
 
     @discardableResult
-    static func measureAsync<T>(
+    static func measureAsync<T: Sendable>(
         _ name: StaticString,
-        operation: () async throws -> T
+        operation: @Sendable () async throws -> T
     ) async rethrows -> T {
         let state = signposter.beginInterval(name)
         defer {
