@@ -107,3 +107,54 @@ jobs:
               --notes-file "$NOTES_PATH" \
               "${GH_FLAGS[@]}"
           fi
+
+      - name: Check Homebrew Tap update eligibility
+        id: tap_check
+        env:
+          RELEASE_TAG: ${{ steps.package.outputs.tag }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          if [[ "$VERSION" == *-* ]]; then
+            echo "跳过 prerelease 的 Homebrew Tap 更新：$RELEASE_TAG"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [[ -z "${HOMEBREW_TAP_TOKEN:-}" ]]; then
+            echo "::warning::未配置 HOMEBREW_TAP_TOKEN Secret，跳过更新 solarisbytes/homebrew-tap"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out Homebrew Tap repository
+        if: steps.tap_check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: solarisbytes/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: .build/homebrew-tap
+
+      - name: Update Homebrew Tap Cask
+        if: steps.tap_check.outputs.enabled == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.package.outputs.tag }}
+          REPOSITORY_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          ./Scripts/update-homebrew-cask.sh \
+            .build/ReleaseArtifacts/update.json \
+            .build/homebrew-tap/Casks/pinsnap.rb \
+            "$REPOSITORY_SLUG"
+
+          cd .build/homebrew-tap
+          if [[ -z "$(git status --porcelain -- Casks/pinsnap.rb)" ]]; then
+            echo "Casks/pinsnap.rb 无变更，跳过提交。"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/pinsnap.rb
+          git commit -m "pinsnap ${VERSION}"
+          git push
