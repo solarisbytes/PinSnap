@@ -8,6 +8,7 @@ protocol PinWindowActionDelegate: AnyObject {
     func pinWindowDidRequestCopyText(_ window: PinWindow)
     func pinWindowDidRequestSavePNG(_ window: PinWindow)
     func pinWindowDidRequestOCR(_ window: PinWindow)
+    func pinWindowDidRequestBarcode(_ window: PinWindow)
     func pinWindow(_ window: PinWindow, didChangeOpacity opacity: CGFloat)
     func pinWindow(_ window: PinWindow, didToggleMouseTransparent enabled: Bool)
     func pinWindow(_ window: PinWindow, didRotateBy quarterTurnDelta: Int)
@@ -39,7 +40,7 @@ final class PinWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    init(content: PinContent, frame: CGRect, baseSize: CGSize) {
+    init(content: PinContent, frame: CGRect, baseSize: CGSize, hasBakedShadow: Bool = false) {
         contentKind = content
         self.baseSize = baseSize
         switch content {
@@ -63,7 +64,7 @@ final class PinWindow: NSPanel {
         isReleasedWhenClosed = false
         backgroundColor = .clear
         isOpaque = false
-        hasShadow = true
+        hasShadow = !hasBakedShadow
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let container = PinContainerView(frame: CGRect(origin: .zero, size: frame.size))
@@ -130,6 +131,7 @@ final class PinWindow: NSPanel {
             menu.addItem(makeMenuItem("复制图像", action: #selector(copyClicked)))
             menu.addItem(makeMenuItem("保存 PNG…", action: #selector(savePNGClicked)))
             menu.addItem(makeMenuItem("识别文字", action: #selector(ocrClicked)))
+            menu.addItem(makeMenuItem("识别二维码 / 条形码", action: #selector(barcodeClicked)))
         case .color:
             menu.addItem(makeMenuItem("复制色值", action: #selector(copyTextClicked)))
             menu.addItem(makeMenuItem("复制色卡图像", action: #selector(copyClicked)))
@@ -220,6 +222,8 @@ final class PinWindow: NSPanel {
     private func savePNGClicked() { actionDelegate?.pinWindowDidRequestSavePNG(self) }
     @objc
     private func ocrClicked() { actionDelegate?.pinWindowDidRequestOCR(self) }
+    @objc
+    private func barcodeClicked() { actionDelegate?.pinWindowDidRequestBarcode(self) }
     @objc
     private func closeClicked() { actionDelegate?.pinWindowDidRequestClose(self) }
     @objc

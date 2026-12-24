@@ -8,6 +8,7 @@ final class CaptureSession {
         case cancel
         case colorPick(String)
         case ocrCopy
+        case barcodeCopy
         case savePNG
     }
 
@@ -20,6 +21,7 @@ final class CaptureSession {
     var onFinish: ((CaptureSession, FinishReason) -> Void)?
     var onRequestSavePNG: ((CaptureSession) -> Void)?
     var onRequestOCR: ((CaptureSession) -> Void)?
+    var onRequestBarcode: ((CaptureSession) -> Void)?
 
     init(
         screenFrame: CGRect,
@@ -58,6 +60,14 @@ final class CaptureSession {
             }
             onRequestOCR?(self)
         }
+        view.onBarcode = { [weak self] in
+            guard let self else { return }
+            guard selectionView.hasValidSelection else {
+                selectionView.showHint("请先选择截图区域")
+                return
+            }
+            onRequestBarcode?(self)
+        }
     }
 
     func start() {
@@ -75,7 +85,16 @@ final class CaptureSession {
 
     func selectionGlobalRect() -> CGRect? {
         guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
-        return CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: screenFrame)
+        let base = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: screenFrame)
+        let style = selectionView.activeExportStyle
+        guard !style.isDefault else { return base }
+        let pad = style.pointPadding()
+        return CGRect(
+            x: base.minX - pad.left,
+            y: base.minY - pad.bottom,
+            width: base.width + pad.left + pad.right,
+            height: base.height + pad.top + pad.bottom
+        )
     }
 
     func croppedImage() -> CGImage? {
@@ -89,7 +108,8 @@ final class CaptureSession {
             image: image,
             pixelRect: pixelRect,
             screenSize: screenFrame.size,
-            annotations: selectionView.annotations
+            annotations: selectionView.annotations,
+            exportStyle: selectionView.activeExportStyle
         )
     }
 
@@ -102,7 +122,7 @@ final class CaptureSession {
                 selectionView.showHint("请先选择截图区域")
                 return
             }
-        case .cancel, .colorPick, .ocrCopy, .savePNG:
+        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG:
             break
         }
         isFinished = true

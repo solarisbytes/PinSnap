@@ -54,13 +54,46 @@ extension SelectionView {
         str.draw(in: box.insetBy(dx: 14, dy: 8), withAttributes: attributes)
     }
 
+    func drawAnnotationSelection(for item: AnnotationItem) {
+        let bounds = AnnotationEditing.boundingRect(for: item)
+        guard !bounds.isNull else { return }
+        let dashPath = NSBezierPath(rect: bounds.insetBy(dx: -3, dy: -3))
+        dashPath.lineWidth = 1.5
+        dashPath.setLineDash([4, 3], count: 2, phase: 0)
+        NSColor.controlAccentColor.setStroke()
+        dashPath.stroke()
+
+        for entry in AnnotationEditing.handles(for: item) {
+            let radius: CGFloat = 4.5
+            let handleRect = CGRect(
+                x: entry.point.x - radius,
+                y: entry.point.y - radius,
+                width: radius * 2,
+                height: radius * 2
+            )
+            let oval = NSBezierPath(ovalIn: handleRect)
+            NSColor.white.setFill()
+            NSColor.controlAccentColor.setStroke()
+            oval.lineWidth = 1.5
+            oval.fill()
+            oval.stroke()
+        }
+    }
+
     func updateCursor(for point: CGPoint) {
         if let dragMode {
             switch dragMode {
-            case .move:
+            case .move, .moveAnnotation:
                 NSCursor.closedHand.set()
             case let .resize(handle, _):
                 resizeCursor(for: handle).set()
+            case let .resizeAnnotation(_, handle, _, _):
+                switch handle {
+                case let .rectHandle(rectHandle):
+                    resizeCursor(for: rectHandle).set()
+                case .arrowStart, .arrowEnd:
+                    NSCursor.crosshair.set()
+                }
             case .newSelection, .drawAnnotation:
                 NSCursor.crosshair.set()
             }
@@ -167,7 +200,7 @@ extension SelectionView {
         let kind: AnnotationKind?
 
         switch tool {
-        case .select, .text:
+        case .select, .text, .stepCounter:
             kind = nil
         case .rectangle:
             kind = hasValidRect ? .rectangle(rect: rect) : nil

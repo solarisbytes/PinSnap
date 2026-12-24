@@ -8,12 +8,13 @@ enum AnnotationTool: CaseIterable, Sendable {
     case arrow
     case freehand
     case text
+    case stepCounter
     case mosaic
     case blur
 
     var usesColor: Bool {
         switch self {
-        case .rectangle, .ellipse, .arrow, .freehand, .text: true
+        case .rectangle, .ellipse, .arrow, .freehand, .text, .stepCounter: true
         case .select, .mosaic, .blur: false
         }
     }
@@ -21,7 +22,7 @@ enum AnnotationTool: CaseIterable, Sendable {
     var usesLineWidth: Bool {
         switch self {
         case .rectangle, .ellipse, .arrow, .freehand: true
-        case .select, .text, .mosaic, .blur: false
+        case .select, .text, .stepCounter, .mosaic, .blur: false
         }
     }
 
@@ -36,6 +37,7 @@ enum AnnotationKind: Equatable, Sendable {
     case arrow(start: CGPoint, end: CGPoint)
     case freehand(points: [CGPoint])
     case text(origin: CGPoint, content: String, fontSize: CGFloat)
+    case stepCounter(center: CGPoint, number: Int, radius: CGFloat)
     case mosaic(rect: CGRect)
     case blur(rect: CGRect)
 }
@@ -67,10 +69,57 @@ struct AnnotationHistory: Sendable {
     var canRedo: Bool { !redoStack.isEmpty }
     var undoCount: Int { undoStack.count }
 
+    /// 下一个序号标注编号：取现有序号最大值 + 1，删除/撤销后不静默重排已有编号。
+    var nextStepNumber: Int {
+        var maxNumber = 0
+        for item in annotations {
+            if case let .stepCounter(_, number, _) = item.kind {
+                maxNumber = max(maxNumber, number)
+            }
+        }
+        return maxNumber + 1
+    }
+
     mutating func append(_ item: AnnotationItem) {
         pushUndoSnapshot()
         redoStack.removeAll()
         annotations.append(item)
+    }
+
+    /// 预览拖拽期间直接替换标注，不写入撤销栈；结束时再调用 `commitChange(previousAnnotations:)`。
+    mutating func previewReplace(id: UUID, with updated: AnnotationItem) {
+        guard let index = annotations.firstIndex(where: { $0.id == id }) else { return }
+        annotations[index] = updated
+    }
+
+    /// 仅在最终结果与拖拽前不同时提交单个撤销快照。
+    mutating func commitChange(previousAnnotations: [AnnotationItem]) {
+        guard annotations != previousAnnotations else { return }
+        undoStack.append(previousAnnotations)
+        if undoStack.count > Self.maxUndoDepth {
+            undoStack.removeFirst(undoStack.count - Self.maxUndoDepth)
+        }
+        redoStack.removeAll()
+    }
+
+    @discardableResult
+    mutating func replace(id: UUID, with updated: AnnotationItem) -> Bool {
+        guard let index = annotations.firstIndex(where: { $0.id == id }),
+              annotations[index] != updated
+        else { return false }
+        pushUndoSnapshot()
+        redoStack.removeAll()
+        annotations[index] = updated
+        return true
+    }
+
+    @discardableResult
+    mutating func remove(id: UUID) -> Bool {
+        guard let index = annotations.firstIndex(where: { $0.id == id }) else { return false }
+        pushUndoSnapshot()
+        redoStack.removeAll()
+        annotations.remove(at: index)
+        return true
     }
 
     mutating func clear() {

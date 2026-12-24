@@ -7,6 +7,11 @@ final class ToolbarView: NSView {
         didSet { updateControlStates() }
     }
 
+    /// 当处于 `.select` 且选中已有标注时，用于驱动样式选项栏显隐与高亮。
+    var inspectedAnnotationTool: AnnotationTool? {
+        didSet { updateControlStates() }
+    }
+
     var selectedColor: SRGBColor = .red {
         didSet { updateControlStates() }
     }
@@ -27,6 +32,10 @@ final class ToolbarView: NSView {
         didSet { redoButton.isEnabled = canRedo }
     }
 
+    var isExportStyleEnabled = false {
+        didSet { updateExportStyleButton() }
+    }
+
     var onSelectTool: ((AnnotationTool) -> Void)?
     var onSelectColor: ((SRGBColor) -> Void)?
     var onSelectLineWidth: ((CGFloat) -> Void)?
@@ -34,6 +43,8 @@ final class ToolbarView: NSView {
     var onUndo: (() -> Void)?
     var onRedo: (() -> Void)?
     var onOCR: (() -> Void)?
+    var onBarcode: (() -> Void)?
+    var onToggleExportStyle: (() -> Void)?
     var onSavePNG: (() -> Void)?
     var onPin: (() -> Void)?
     var onCancel: (() -> Void)?
@@ -45,6 +56,7 @@ final class ToolbarView: NSView {
     private var colorButtons: [(color: SRGBColor, button: NSButton)] = []
     private let undoButton = NSButton()
     private let redoButton = NSButton()
+    private let exportStyleButton = NSButton()
     private let widthSegment = NSSegmentedControl()
     private let fontSegment = NSSegmentedControl()
 
@@ -108,6 +120,7 @@ final class ToolbarView: NSView {
             .init(tool: .arrow, symbol: "arrow.up.right", tooltip: "箭头"),
             .init(tool: .freehand, symbol: "pencil", tooltip: "画笔"),
             .init(tool: .text, symbol: "textformat", tooltip: "文字"),
+            .init(tool: .stepCounter, symbol: "1.circle", tooltip: "序号标注"),
             .init(tool: .mosaic, symbol: "checkerboard.rectangle", tooltip: "马赛克"),
             .init(tool: .blur, symbol: "aqi.medium", tooltip: "高斯模糊")
         ]
@@ -143,6 +156,16 @@ final class ToolbarView: NSView {
         ocrBtn.target = self
         ocrBtn.action = #selector(ocrClicked)
         stackView.addArrangedSubview(ocrBtn)
+
+        let barcodeBtn = makeIconButton(symbol: "qrcode.viewfinder", tooltip: "识别二维码 / 条形码")
+        barcodeBtn.target = self
+        barcodeBtn.action = #selector(barcodeClicked)
+        stackView.addArrangedSubview(barcodeBtn)
+
+        configureIconButton(exportStyleButton, symbol: "square.on.square.dashed", tooltip: "导出样式：圆角与阴影")
+        exportStyleButton.target = self
+        exportStyleButton.action = #selector(exportStyleClicked)
+        stackView.addArrangedSubview(exportStyleButton)
 
         let saveBtn = makeIconButton(symbol: "square.and.arrow.down", tooltip: "保存 PNG (⌘S)")
         saveBtn.target = self
@@ -258,10 +281,11 @@ final class ToolbarView: NSView {
                 : NSColor.clear.cgColor
         }
 
-        let showOptions = selectedTool.usesColor || selectedTool.usesLineWidth || selectedTool.usesFontSize
+        let styleTool = (selectedTool == .select ? inspectedAnnotationTool : selectedTool) ?? selectedTool
+        let showOptions = styleTool.usesColor || styleTool.usesLineWidth || styleTool.usesFontSize
         optionsStack.isHidden = !showOptions
-        widthSegment.isHidden = !selectedTool.usesLineWidth
-        fontSegment.isHidden = !selectedTool.usesFontSize
+        widthSegment.isHidden = !styleTool.usesLineWidth
+        fontSegment.isHidden = !styleTool.usesFontSize
 
         for (color, button) in colorButtons {
             let active = (color == selectedColor)
@@ -270,7 +294,20 @@ final class ToolbarView: NSView {
                 ? NSColor.controlAccentColor.cgColor
                 : NSColor(white: 1, alpha: 0.45).cgColor
         }
+        if let index = lineWidths.firstIndex(where: { abs($0 - selectedLineWidth) < 0.5 }) {
+            widthSegment.selectedSegment = index
+        }
+        if let index = fontSizes.firstIndex(where: { abs($0 - selectedFontSize) < 0.5 }) {
+            fontSegment.selectedSegment = index
+        }
+        updateExportStyleButton()
         invalidateIntrinsicContentSize()
+    }
+
+    private func updateExportStyleButton() {
+        exportStyleButton.layer?.backgroundColor = isExportStyleEnabled
+            ? NSColor.controlAccentColor.withAlphaComponent(0.9).cgColor
+            : NSColor.clear.cgColor
     }
 
     /// 优先放在选区下方；下方不足放上方；始终 clamp 在当前屏幕 bounds 内。
@@ -294,7 +331,9 @@ final class ToolbarView: NSView {
         )
         return CGRect(origin: CGPoint(x: originX, y: originY), size: toolbarSize)
     }
+}
 
+extension ToolbarView {
     @objc
     private func toolButtonClicked(_ sender: NSButton) {
         let all = AnnotationTool.allCases
@@ -334,6 +373,14 @@ final class ToolbarView: NSView {
     private func redoClicked() { onRedo?() }
     @objc
     private func ocrClicked() { onOCR?() }
+    @objc
+    private func barcodeClicked() { onBarcode?() }
+    @objc
+    private func exportStyleClicked() {
+        isExportStyleEnabled.toggle()
+        onToggleExportStyle?()
+    }
+
     @objc
     private func saveClicked() { onSavePNG?() }
     @objc

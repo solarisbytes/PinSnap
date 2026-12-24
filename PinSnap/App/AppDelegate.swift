@@ -15,9 +15,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let shortcutStore = ShortcutStore()
     private let permissionService = PermissionService()
-    private let pasteboardService = PasteboardService()
+    let pasteboardService = PasteboardService()
     private let screenCaptureService = ScreenCaptureService()
     private let ocrService = OCRService()
+    let barcodeService = BarcodeService()
     private let imageSaveService = ImageSaveService()
     private let pinManager = PinManager()
     private let hotKeyManager = HotKeyManager()
@@ -27,13 +28,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pasteboardService: pasteboardService,
         pinManager: pinManager,
         ocrService: ocrService,
+        barcodeService: barcodeService,
         imageSaveService: imageSaveService
     )
 
-    private var statusBarController: StatusBarController?
+    var statusBarController: StatusBarController?
     private var shortcutSettingsController: ShortcutSettingsWindowController?
     private var pinOCRTask: Task<Void, Never>?
     private var pinOCRRequestID: UInt64 = 0
+    var pinBarcodeTask: Task<Void, Never>?
+    var pinBarcodeRequestID: UInt64 = 0
     private var isShowingPermissionAlert = false
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -64,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_: Notification) {
         pinOCRTask?.cancel()
+        pinBarcodeTask?.cancel()
         hotKeyManager.stop()
         captureManager.cancelActiveSession()
         pinManager.closeAll()
@@ -106,6 +111,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         pinManager.onOCR = { [weak self] image in
             self?.runPinOCR(on: image)
+        }
+        pinManager.onBarcode = { [weak self] image in
+            self?.runPinBarcode(on: image)
         }
         pinManager.onMouseThroughChanged = { [weak self] in
             self?.statusBarController?.refreshMenu()
@@ -156,6 +164,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         captureManager.onStatusMessage = { [weak self] message in
             self?.statusBarController?.showTransientStatusTooltip(message)
+        }
+        captureManager.onBarcodeWebURLDetected = { [weak self] url in
+            self?.promptToOpenBarcodeURL(url)
         }
     }
 
@@ -335,7 +346,9 @@ private extension AppDelegate {
         }
         statusBarController?.refreshMenu()
     }
+}
 
+extension AppDelegate {
     func showAlert(title: String, message: String) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()

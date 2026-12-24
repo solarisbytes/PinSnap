@@ -106,6 +106,8 @@ enum AnnotationRenderer {
         let sx = forPreview ? 1 : effectContext.scaleX
         let sy = forPreview ? 1 : effectContext.scaleY
         let avgScale = (sx + sy) / 2
+        let scale = CGSize(width: sx, height: sy)
+        let mapPoint = { (point: CGPoint) in CGPoint(x: point.x * sx, y: point.y * sy) }
 
         switch item.kind {
         case let .mosaic(rect):
@@ -113,29 +115,21 @@ enum AnnotationRenderer {
         case let .blur(rect):
             drawEffect(.gaussianBlur, rect: rect, in: context, info: effectContext, forPreview: forPreview)
         case let .rectangle(rect):
-            context.saveGState()
-            context.setStrokeColor(item.color.cgColor)
-            context.setLineWidth(item.lineWidth * avgScale)
-            context.setLineJoin(.round)
-            context.stroke(scaleRect(rect, scaleX: sx, scaleY: sy))
-            context.restoreGState()
+            drawShape(rect, isEllipse: false, item: item, in: context, scale: scale)
         case let .ellipse(rect):
-            context.saveGState()
-            context.setStrokeColor(item.color.cgColor)
-            context.setLineWidth(item.lineWidth * avgScale)
-            context.strokeEllipse(in: scaleRect(rect, scaleX: sx, scaleY: sy))
-            context.restoreGState()
+            drawShape(rect, isEllipse: true, item: item, in: context, scale: scale)
         case let .arrow(start, end):
             AnnotationVectorDrawer.drawArrow(
-                from: CGPoint(x: start.x * sx, y: start.y * sy),
-                to: CGPoint(x: end.x * sx, y: end.y * sy),
+                from: mapPoint(start),
+                to: mapPoint(end),
                 color: item.color.cgColor,
                 lineWidth: item.lineWidth * avgScale,
                 in: context
             )
         case let .freehand(points):
+            let mapped = points.map(mapPoint)
             AnnotationVectorDrawer.drawFreehand(
-                points: points.map { CGPoint(x: $0.x * sx, y: $0.y * sy) },
+                points: mapped,
                 color: item.color.cgColor,
                 lineWidth: item.lineWidth * avgScale,
                 in: context
@@ -143,12 +137,41 @@ enum AnnotationRenderer {
         case let .text(origin, content, fontSize):
             AnnotationVectorDrawer.drawText(
                 content,
-                at: CGPoint(x: origin.x * sx, y: origin.y * sy),
+                at: mapPoint(origin),
                 fontSize: fontSize * avgScale,
                 color: item.color.nsColor,
                 in: context
             )
+        case let .stepCounter(center, number, radius):
+            AnnotationVectorDrawer.drawStepCounter(
+                number: number,
+                center: mapPoint(center),
+                radius: radius * avgScale,
+                fillColor: item.color,
+                in: context
+            )
         }
+    }
+
+    private static func drawShape(
+        _ rect: CGRect,
+        isEllipse: Bool,
+        item: AnnotationItem,
+        in context: CGContext,
+        scale: CGSize
+    ) {
+        let avgScale = (scale.width + scale.height) / 2
+        context.saveGState()
+        context.setStrokeColor(item.color.cgColor)
+        context.setLineWidth(item.lineWidth * avgScale)
+        let scaled = scaleRect(rect, scaleX: scale.width, scaleY: scale.height)
+        if isEllipse {
+            context.strokeEllipse(in: scaled)
+        } else {
+            context.setLineJoin(.round)
+            context.stroke(scaled)
+        }
+        context.restoreGState()
     }
 
     private static func drawEffect(
@@ -334,6 +357,43 @@ private enum AnnotationVectorDrawer {
             .foregroundColor: color
         ]
         (text as NSString).draw(at: origin, withAttributes: attributes)
+        NSGraphicsContext.restoreGraphicsState()
+        context.restoreGState()
+    }
+
+    static func drawStepCounter(
+        number: Int,
+        center: CGPoint,
+        radius: CGFloat,
+        fillColor: SRGBColor,
+        in context: CGContext
+    ) {
+        guard radius >= 1 else { return }
+        let circleRect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+        context.saveGState()
+        context.setFillColor(fillColor.cgColor)
+        context.fillEllipse(in: circleRect)
+        context.setStrokeColor(CGColor(gray: 1, alpha: 0.92))
+        context.setLineWidth(max(1.5, radius * 0.12))
+        context.strokeEllipse(in: circleRect.insetBy(dx: 0.5, dy: 0.5))
+
+        let luminance = 0.299 * fillColor.red + 0.587 * fillColor.green + 0.114 * fillColor.blue
+        let textColor = luminance > 0.65 ? NSColor.black : NSColor.white
+        let fontSize = radius * 1.05
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold),
+            .foregroundColor: textColor
+        ]
+        let str = "\(number)" as NSString
+        let graphicsContext = NSGraphicsContext(cgContext: context, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = graphicsContext
+        let textSize = str.size(withAttributes: attributes)
+        let textOrigin = CGPoint(
+            x: center.x - textSize.width / 2,
+            y: center.y - textSize.height / 2
+        )
+        str.draw(at: textOrigin, withAttributes: attributes)
         NSGraphicsContext.restoreGraphicsState()
         context.restoreGState()
     }
