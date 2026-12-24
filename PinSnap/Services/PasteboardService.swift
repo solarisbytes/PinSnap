@@ -1,5 +1,101 @@
 import AppKit
 import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+
+/// 可选的剪贴板临时 PNG 文件存储，仅在用户显式开启“复制为文件对象”时使用。
+final class TempScreenshotFileStore {
+    let directoryURL: URL
+    let maxRetainedFiles: Int
+    private let fileManager: FileManager
+
+    init(
+        directoryURL: URL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinSnapClipboard", isDirectory: true),
+        maxRetainedFiles: Int = 5,
+        fileManager: FileManager = .default
+    ) {
+        self.directoryURL = directoryURL
+        self.maxRetainedFiles = max(1, maxRetainedFiles)
+        self.fileManager = fileManager
+    }
+
+    func writeTemporaryPNG(_ image: CGImage) -> URL? {
+        do {
+            try ensureSafeDirectory()
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
+            let suffix = UUID().uuidString.prefix(8).lowercased()
+            let filename = "PinSnap-\(formatter.string(from: Date()))-\(suffix).png"
+            let url = directoryURL.appendingPathComponent(filename)
+            guard let data = CFDataCreateMutable(nil, 0),
+                  let destination = CGImageDestinationCreateWithData(
+                      data,
+                      UTType.png.identifier as CFString,
+                      1,
+                      nil
+                  )
+            else {
+                return nil
+            }
+            CGImageDestinationAddImage(destination, image, nil)
+            guard CGImageDestinationFinalize(destination) else {
+                return nil
+            }
+            try (data as Data).write(to: url, options: .atomic)
+            pruneOldFiles(protecting: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private func ensureSafeDirectory() throws {
+        var isDirectory: ObjCBool = false
+        if fileManager.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory) {
+            let values = try directoryURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+            guard values.isSymbolicLink != true, values.isDirectory == true else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+        } else {
+            try fileManager.createDirectory(
+                at: directoryURL,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+        }
+    }
+
+    func pruneOldFiles(protecting protectedURL: URL? = nil) {
+        guard let urls = try? fileManager.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        let sorted = urls.sorted { lhs, rhs in
+            if let protectedURL {
+                if lhs.standardizedFileURL == protectedURL.standardizedFileURL { return true }
+                if rhs.standardizedFileURL == protectedURL.standardizedFileURL { return false }
+            }
+            let lDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            let rDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            if lDate != rDate { return lDate > rDate }
+            return lhs.lastPathComponent > rhs.lastPathComponent
+        }
+        guard sorted.count > maxRetainedFiles else { return }
+        for stale in sorted.dropFirst(maxRetainedFiles) {
+            try? fileManager.removeItem(at: stale)
+        }
+    }
+
+    func cleanupAll() {
+        guard fileManager.fileExists(atPath: directoryURL.path) else { return }
+        try? fileManager.removeItem(at: directoryURL)
+    }
+}
 
 enum PasteboardPinPayload {
     case image(CGImage)
@@ -10,9 +106,11 @@ enum PasteboardPinPayload {
 @MainActor
 final class PasteboardService {
     private let pasteboard: NSPasteboard
+    let tempFileStore: TempScreenshotFileStore
 
-    init(pasteboard: NSPasteboard = .general) {
+    init(pasteboard: NSPasteboard = .general, tempFileStore: TempScreenshotFileStore = TempScreenshotFileStore()) {
         self.pasteboard = pasteboard
+        self.tempFileStore = tempFileStore
     }
 
     /// 写入图像，NSImage 的 size 使用屏幕 point 尺寸，保证粘贴到预览等应用时物理尺寸正常。
@@ -24,6 +122,18 @@ final class PasteboardService {
         pasteboard.clearContents()
         let nsImage = NSImage(cgImage: image, size: pointSize)
         return pasteboard.writeObjects([nsImage])
+    }
+
+    /// 将渲染后的 PNG 写入临时目录并复制 file:// URL 到剪贴板，便于粘贴至 Finder 或聊天工具。
+    @discardableResult
+    func writeImageAsFileURL(_ image: CGImage) -> Bool {
+        guard image.width > 0, image.height > 0,
+              let url = tempFileStore.writeTemporaryPNG(image)
+        else {
+            return false
+        }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([url as NSURL])
     }
 
     /// 写入纯文本（取色 HEX、OCR 结果、文本卡片复制）。

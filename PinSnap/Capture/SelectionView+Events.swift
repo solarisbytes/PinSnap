@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 
 extension SelectionView {
     override func mouseDown(with event: NSEvent) {
+        commitPendingOpacityChangeIfNeeded()
         let point = convert(event.locationInWindow, from: nil)
         if !toolbarView.isHidden, toolbarView.frame.contains(point) { return }
         if activeTextField != nil { commitActiveTextIfNeeded() }
@@ -43,7 +44,8 @@ extension SelectionView {
                     radius: AnnotationEditing.defaultStepRadius
                 ),
                 color: activeColor,
-                lineWidth: activeLineWidth
+                lineWidth: activeLineWidth,
+                opacity: activeOpacity
             ))
             syncToolbarHistoryState()
             needsDisplay = true
@@ -138,7 +140,8 @@ extension SelectionView {
                 handle: handle,
                 to: point,
                 in: bounds,
-                minSize: minSelectionPointSize()
+                minSize: minSelectionPointSize(),
+                aspectRatio: aspectRatio
             )
         case let .drawAnnotation(tool, start, _, points):
             var updated = points
@@ -155,7 +158,7 @@ extension SelectionView {
         }
     }
 
-    private func minSelectionPointSize() -> CGSize {
+    func minSelectionPointSize() -> CGSize {
         CGSize(
             width: CoordinateConverter.pointDelta(
                 forPixelDelta: 2,
@@ -256,7 +259,69 @@ extension SelectionView {
             onSavePNG?()
             return true
         }
+        if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "e" {
+            promptForExactSize()
+            return true
+        }
         return super.performKeyEquivalent(with: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard activeTextField == nil else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let targetTool = selectedAnnotation.map { AnnotationEditing.tool(for: $0) } ?? activeTool
+        guard targetTool.usesOpacity else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let rawDelta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.008 : event.scrollingDeltaY * 0.05
+        let hasDelta = abs(rawDelta) > 0.001
+        guard let selected = selectedAnnotation else {
+            guard hasDelta else { return }
+            activeOpacity = clampedOpacity(activeOpacity + rawDelta)
+            toolbarView.selectedOpacity = activeOpacity
+            showOpacityHint(activeOpacity)
+            return
+        }
+        guard hasDelta || event.phase == .ended || event.phase == .cancelled else { return }
+        if opacityScrollBaseline == nil {
+            opacityScrollBaseline = history.annotations
+        }
+        if hasDelta {
+            let nextOpacity = clampedOpacity(selected.opacity + rawDelta)
+            toolbarView.selectedOpacity = nextOpacity
+            history.previewReplace(
+                id: selected.id,
+                with: AnnotationEditing.updatedStyle(selected, opacity: nextOpacity)
+            )
+            showOpacityHint(nextOpacity)
+            needsDisplay = true
+        }
+        scheduleOpacityScrollCommit(for: event)
+    }
+
+    private func clampedOpacity(_ value: CGFloat) -> CGFloat {
+        min(max(value, 0.1), 1.0)
+    }
+
+    private func showOpacityHint(_ opacity: CGFloat) {
+        showHint("标注透明度：\(Int((opacity * 100).rounded()))%", duration: 0.9)
+    }
+
+    private func scheduleOpacityScrollCommit(for event: NSEvent) {
+        opacityScrollCommitWorkItem?.cancel()
+        opacityScrollCommitWorkItem = nil
+        if event.phase == .ended || event.phase == .cancelled {
+            commitPendingOpacityChangeIfNeeded()
+            return
+        }
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.commitPendingOpacityChangeIfNeeded()
+        }
+        opacityScrollCommitWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: workItem)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -276,6 +341,8 @@ extension SelectionView {
             }
         case kVK_ANSI_C where !hasAnyColorModifier && activeTextField == nil:
             handleColorPickKey()
+        case kVK_ANSI_U where !hasAnyColorModifier && activeTextField == nil:
+            toggleSizeUnit()
         case kVK_Delete, kVK_ForwardDelete:
             if activeTextField == nil, selectedAnnotationID != nil {
                 deleteSelectedAnnotation()

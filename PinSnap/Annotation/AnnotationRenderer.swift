@@ -105,9 +105,13 @@ enum AnnotationRenderer {
     ) {
         let sx = forPreview ? 1 : effectContext.scaleX
         let sy = forPreview ? 1 : effectContext.scaleY
-        let avgScale = (sx + sy) / 2
         let scale = CGSize(width: sx, height: sy)
-        let mapPoint = { (point: CGPoint) in CGPoint(x: point.x * sx, y: point.y * sy) }
+
+        context.saveGState()
+        defer { context.restoreGState() }
+        if item.opacity < 0.999 {
+            context.setAlpha(min(max(item.opacity, 0.1), 1.0))
+        }
 
         switch item.kind {
         case let .mosaic(rect):
@@ -115,23 +119,46 @@ enum AnnotationRenderer {
         case let .blur(rect):
             drawEffect(.gaussianBlur, rect: rect, in: context, info: effectContext, forPreview: forPreview)
         case let .rectangle(rect):
-            drawShape(rect, isEllipse: false, item: item, in: context, scale: scale)
+            drawShape(rect, cornerRadius: nil, isEllipse: false, item: item, in: context, scale: scale)
+        case let .roundedRectangle(rect, cornerRadius):
+            drawShape(rect, cornerRadius: cornerRadius, isEllipse: false, item: item, in: context, scale: scale)
         case let .ellipse(rect):
-            drawShape(rect, isEllipse: true, item: item, in: context, scale: scale)
+            drawShape(rect, cornerRadius: nil, isEllipse: true, item: item, in: context, scale: scale)
+        case let .magnifier(sourceRect, targetRect, _, shape, showBorder, showConnector):
+            let spec = MagnifierDrawSpec(
+                sourceRect: sourceRect,
+                targetRect: targetRect,
+                shape: shape,
+                showBorder: showBorder,
+                showConnector: showConnector,
+                borderColor: item.color.cgColor
+            )
+            drawMagnifier(spec, in: context, effectContext: effectContext, forPreview: forPreview)
+        default:
+            drawVectorItem(item, in: context, scale: scale)
+        }
+    }
+
+    private static func drawVectorItem(_ item: AnnotationItem, in context: CGContext, scale: CGSize) {
+        let avgScale = (scale.width + scale.height) / 2
+        let mapPoint = { (point: CGPoint) in CGPoint(x: point.x * scale.width, y: point.y * scale.height) }
+        switch item.kind {
         case let .arrow(start, end):
             AnnotationVectorDrawer.drawArrow(
                 from: mapPoint(start),
                 to: mapPoint(end),
                 color: item.color.cgColor,
                 lineWidth: item.lineWidth * avgScale,
+                lineStyle: item.lineStyle,
+                doubleHeaded: item.arrowStyle == .double,
                 in: context
             )
         case let .freehand(points):
-            let mapped = points.map(mapPoint)
             AnnotationVectorDrawer.drawFreehand(
-                points: mapped,
+                points: points.map(mapPoint),
                 color: item.color.cgColor,
                 lineWidth: item.lineWidth * avgScale,
+                lineStyle: item.lineStyle,
                 in: context
             )
         case let .text(origin, content, fontSize):
@@ -140,6 +167,8 @@ enum AnnotationRenderer {
                 at: mapPoint(origin),
                 fontSize: fontSize * avgScale,
                 color: item.color.nsColor,
+                textStyle: item.textStyle,
+                scale: avgScale,
                 in: context
             )
         case let .stepCounter(center, number, radius):
@@ -150,23 +179,35 @@ enum AnnotationRenderer {
                 fillColor: item.color,
                 in: context
             )
+        default:
+            break
         }
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func drawShape(
         _ rect: CGRect,
+        cornerRadius: CGFloat?,
         isEllipse: Bool,
         item: AnnotationItem,
         in context: CGContext,
         scale: CGSize
     ) {
         let avgScale = (scale.width + scale.height) / 2
+        let scaledWidth = item.lineWidth * avgScale
         context.saveGState()
         context.setStrokeColor(item.color.cgColor)
-        context.setLineWidth(item.lineWidth * avgScale)
+        context.setLineWidth(scaledWidth)
+        AnnotationVectorDrawer.applyLineDash(item.lineStyle, lineWidth: scaledWidth, in: context)
         let scaled = scaleRect(rect, scaleX: scale.width, scaleY: scale.height)
         if isEllipse {
             context.strokeEllipse(in: scaled)
+        } else if let cornerRadius, cornerRadius > 0 {
+            let maxRadius = min(scaled.width, scaled.height) / 2
+            let radius = min(cornerRadius * avgScale, maxRadius)
+            let path = CGPath(roundedRect: scaled, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            context.addPath(path)
+            context.strokePath()
         } else {
             context.setLineJoin(.round)
             context.stroke(scaled)
@@ -174,6 +215,100 @@ enum AnnotationRenderer {
         context.restoreGState()
     }
 
+    private struct MagnifierDrawSpec {
+        let sourceRect: CGRect
+        let targetRect: CGRect
+        let shape: MagnifierShape
+        let showBorder: Bool
+        let showConnector: Bool
+        let borderColor: CGColor
+    }
+
+    private static func drawMagnifier(
+        _ spec: MagnifierDrawSpec,
+        in context: CGContext,
+        effectContext: EffectContext,
+        forPreview: Bool
+    ) {
+        let stdSource = spec.sourceRect.standardized
+        let stdTarget = spec.targetRect.standardized
+        guard stdSource.width >= 1, stdSource.height >= 1, stdTarget.width >= 4, stdTarget.height >= 4 else { return }
+
+        let sx = forPreview ? 1 : effectContext.scaleX
+        let sy = forPreview ? 1 : effectContext.scaleY
+        let avgScale = (sx + sy) / 2
+        let scaledSource = scaleRect(stdSource, scaleX: sx, scaleY: sy)
+        let scaledTarget = scaleRect(stdTarget, scaleX: sx, scaleY: sy)
+        let corner = min(10 * avgScale, min(scaledTarget.width, scaledTarget.height) * 0.2)
+        let targetPath: CGPath = spec.shape == .circle
+            ? CGPath(ellipseIn: scaledTarget, transform: nil)
+            : CGPath(roundedRect: scaledTarget, cornerWidth: corner, cornerHeight: corner, transform: nil)
+
+        if spec.showConnector {
+            context.saveGState()
+            context.setStrokeColor(spec.borderColor)
+            context.setLineWidth(max(1.5, 1.8 * avgScale))
+            context.setLineDash(phase: 0, lengths: [5 * avgScale, 4 * avgScale])
+            context.move(to: CGPoint(x: scaledSource.midX, y: scaledSource.midY))
+            context.addLine(to: CGPoint(x: scaledTarget.midX, y: scaledTarget.midY))
+            context.strokePath()
+            context.restoreGState()
+        }
+
+        let pixelCrop = CoordinateConverter.pixelCropRect(
+            forLocalAppKit: stdSource,
+            screenSize: effectContext.screenSize,
+            imagePixelSize: CGSize(width: effectContext.baseImage.width, height: effectContext.baseImage.height)
+        )
+        let cropped = (pixelCrop.width >= 1 && pixelCrop.height >= 1)
+            ? effectContext.baseImage.cropping(to: pixelCrop)
+            : nil
+        if let cropped {
+            context.saveGState()
+            context.addPath(targetPath)
+            context.clip()
+            context.interpolationQuality = .none
+            context.draw(cropped, in: scaledTarget)
+            context.restoreGState()
+        }
+
+        if spec.showBorder {
+            drawMagnifierBorder(
+                targetPath: targetPath, sourceRect: scaledSource, color: spec.borderColor, scale: avgScale, in: context
+            )
+        }
+    }
+
+    private static func drawMagnifierBorder(
+        targetPath: CGPath,
+        sourceRect: CGRect,
+        color: CGColor,
+        scale: CGFloat,
+        in context: CGContext
+    ) {
+        context.saveGState()
+        context.setStrokeColor(color)
+        context.setLineWidth(max(1.5, 2.2 * scale))
+        context.addPath(targetPath)
+        context.strokePath()
+        context.setLineWidth(max(1, 1.2 * scale))
+        context.setLineDash(phase: 0, lengths: [3 * scale, 3 * scale])
+        context.stroke(sourceRect)
+        context.restoreGState()
+    }
+
+    private static func scaleRect(_ rect: CGRect, scaleX: CGFloat, scaleY: CGFloat) -> CGRect {
+        let standardized = rect.standardized
+        return CGRect(
+            x: standardized.minX * scaleX,
+            y: standardized.minY * scaleY,
+            width: standardized.width * scaleX,
+            height: standardized.height * scaleY
+        )
+    }
+}
+
+extension AnnotationRenderer {
     private static func drawEffect(
         _ mode: AnnotationEffectMode,
         rect localPointRect: CGRect,
@@ -257,144 +392,5 @@ enum AnnotationRenderer {
         guard let output else { return nil }
         let colorSpace = baseImage.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)
         return ciContext.createCGImage(output, from: extent, format: .RGBA8, colorSpace: colorSpace)
-    }
-
-    private static func scaleRect(_ rect: CGRect, scaleX: CGFloat, scaleY: CGFloat) -> CGRect {
-        let standardized = rect.standardized
-        return CGRect(
-            x: standardized.minX * scaleX,
-            y: standardized.minY * scaleY,
-            width: standardized.width * scaleX,
-            height: standardized.height * scaleY
-        )
-    }
-}
-
-private enum AnnotationVectorDrawer {
-    static func drawArrow(
-        from start: CGPoint,
-        to end: CGPoint,
-        color: CGColor,
-        lineWidth: CGFloat,
-        in context: CGContext
-    ) {
-        let dx = end.x - start.x
-        let dy = end.y - start.y
-        let length = hypot(dx, dy)
-        guard length >= 1 else { return }
-
-        let angle = atan2(dy, dx)
-        let headLength = max(12, lineWidth * 4.2)
-        let headWidth = headLength * 0.65
-        let shaftEnd = CGPoint(
-            x: end.x - cos(angle) * headLength * 0.65,
-            y: end.y - sin(angle) * headLength * 0.65
-        )
-
-        context.saveGState()
-        context.setStrokeColor(color)
-        context.setFillColor(color)
-        context.setLineWidth(lineWidth)
-        context.setLineCap(.round)
-        context.move(to: start)
-        context.addLine(to: length > headLength ? shaftEnd : end)
-        context.strokePath()
-
-        let left = CGPoint(
-            x: end.x - headLength * cos(angle) + headWidth * 0.5 * sin(angle),
-            y: end.y - headLength * sin(angle) - headWidth * 0.5 * cos(angle)
-        )
-        let right = CGPoint(
-            x: end.x - headLength * cos(angle) - headWidth * 0.5 * sin(angle),
-            y: end.y - headLength * sin(angle) + headWidth * 0.5 * cos(angle)
-        )
-        context.move(to: end)
-        context.addLine(to: left)
-        context.addLine(to: right)
-        context.closePath()
-        context.fillPath()
-        context.restoreGState()
-    }
-
-    static func drawFreehand(
-        points: [CGPoint],
-        color: CGColor,
-        lineWidth: CGFloat,
-        in context: CGContext
-    ) {
-        guard let first = points.first else { return }
-        context.saveGState()
-        context.setStrokeColor(color)
-        context.setLineWidth(lineWidth)
-        context.setLineCap(.round)
-        context.setLineJoin(.round)
-        context.move(to: first)
-        if points.count == 1 {
-            context.addLine(to: first)
-        } else {
-            for point in points.dropFirst() {
-                context.addLine(to: point)
-            }
-        }
-        context.strokePath()
-        context.restoreGState()
-    }
-
-    static func drawText(
-        _ text: String,
-        at origin: CGPoint,
-        fontSize: CGFloat,
-        color: NSColor,
-        in context: CGContext
-    ) {
-        guard !text.isEmpty else { return }
-        context.saveGState()
-        let graphicsContext = NSGraphicsContext(cgContext: context, flipped: false)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = graphicsContext
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: fontSize, weight: .semibold),
-            .foregroundColor: color
-        ]
-        (text as NSString).draw(at: origin, withAttributes: attributes)
-        NSGraphicsContext.restoreGraphicsState()
-        context.restoreGState()
-    }
-
-    static func drawStepCounter(
-        number: Int,
-        center: CGPoint,
-        radius: CGFloat,
-        fillColor: SRGBColor,
-        in context: CGContext
-    ) {
-        guard radius >= 1 else { return }
-        let circleRect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
-        context.saveGState()
-        context.setFillColor(fillColor.cgColor)
-        context.fillEllipse(in: circleRect)
-        context.setStrokeColor(CGColor(gray: 1, alpha: 0.92))
-        context.setLineWidth(max(1.5, radius * 0.12))
-        context.strokeEllipse(in: circleRect.insetBy(dx: 0.5, dy: 0.5))
-
-        let luminance = 0.299 * fillColor.red + 0.587 * fillColor.green + 0.114 * fillColor.blue
-        let textColor = luminance > 0.65 ? NSColor.black : NSColor.white
-        let fontSize = radius * 1.05
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold),
-            .foregroundColor: textColor
-        ]
-        let str = "\(number)" as NSString
-        let graphicsContext = NSGraphicsContext(cgContext: context, flipped: false)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = graphicsContext
-        let textSize = str.size(withAttributes: attributes)
-        let textOrigin = CGPoint(
-            x: center.x - textSize.width / 2,
-            y: center.y - textSize.height / 2
-        )
-        str.draw(at: textOrigin, withAttributes: attributes)
-        NSGraphicsContext.restoreGraphicsState()
-        context.restoreGState()
     }
 }

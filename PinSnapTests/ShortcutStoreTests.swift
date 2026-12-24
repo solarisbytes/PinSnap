@@ -72,6 +72,8 @@ struct ShortcutStoreTests {
         let store = ShortcutStore(defaults: defaults)
         #expect(store.captureShortcut == .defaultCapture)
         #expect(store.pinShortcut == .defaultPin)
+        #expect(store.allShortcuts[.capture] == .defaultCapture)
+        #expect(store.allShortcuts[.pin] == .defaultPin)
 
         // 裸字母与越界修饰位也应回退到默认快捷键
         defaults.set(kVK_ANSI_A, forKey: "shortcut.capture.keyCode")
@@ -85,13 +87,19 @@ struct ShortcutStoreTests {
     @MainActor
     @Test("快捷键设置窗口关闭后再次调用仍触发 onClose 且保留保存回调")
     func settingsControllerCloseAndSaveLifecycle() throws {
+        struct AppliedSettings {
+            let shortcuts: [HotKeyAction: HotKeyShortcut]
+            let ignored: [String]
+            let copyAsFile: Bool
+        }
         var closeCount = 0
-        var applied: (HotKeyShortcut, HotKeyShortcut)?
+        var applied: AppliedSettings?
         let controller = ShortcutSettingsWindowController(
-            capture: .defaultCapture,
-            pin: .defaultPin,
-            onApply: { capture, pin in
-                applied = (capture, pin)
+            shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
+            ignoredBundleIDs: ["com.example.Game"],
+            copyAsFileEnabled: false,
+            onApply: { shortcuts, ignored, copyAsFile in
+                applied = AppliedSettings(shortcuts: shortcuts, ignored: ignored, copyAsFile: copyAsFile)
                 return true
             }
         )
@@ -100,12 +108,18 @@ struct ShortcutStoreTests {
         #expect(closeCount == 1)
 
         let updatedCapture = HotKeyShortcut(keyCode: UInt32(kVK_F5), carbonModifiers: 0)
-        controller.reload(capture: updatedCapture, pin: .defaultPin)
+        controller.reload(
+            shortcuts: [.capture: updatedCapture, .pin: .defaultPin],
+            ignoredBundleIDs: ["com.example.Blender"],
+            copyAsFileEnabled: true
+        )
 
         let saveButton = try #require(findButton(titled: "保存", in: controller.window?.contentView))
         saveButton.performClick(nil)
-        #expect(applied?.0 == updatedCapture)
-        #expect(applied?.1 == .defaultPin)
+        #expect(applied?.shortcuts[.capture] == updatedCapture)
+        #expect(applied?.shortcuts[.pin] == .defaultPin)
+        #expect(applied?.ignored == ["com.example.blender"])
+        #expect(applied?.copyAsFile == true)
     }
 
     @MainActor
@@ -113,9 +127,10 @@ struct ShortcutStoreTests {
     func recordingSuspendsHotKeysAndResetCancelsRecording() throws {
         var recordingStates: [Bool] = []
         let controller = ShortcutSettingsWindowController(
-            capture: .defaultCapture,
-            pin: .defaultPin,
-            onApply: { _, _ in true }
+            shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
+            ignoredBundleIDs: [],
+            copyAsFileEnabled: false,
+            onApply: { _, _, _ in true }
         )
         controller.onRecordingStateChanged = { recordingStates.append($0) }
 
@@ -128,6 +143,84 @@ struct ShortcutStoreTests {
         resetButton.performClick(nil)
         #expect(captureRecorder.title == "F1")
         #expect(recordingStates == [true, false])
+    }
+
+    @Test("多动作快捷键注册表支持可选动作持久化、清除与冲突检测")
+    func multiActionRegistryAndConflictDetection() throws {
+        let suiteName = "PinSnapTests.ShortcutStore.Multi.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = ShortcutStore(defaults: defaults)
+        #expect(store.shortcut(for: .captureOCR) == nil)
+
+        let ocrKey = HotKeyShortcut(keyCode: UInt32(kVK_F7), carbonModifiers: 0)
+        store.setShortcut(ocrKey, for: .captureOCR)
+        #expect(store.shortcut(for: .captureOCR) == ocrKey)
+
+        store.setShortcut(nil, for: .captureOCR)
+        #expect(store.shortcut(for: .captureOCR) == nil)
+
+        let conflict = ShortcutStore.findConflict(in: [
+            .capture: .defaultCapture,
+            .pin: .defaultPin,
+            .captureOCR: .defaultCapture
+        ])
+        #expect(conflict?.0 == .capture)
+        #expect(conflict?.1 == .captureOCR)
+        #expect(ShortcutStore.findConflict(in: [.capture: .defaultCapture, .pin: .defaultPin]) == nil)
+    }
+
+    @Test("忽略应用 Bundle ID 列表规范化去重并忽略大小写匹配")
+    func ignoredBundleIdentifiersNormalizationAndMatching() throws {
+        let suiteName = "PinSnapTests.ShortcutStore.Ignore.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = ShortcutStore(defaults: defaults)
+        store.ignoredBundleIdentifiers = ["  Com.Blender.App ", "com.blender.app", "", "com.adobe.Photoshop"]
+        #expect(store.ignoredBundleIdentifiers == ["com.blender.app", "com.adobe.photoshop"])
+        #expect(store.shouldIgnoreHotKey(forBundleID: "COM.BLENDER.APP"))
+        #expect(store.shouldIgnoreHotKey(forBundleID: "com.adobe.photoshop"))
+        #expect(!store.shouldIgnoreHotKey(forBundleID: "com.apple.Safari"))
+        #expect(!store.shouldIgnoreHotKey(forBundleID: nil))
+    }
+
+    @Test("临时 PNG 文件存储按保留上限清理并在 cleanupAll 时移除目录")
+    func tempScreenshotFileStorePrunesAndCleansUp() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinSnapTests-TempStore-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = TempScreenshotFileStore(directoryURL: tempDir, maxRetainedFiles: 2)
+        guard let context = CGContext(
+            data: nil,
+            width: 4,
+            height: 4,
+            bitsPerComponent: 8,
+            bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let image = context.makeImage() else {
+            Issue.record("无法创建测试图像")
+            return
+        }
+
+        var createdURLs: [URL] = []
+        for _ in 0 ..< 4 {
+            let url = try #require(store.writeTemporaryPNG(image))
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            createdURLs.append(url)
+        }
+        #expect(Set(createdURLs).count == 4)
+        let remaining = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)
+        #expect(remaining.count == 2)
+        if let latest = createdURLs.last {
+            #expect(FileManager.default.fileExists(atPath: latest.path))
+        }
+
+        store.cleanupAll()
+        #expect(!FileManager.default.fileExists(atPath: tempDir.path))
     }
 
     @MainActor

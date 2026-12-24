@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 @testable import PinSnap
 import Testing
@@ -133,5 +134,128 @@ struct AnnotationEditingTests {
         toolbar.inspectedAnnotationTool = nil
         toolbar.layoutSubtreeIfNeeded()
         #expect(toolbar.fittingSize.height < 50)
+    }
+
+    @Test("圆角矩形与放大镜标注支持命中测试、移动钳制、源区域拖拽与样式保留")
+    func roundedRectAndMagnifierEditing() {
+        let rounded = AnnotationItem(
+            kind: .roundedRectangle(rect: CGRect(x: 40, y: 40, width: 100, height: 60), cornerRadius: 10),
+            color: .blue,
+            lineWidth: 4,
+            opacity: 0.6,
+            lineStyle: .dashed
+        )
+        let movedRounded = AnnotationEditing.moved(rounded, by: CGPoint(x: 20, y: 10), in: bounds)
+        #expect(movedRounded.opacity == 0.6)
+        #expect(movedRounded.lineStyle == .dashed)
+        #expect(AnnotationEditing.hitTest(point: CGPoint(x: 80, y: 70), in: [movedRounded]) == movedRounded.id)
+
+        let mag = AnnotationItem(
+            kind: .magnifier(
+                sourceRect: CGRect(x: 20, y: 20, width: 40, height: 40),
+                targetRect: CGRect(x: 120, y: 20, width: 80, height: 80),
+                magnification: 2.0,
+                shape: .circle,
+                showBorder: true,
+                showConnector: true
+            ),
+            color: .red
+        )
+        #expect(AnnotationEditing.hitTest(point: CGPoint(x: 160, y: 60), in: [mag]) == mag.id)
+        #expect(AnnotationEditing.hitTest(point: CGPoint(x: 40, y: 40), in: [mag]) == mag.id)
+        #expect(
+            AnnotationEditing.hitTestHandle(at: CGPoint(x: 40, y: 40), for: mag) == .magnifierSource
+        )
+        let draggedSource = AnnotationEditing.resized(
+            mag,
+            handle: .magnifierSource,
+            to: CGPoint(x: 60, y: 80),
+            in: bounds
+        )
+        if case let .magnifier(newSource, newTarget, _, _, _, _) = draggedSource.kind {
+            #expect(abs(newSource.midX - 60) < 0.001)
+            #expect(abs(newSource.midY - 80) < 0.001)
+            #expect(newTarget == CGRect(x: 120, y: 20, width: 80, height: 80))
+        } else {
+            Issue.record("期望保持 magnifier 类型")
+        }
+
+        let updatedMag = AnnotationEditing.updatedMagnifier(mag, magnification: 4.0, shape: .square, in: bounds)
+        if case let .magnifier(src, _, factor, shape, _, _) = updatedMag.kind {
+            #expect(factor == 4.0)
+            #expect(shape == .square)
+            #expect(abs(src.width - 20) < 0.001)
+        } else {
+            Issue.record("期望保持 magnifier 类型")
+        }
+    }
+
+    @Test("文字标注背景底色扩展 boundingRect，且切换描边保留底色")
+    @MainActor
+    func textPillBoundsAndStyleToggle() throws {
+        let plainText = AnnotationItem(kind: .text(origin: CGPoint(x: 40, y: 40), content: "Hi", fontSize: 18))
+        let pillText = AnnotationItem(
+            kind: .text(origin: CGPoint(x: 40, y: 40), content: "Hi", fontSize: 18),
+            textStyle: AnnotationTextStyle(backgroundColor: .black)
+        )
+        let plainBounds = AnnotationEditing.boundingRect(for: plainText)
+        let pillBounds = AnnotationEditing.boundingRect(for: pillText)
+        #expect(pillBounds.width == plainBounds.width + 10)
+        #expect(pillBounds.height == plainBounds.height + 5)
+
+        let img = try #require(makeTinyTestImage())
+        let view = SelectionView(image: img, screenSize: CGSize(width: 200, height: 200))
+        let whitePillText = AnnotationItem(
+            kind: .text(origin: CGPoint(x: 10, y: 10), content: "A", fontSize: 16),
+            color: .white,
+            textStyle: AnnotationTextStyle(backgroundColor: .black)
+        )
+        view.history.append(whitePillText)
+        view.selectedAnnotationID = whitePillText.id
+        view.toolbarView.isTextStrokeEnabled = true
+        view.toolbarView.onToggleTextStroke?()
+        let updatedText = try #require(view.selectedAnnotation)
+        #expect(updatedText.textStyle.backgroundColor != nil)
+        #expect(updatedText.textStyle.strokeWidth > 0)
+    }
+
+    @Test("cleanup 仅解绑自身持有的 NSColorPanel，透明度变更可单步撤销")
+    @MainActor
+    func colorPanelDetachAndOpacityUndo() throws {
+        let plainText = AnnotationItem(kind: .text(origin: CGPoint(x: 40, y: 40), content: "Hi", fontSize: 18))
+        let img = try #require(makeTinyTestImage())
+        let view = SelectionView(image: img, screenSize: CGSize(width: 200, height: 200))
+        view.history.append(plainText)
+        view.opacityScrollBaseline = view.history.annotations
+        view.history.previewReplace(id: plainText.id, with: AnnotationEditing.updatedStyle(plainText, opacity: 0.4))
+        view.commitPendingOpacityChangeIfNeeded()
+        #expect(view.history.undoCount == 2)
+        #expect(view.history.annotations.first?.opacity == 0.4)
+        let didUndo = view.history.undo()
+        #expect(didUndo)
+        #expect(view.history.annotations.first?.opacity == 1.0)
+
+        let panel = NSColorPanel.shared
+        panel.setTarget(view.toolbarView)
+        panel.setAction(#selector(ToolbarView.customColorPanelChanged(_:)))
+        ToolbarView.activeColorPanelOwner = view.toolbarView
+        let otherView = SelectionView(image: img, screenSize: CGSize(width: 200, height: 200))
+        otherView.cleanup()
+        #expect(ToolbarView.activeColorPanelOwner === view.toolbarView)
+        view.cleanup()
+        #expect(ToolbarView.activeColorPanelOwner == nil)
+        #expect(!panel.isVisible)
+    }
+
+    private func makeTinyTestImage() -> CGImage? {
+        CGContext(
+            data: nil,
+            width: 200,
+            height: 200,
+            bitsPerComponent: 8,
+            bytesPerRow: 200 * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )?.makeImage()
     }
 }

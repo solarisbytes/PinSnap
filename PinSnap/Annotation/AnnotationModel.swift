@@ -4,40 +4,107 @@ import Foundation
 enum AnnotationTool: CaseIterable, Sendable {
     case select
     case rectangle
+    case roundedRectangle
     case ellipse
     case arrow
     case freehand
     case text
     case stepCounter
+    case magnifier
     case mosaic
     case blur
 
     var usesColor: Bool {
         switch self {
-        case .rectangle, .ellipse, .arrow, .freehand, .text, .stepCounter: true
+        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand, .text, .stepCounter, .magnifier: true
         case .select, .mosaic, .blur: false
         }
     }
 
     var usesLineWidth: Bool {
         switch self {
-        case .rectangle, .ellipse, .arrow, .freehand: true
-        case .select, .text, .stepCounter, .mosaic, .blur: false
+        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand: true
+        case .select, .text, .stepCounter, .magnifier, .mosaic, .blur: false
         }
+    }
+
+    var usesLineStyle: Bool {
+        switch self {
+        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand: true
+        case .select, .text, .stepCounter, .magnifier, .mosaic, .blur: false
+        }
+    }
+
+    var usesArrowStyle: Bool {
+        self == .arrow
     }
 
     var usesFontSize: Bool {
         self == .text
     }
+
+    var usesTextStyle: Bool {
+        self == .text
+    }
+
+    var usesOpacity: Bool {
+        switch self {
+        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand, .text, .stepCounter: true
+        case .select, .magnifier, .mosaic, .blur: false
+        }
+    }
+
+    var usesMagnifierStyle: Bool {
+        self == .magnifier
+    }
+}
+
+enum AnnotationLineStyle: String, CaseIterable, Equatable, Sendable {
+    case solid
+    case dashed
+    case dotted
+}
+
+enum AnnotationArrowStyle: String, CaseIterable, Equatable, Sendable {
+    case single
+    case double
+}
+
+enum MagnifierShape: String, CaseIterable, Equatable, Sendable {
+    case circle
+    case square
+}
+
+struct AnnotationTextStyle: Equatable, Sendable {
+    var backgroundColor: SRGBColor?
+    var strokeColor: SRGBColor?
+    var strokeWidth: CGFloat
+
+    static let none = AnnotationTextStyle(backgroundColor: nil, strokeColor: nil, strokeWidth: 0)
+
+    init(backgroundColor: SRGBColor? = nil, strokeColor: SRGBColor? = nil, strokeWidth: CGFloat = 0) {
+        self.backgroundColor = backgroundColor
+        self.strokeColor = strokeColor
+        self.strokeWidth = max(0, strokeWidth)
+    }
 }
 
 enum AnnotationKind: Equatable, Sendable {
     case rectangle(rect: CGRect)
+    case roundedRectangle(rect: CGRect, cornerRadius: CGFloat)
     case ellipse(rect: CGRect)
     case arrow(start: CGPoint, end: CGPoint)
     case freehand(points: [CGPoint])
     case text(origin: CGPoint, content: String, fontSize: CGFloat)
     case stepCounter(center: CGPoint, number: Int, radius: CGFloat)
+    case magnifier(
+        sourceRect: CGRect,
+        targetRect: CGRect,
+        magnification: CGFloat,
+        shape: MagnifierShape,
+        showBorder: Bool,
+        showConnector: Bool
+    )
     case mosaic(rect: CGRect)
     case blur(rect: CGRect)
 }
@@ -48,12 +115,29 @@ struct AnnotationItem: Equatable, Sendable, Identifiable {
     let kind: AnnotationKind
     let color: SRGBColor
     let lineWidth: CGFloat
+    let opacity: CGFloat
+    let lineStyle: AnnotationLineStyle
+    let arrowStyle: AnnotationArrowStyle
+    let textStyle: AnnotationTextStyle
 
-    init(id: UUID = UUID(), kind: AnnotationKind, color: SRGBColor = .red, lineWidth: CGFloat = 3) {
+    init(
+        id: UUID = UUID(),
+        kind: AnnotationKind,
+        color: SRGBColor = .red,
+        lineWidth: CGFloat = 3,
+        opacity: CGFloat = 1.0,
+        lineStyle: AnnotationLineStyle = .solid,
+        arrowStyle: AnnotationArrowStyle = .single,
+        textStyle: AnnotationTextStyle = .none
+    ) {
         self.id = id
         self.kind = kind
         self.color = color
         self.lineWidth = lineWidth
+        self.opacity = min(max(opacity, 0.1), 1.0)
+        self.lineStyle = lineStyle
+        self.arrowStyle = arrowStyle
+        self.textStyle = textStyle
     }
 }
 

@@ -1,6 +1,73 @@
 import AppKit
 
 extension SelectionView {
+    func currentTextStyle(
+        backgroundEnabled: Bool? = nil,
+        strokeEnabled: Bool? = nil,
+        baseColor: SRGBColor? = nil
+    ) -> AnnotationTextStyle {
+        let bgEnabled = backgroundEnabled ?? activeTextBackgroundEnabled
+        let strokeOn = strokeEnabled ?? activeTextStrokeEnabled
+        let color = baseColor ?? activeColor
+        let luminance = 0.299 * color.red + 0.587 * color.green + 0.114 * color.blue
+        let contrastColor: SRGBColor = luminance > 0.65 ? .black : .white
+        let bgColor = bgEnabled
+            ? SRGBColor(red: contrastColor.red, green: contrastColor.green, blue: contrastColor.blue, alpha: 0.78)
+            : nil
+        let strokeColor = strokeOn ? contrastColor : nil
+        return AnnotationTextStyle(
+            backgroundColor: bgColor,
+            strokeColor: strokeColor,
+            strokeWidth: strokeOn ? 2.5 : 0
+        )
+    }
+
+    func syncToolbarSelectionState() {
+        guard let item = selectedAnnotation else {
+            toolbarView.inspectedAnnotationTool = nil
+            return
+        }
+        let tool = AnnotationEditing.tool(for: item)
+        toolbarView.inspectedAnnotationTool = tool
+        if tool.usesColor { toolbarView.selectedColor = item.color }
+        if tool.usesLineWidth { toolbarView.selectedLineWidth = item.lineWidth }
+        if tool.usesLineStyle { toolbarView.selectedLineStyle = item.lineStyle }
+        if tool.usesArrowStyle { toolbarView.selectedArrowStyle = item.arrowStyle }
+        if tool.usesOpacity { toolbarView.selectedOpacity = item.opacity }
+        if tool.usesTextStyle {
+            toolbarView.isTextBackgroundEnabled = item.textStyle.backgroundColor != nil
+            toolbarView.isTextStrokeEnabled = item.textStyle.strokeWidth > 0
+        }
+        if case let .text(_, _, fontSize) = item.kind {
+            toolbarView.selectedFontSize = fontSize
+        }
+        if case let .magnifier(_, _, magnification, shape, _, showConnector) = item.kind {
+            toolbarView.selectedMagnifierFactor = magnification
+            toolbarView.selectedMagnifierShape = shape
+            toolbarView.isMagnifierConnectorEnabled = showConnector
+        }
+        if dragMode == nil { layoutToolbar() }
+    }
+
+    func syncToolbarHistoryState() {
+        toolbarView.canUndo = history.canUndo
+        toolbarView.canRedo = history.canRedo
+    }
+
+    func layoutToolbar() {
+        guard let selection = selectionRect, hasValidSelection, dragMode == nil else {
+            toolbarView.isHidden = true
+            return
+        }
+        toolbarView.layoutSubtreeIfNeeded()
+        toolbarView.frame = ToolbarView.preferredFrame(
+            toolbarSize: toolbarView.fittingSize,
+            forSelection: selection,
+            in: bounds
+        )
+        toolbarView.isHidden = false
+    }
+
     func setupToolbarBindings() {
         toolbarView.isHidden = true
         toolbarView.onSelectTool = { [weak self] tool in
@@ -16,6 +83,16 @@ extension SelectionView {
         toolbarView.onSelectColor = { [weak self] color in self?.applyColorChange(color) }
         toolbarView.onSelectLineWidth = { [weak self] width in self?.applyLineWidthChange(width) }
         toolbarView.onSelectFontSize = { [weak self] fontSize in self?.applyFontSizeChange(fontSize) }
+        toolbarView.onSelectLineStyle = { [weak self] style in self?.applyLineStyleChange(style) }
+        toolbarView.onSelectArrowStyle = { [weak self] style in self?.applyArrowStyleChange(style) }
+        toolbarView.onToggleTextBackground = { [weak self] in self?.toggleTextBackground() }
+        toolbarView.onToggleTextStroke = { [weak self] in self?.toggleTextStroke() }
+        toolbarView.onSelectMagnifierShape = { [weak self] shape in self?.applyMagnifierShapeChange(shape) }
+        toolbarView.onSelectMagnifierFactor = { [weak self] factor in self?.applyMagnifierFactorChange(factor) }
+        toolbarView.onToggleMagnifierConnector = { [weak self] in self?.toggleMagnifierConnector() }
+        toolbarView.onCycleAspectRatio = { [weak self] in self?.cycleAspectRatio() }
+        toolbarView.onToggleSizeUnit = { [weak self] in self?.toggleSizeUnit() }
+        toolbarView.onEditExactSize = { [weak self] in self?.promptForExactSize() }
         toolbarView.onUndo = { [weak self] in self?.performUndo() }
         toolbarView.onRedo = { [weak self] in self?.performRedo() }
         bindToolbarActions()
@@ -67,6 +144,131 @@ extension SelectionView {
         activeFontSize = fontSize
         activeTextField?.font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
         applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, fontSize: fontSize) }
+    }
+
+    private func applyLineStyleChange(_ style: AnnotationLineStyle) {
+        activeLineStyle = style
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, lineStyle: style) }
+    }
+
+    private func applyArrowStyleChange(_ style: AnnotationArrowStyle) {
+        activeArrowStyle = style
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, arrowStyle: style) }
+    }
+
+    private func toggleTextBackground() {
+        updateTextStyleToggle(isBackground: true, enabled: toolbarView.isTextBackgroundEnabled)
+    }
+
+    private func toggleTextStroke() {
+        updateTextStyleToggle(isBackground: false, enabled: toolbarView.isTextStrokeEnabled)
+    }
+
+    private func updateTextStyleToggle(isBackground: Bool, enabled: Bool) {
+        guard let item = selectedAnnotation, case .text = item.kind else {
+            if isBackground {
+                activeTextBackgroundEnabled = enabled
+            } else {
+                activeTextStrokeEnabled = enabled
+            }
+            return
+        }
+        let bgOn = isBackground ? enabled : (item.textStyle.backgroundColor != nil)
+        let strokeOn = isBackground ? (item.textStyle.strokeWidth > 0) : enabled
+        let style = currentTextStyle(backgroundEnabled: bgOn, strokeEnabled: strokeOn, baseColor: item.color)
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, textStyle: style) }
+    }
+
+    private func applyMagnifierShapeChange(_ shape: MagnifierShape) {
+        activeMagnifierShape = shape
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedMagnifier($0, shape: shape, in: bounds) }
+    }
+
+    private func applyMagnifierFactorChange(_ factor: CGFloat) {
+        activeMagnifierFactor = factor
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedMagnifier($0, magnification: factor, in: bounds) }
+    }
+
+    private func toggleMagnifierConnector() {
+        activeMagnifierConnectorEnabled = toolbarView.isMagnifierConnectorEnabled
+        let show = activeMagnifierConnectorEnabled
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedMagnifier($0, showConnector: show, in: bounds) }
+    }
+
+    func cycleAspectRatio() {
+        let all = SelectionAspectRatio.allCases
+        let currentIndex = all.firstIndex(of: aspectRatio) ?? 0
+        aspectRatio = all[(currentIndex + 1) % all.count]
+        toolbarView.selectedAspectRatio = aspectRatio
+        showHint("选区比例：\(aspectRatio.displayTitle)", duration: 1.0)
+    }
+
+    func toggleSizeUnit() {
+        sizeUnit = sizeUnit.toggled
+        toolbarView.selectedSizeUnit = sizeUnit
+        needsDisplay = true
+        showHint("尺寸单位：\(sizeUnit.rawValue)", duration: 1.0)
+    }
+
+    func promptForExactSize() {
+        guard let current = selectionRect, hasValidSelection, let overlay = window else {
+            showHint("请先选择截图区域")
+            return
+        }
+        let scaleX = imagePixelSize.width / max(screenSize.width, 1)
+        let scaleY = imagePixelSize.height / max(screenSize.height, 1)
+        let initialWidth = sizeUnit == .px ? current.width * scaleX : current.width
+        let initialHeight = sizeUnit == .px ? current.height * scaleY : current.height
+
+        let previousLevel = overlay.level
+        overlay.level = .normal
+        defer {
+            if !isCleanedUp, self.window === overlay {
+                overlay.level = previousLevel
+                overlay.makeKeyAndOrderFront(nil)
+                overlay.makeFirstResponder(self)
+            }
+        }
+
+        let alert = NSAlert()
+        alert.messageText = "精确选区尺寸（\(sizeUnit.rawValue)）"
+        alert.informativeText = "请输入目标宽和高（以 \(sizeUnit.rawValue) 为单位）："
+        let widthField = NSTextField(string: "\(Int(initialWidth.rounded()))")
+        let heightField = NSTextField(string: "\(Int(initialHeight.rounded()))")
+        let xLabel = NSTextField(labelWithString: "×")
+        widthField.frame = NSRect(x: 0, y: 0, width: 76, height: 24)
+        heightField.frame = NSRect(x: 0, y: 0, width: 76, height: 24)
+        let accessory = NSStackView(views: [widthField, xLabel, heightField])
+        accessory.orientation = .horizontal
+        accessory.spacing = 8
+        accessory.frame = NSRect(x: 0, y: 0, width: 190, height: 26)
+        alert.accessoryView = accessory
+        alert.addButton(withTitle: "应用")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn, !isCleanedUp, window === overlay else { return }
+        guard let wVal = Double(widthField.stringValue.trimmingCharacters(in: .whitespaces)),
+              let hVal = Double(heightField.stringValue.trimmingCharacters(in: .whitespaces)),
+              wVal.isFinite, hVal.isFinite, wVal > 0, hVal > 0
+        else {
+            showHint("请输入有效的正数尺寸")
+            return
+        }
+        applyExactSize(width: wVal, height: hVal, current: current, scale: CGSize(width: scaleX, height: scaleY))
+    }
+
+    private func applyExactSize(width: Double, height: Double, current: CGRect, scale: CGSize) {
+        let targetPointSize = sizeUnit == .px
+            ? CGSize(width: CGFloat(width) / scale.width, height: CGFloat(height) / scale.height)
+            : CGSize(width: CGFloat(width), height: CGFloat(height))
+        selectionRect = SelectionGeometry.resizedToSize(
+            rect: current,
+            targetSize: targetPointSize,
+            in: bounds,
+            minSize: minSelectionPointSize(),
+            pixelScale: sizeUnit == .px ? scale : nil
+        )
+        layoutToolbar()
+        needsDisplay = true
     }
 
     private func applyStyleToSelectedAnnotation(_ transform: (AnnotationItem) -> AnnotationItem) {
@@ -141,8 +343,12 @@ extension SelectionView {
         window?.makeFirstResponder(self)
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         let editingID = editingAnnotationID
+        let savedColor = savedTextEditColor
+        let savedSize = savedTextEditFontSize
         removeActiveTextField()
         if let editingID, let existing = history.annotations.first(where: { $0.id == editingID }) {
+            if let savedColor { activeColor = savedColor }
+            if let savedSize { activeFontSize = savedSize }
             if trimmed.isEmpty {
                 history.remove(id: editingID)
                 selectedAnnotationID = nil
@@ -154,7 +360,9 @@ extension SelectionView {
             history.append(AnnotationItem(
                 kind: .text(origin: origin, content: trimmed, fontSize: activeFontSize),
                 color: activeColor,
-                lineWidth: activeLineWidth
+                lineWidth: activeLineWidth,
+                opacity: activeOpacity,
+                textStyle: currentTextStyle()
             ))
             syncToolbarHistoryState()
         }

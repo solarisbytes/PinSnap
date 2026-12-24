@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private enum PrefKey {
         static let magnifierEnabled = "capture.magnifierEnabled"
         static let windowSnappingEnabled = "capture.windowSnappingEnabled"
+        static let copyAsFileEnabled = "capture.copyAsFileEnabled"
     }
 
     private let logger = Logger(
@@ -47,15 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupCaptureCallbacks()
         setupStatusBar()
 
-        let failures = hotKeyManager.start(
-            capture: shortcutStore.captureShortcut,
-            pin: shortcutStore.pinShortcut
-        )
-        hotKeyManager.onCaptureHotKey = { [weak self] in
-            self?.captureManager.startCapture()
+        let failures = hotKeyManager.start(shortcuts: shortcutStore.allShortcuts)
+        hotKeyManager.shouldIgnoreEvent = { [weak self] in
+            guard let self else { return false }
+            let frontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            return shortcutStore.shouldIgnoreHotKey(forBundleID: frontBundleID)
         }
-        hotKeyManager.onPinHotKey = { [weak self] in
-            self?.handlePinAction()
+        hotKeyManager.onAction = { [weak self] action in
+            self?.handleHotKeyAction(action)
         }
 
         if !failures.isEmpty {
@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyManager.stop()
         captureManager.cancelActiveSession()
         pinManager.closeAll()
+        pasteboardService.tempFileStore.cleanupAll()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
@@ -89,6 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if defaults.object(forKey: PrefKey.windowSnappingEnabled) != nil {
             captureManager.isWindowSnappingEnabled = defaults.bool(forKey: PrefKey.windowSnappingEnabled)
+        }
+        if defaults.object(forKey: PrefKey.copyAsFileEnabled) != nil {
+            captureManager.isCopyAsFileEnabled = defaults.bool(forKey: PrefKey.copyAsFileEnabled)
         }
     }
 
@@ -174,18 +178,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = StatusBarController()
         controller.stateProvider = { [weak self] in
             self?.currentMenuState() ?? StatusMenuState(
-                captureShortcut: .defaultCapture,
-                pinShortcut: .defaultPin,
+                shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
                 permissionGranted: false,
                 hasActiveSession: false
             )
         }
         controller.onCapture = { [weak self] in self?.captureManager.startCapture() }
         controller.onPin = { [weak self] in self?.handlePinAction() }
+        controller.onCaptureOCR = { [weak self] in self?.captureManager.startCaptureForOCR() }
+        controller.onRecaptureCopy = { [weak self] in self?.captureManager.recaptureLastRegion(action: .copy) }
+        controller.onRecapturePin = { [weak self] in self?.captureManager.recaptureLastRegion(action: .pin) }
         controller.onCancelCapture = { [weak self] in self?.captureManager.cancelActiveSession() }
         controller.onRestoreMouseEvents = { [weak self] in self?.restoreAllMouseEvents() }
         controller.onToggleMagnifier = { [weak self] in self?.toggleMagnifier() }
         controller.onToggleWindowSnapping = { [weak self] in self?.toggleWindowSnapping() }
+        controller.onToggleCopyAsFile = { [weak self] in self?.toggleCopyAsFile() }
         controller.onOpenShortcutSettings = { [weak self] in self?.openShortcutSettings() }
         controller.onOpenPermissionSettings = { [weak self] in self?.openPermissionSettings() }
         controller.onCheckPermission = { [weak self] in self?.checkPermission() }
@@ -195,14 +202,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func currentMenuState() -> StatusMenuState {
         StatusMenuState(
-            captureShortcut: shortcutStore.captureShortcut,
-            pinShortcut: shortcutStore.pinShortcut,
+            shortcuts: shortcutStore.allShortcuts,
             permissionGranted: permissionService.isGranted,
             hasActiveSession: captureManager.activeSession != nil,
             mouseTransparentCount: pinManager.mouseTransparentCount,
             magnifierEnabled: captureManager.isMagnifierEnabled,
-            windowSnappingEnabled: captureManager.isWindowSnappingEnabled
+            windowSnappingEnabled: captureManager.isWindowSnappingEnabled,
+            copyAsFileEnabled: captureManager.isCopyAsFileEnabled
         )
+    }
+
+    private func handleHotKeyAction(_ action: HotKeyAction) {
+        switch action {
+        case .capture: captureManager.startCapture()
+        case .pin: handlePinAction()
+        case .captureLastRegionCopy: captureManager.recaptureLastRegion(action: .copy)
+        case .captureLastRegionPin: captureManager.recaptureLastRegion(action: .pin)
+        case .captureOCR: captureManager.startCaptureForOCR()
+        }
+    }
+
+    private func toggleCopyAsFile() {
+        let next = !captureManager.isCopyAsFileEnabled
+        captureManager.isCopyAsFileEnabled = next
+        UserDefaults.standard.set(next, forKey: PrefKey.copyAsFileEnabled)
+        if !next {
+            pasteboardService.tempFileStore.cleanupAll()
+        }
+        statusBarController?.refreshMenu()
     }
 
     private func restoreAllMouseEvents() {
@@ -265,18 +292,24 @@ private extension AppDelegate {
     func openShortcutSettings() {
         if let shortcutSettingsController {
             shortcutSettingsController.reload(
-                capture: shortcutStore.captureShortcut,
-                pin: shortcutStore.pinShortcut
+                shortcuts: shortcutStore.allShortcuts,
+                ignoredBundleIDs: shortcutStore.ignoredBundleIdentifiers,
+                copyAsFileEnabled: captureManager.isCopyAsFileEnabled
             )
             shortcutSettingsController.showWindowAndActivate()
             return
         }
         let controller = ShortcutSettingsWindowController(
-            capture: shortcutStore.captureShortcut,
-            pin: shortcutStore.pinShortcut,
-            onApply: { [weak self] newCapture, newPin in
+            shortcuts: shortcutStore.allShortcuts,
+            ignoredBundleIDs: shortcutStore.ignoredBundleIdentifiers,
+            copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
+            onApply: { [weak self] newShortcuts, newIgnored, copyAsFile in
                 guard let self else { return false }
-                return applyShortcuts(capture: newCapture, pin: newPin)
+                return applySettings(
+                    shortcuts: newShortcuts,
+                    ignoredBundleIDs: newIgnored,
+                    copyAsFileEnabled: copyAsFile
+                )
             }
         )
         controller.onRecordingStateChanged = { [weak self] isRecording in
@@ -284,10 +317,7 @@ private extension AppDelegate {
             if isRecording {
                 hotKeyManager.suspend()
             } else {
-                let failures = hotKeyManager.update(
-                    capture: shortcutStore.captureShortcut,
-                    pin: shortcutStore.pinShortcut
-                )
+                let failures = hotKeyManager.update(shortcuts: shortcutStore.allShortcuts)
                 if !failures.isEmpty {
                     logger.error("恢复全局热键失败: \(failures.joined(separator: ","), privacy: .public)")
                 }
@@ -300,24 +330,33 @@ private extension AppDelegate {
         controller.showWindowAndActivate()
     }
 
-    func applyShortcuts(capture: HotKeyShortcut, pin: HotKeyShortcut) -> Bool {
-        let oldCapture = shortcutStore.captureShortcut
-        let oldPin = shortcutStore.pinShortcut
-        let failures = hotKeyManager.update(capture: capture, pin: pin)
+    func applySettings(
+        shortcuts: [HotKeyAction: HotKeyShortcut],
+        ignoredBundleIDs: [String],
+        copyAsFileEnabled: Bool
+    ) -> Bool {
+        let oldShortcuts = shortcutStore.allShortcuts
+        let failures = hotKeyManager.update(shortcuts: shortcuts)
         if !failures.isEmpty {
-            // 回滚到之前可用的快捷键，并如实反馈回滚是否成功。
-            let rollbackFailures = hotKeyManager.update(capture: oldCapture, pin: oldPin)
+            let rollbackFailures = hotKeyManager.update(shortcuts: oldShortcuts)
             let rollbackMessage = rollbackFailures.isEmpty
                 ? "已保留原快捷键。"
                 : "且原快捷键（\(rollbackFailures.joined(separator: "、"))）也无法恢复，请在快捷键设置中重新配置。"
             showAlert(
-                title: "快捷键设置未保存",
-                message: "\(failures.joined(separator: "、")) 注册失败，可能与其他应用冲突。\(rollbackMessage)"
+                title: "设置未保存",
+                message: "\(failures.joined(separator: "、")) 注册失败，可能与其他应用冲突。本次所有设置修改均未保存。\(rollbackMessage)"
             )
             return false
         }
-        shortcutStore.captureShortcut = capture
-        shortcutStore.pinShortcut = pin
+        for action in HotKeyAction.allCases {
+            shortcutStore.setShortcut(shortcuts[action], for: action)
+        }
+        shortcutStore.ignoredBundleIdentifiers = ignoredBundleIDs
+        captureManager.isCopyAsFileEnabled = copyAsFileEnabled
+        UserDefaults.standard.set(copyAsFileEnabled, forKey: PrefKey.copyAsFileEnabled)
+        if !copyAsFileEnabled {
+            pasteboardService.tempFileStore.cleanupAll()
+        }
         statusBarController?.refreshMenu()
         return true
     }
