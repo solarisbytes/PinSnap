@@ -1,0 +1,78 @@
+# PinSnap
+
+[English](README.md) | 简体中文
+
+基于原生 AppKit 与 ScreenCaptureKit 的轻量级 macOS 截图与贴图工具。
+
+## 环境要求
+
+- macOS 14.0+
+
+## 安装
+
+### Homebrew
+
+```bash
+brew install --cask solarisbytes/tap/pinsnap
+```
+
+> 首个正式 GitHub Release 发布后可用。
+
+### 一键脚本
+
+从 GitHub Releases 一键安装最新稳定版（无需 `sudo`）：
+
+```bash
+curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash
+```
+
+安装到自定义目录或指定版本：
+
+```bash
+# 安装到用户目录
+curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- "$HOME/Applications"
+
+# 安装指定版本
+curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- /Applications "https://github.com/solarisbytes/PinSnap/releases/download/v0.2.0/PinSnap.zip"
+```
+
+安装前可审查脚本：[`Scripts/install-latest.sh`](Scripts/install-latest.sh)。
+
+或从源码编译安装：
+
+```bash
+make install                            # 安装到 /Applications/PinSnap.app
+make install INSTALL_DIR=~/Applications # 安装到用户目录
+```
+
+> **提示：** 当前产物为 ad hoc 签名、未公证。首次打开若被拦截，请右键 `PinSnap.app` 选择“打开”。更新或重新编译后若屏幕录制权限失效，请在系统设置中移除旧项后重新授权。
+
+卸载只需删除对应的 `PinSnap.app`。
+
+## 开发
+
+需要 Xcode 16.0+（完整安装）和 [Homebrew](https://brew.sh)。本地开发默认使用 ad hoc 签名（Sign to Run Locally），不需要 Apple Developer 账号。
+
+```bash
+./Scripts/bootstrap.sh   # 安装工具并生成 PinSnap.xcodeproj
+./Scripts/verify.sh      # 格式检查、严格 lint、静态分析与测试
+make run                 # 编译 Debug 并重启 PinSnap
+make dev                 # 监听源码改动，自动重编译并重启
+make help                # 查看所有 Make 目标
+```
+
+`project.yml` 是工程配置唯一事实源，生成的 `PinSnap.xcodeproj` 不入库。
+
+## 发布与更新
+
+- **自动发布：** 推送 `v*` 标签（如 `v0.2.0`）或在 GitHub Actions 中手动触发 `Release` 工作流，详见 [ADR 0004](docs/adr/0004-github-release-and-periodic-update-check.md)。
+- **Homebrew Tap：** 配置 `HOMEBREW_TAP_TOKEN` Secret 后，正式版发布会同步更新 [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap)。
+- **本地打包：** `./Scripts/package-release.sh v0.2.0`（输出到 `.build/ReleasePackage/`）。
+- **检查更新：** 正式版自动检查 `update.json`，本地开发构建仅在菜单栏手动检查。
+
+## 文档
+
+- [产品需求与验收规范](docs/REQUIREMENTS.md)
+- [工程规范](docs/ENGINEERING.md)
+- [架构决策记录（ADR）](docs/adr/README.md)
+- [协作指南（AGENTS.md）](AGENTS.md)
