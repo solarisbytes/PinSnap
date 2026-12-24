@@ -1,0 +1,76 @@
+name: PinSnap
+
+options:
+  bundleIdPrefix: io.github.solarisbytes
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    CLANG_TREAT_WARNINGS_AS_ERRORS: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+
+targets:
+  PinSnap:
+    type: application
+    platform: macOS
+    sources:
+      - path: PinSnap
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.solarisbytes.PinSnap
+        PRODUCT_NAME: $(TARGET_NAME)
+        INFOPLIST_FILE: PinSnap/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: PinSnap/PinSnap.entitlements
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - "@executable_path/../Frameworks"
+
+  PinSnapTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: PinSnapTests
+    dependencies:
+      - target: PinSnap
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.solarisbytes.PinSnapTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/PinSnap.app/Contents/MacOS/PinSnap
+        BUNDLE_LOADER: $(TEST_HOST)
+
+schemes:
+  PinSnap:
+    build:
+      targets:
+        PinSnap: all
+        PinSnapTests:
+          - test
+    run:
+      config: Debug
+      disableMainThreadChecker: false
+    test:
+      config: Debug
+      disableMainThreadChecker: false
+      gatherCoverageData: true
+      targets:
+        - PinSnapTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

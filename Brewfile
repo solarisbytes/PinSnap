@@ -1,0 +1,5 @@
+brew "xcodegen"
+brew "swiftlint"
+brew "swiftformat"
+brew "shellcheck"
+brew "actionlint"

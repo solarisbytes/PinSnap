@@ -1,0 +1,12 @@
+--indent 4
+--tabwidth 4
+--linebreaks lf
+--maxwidth 120
+--wraparguments before-first
+--wrapcollections before-first
+--wrap-return-type never
+--funcattributes prev-line
+--typeattributes prev-line
+--varattributes prev-line
+--swiftversion 6.0
+--exclude .build,DerivedData,build,PinSnap.xcodeproj,Tests/Fixtures
