@@ -24,7 +24,7 @@
 - `PinSnap/`：应用源码、Info.plist 与 entitlements。
 - `PinSnapTests/`：单元测试与 App 宿主集成测试。
 - `Scripts/`：本地与 CI 共用的校验脚本。
-- `.agents/skills/`：项目本地 skills（同名时优先使用项目版本；含 `release`、`first-principles-audit`、`security-and-hardening`）。
+- `.agents/skills/`：项目本地 skills（同名时优先使用项目版本；含 `release`、`first-principles-audit`、`security-and-hardening`、`delete-comment`）。
 - `.github/workflows/`：CI 与 GitHub Releases 打包发布配置。
 - `docs/ENGINEERING.md`：工程、并发与测试规范。
 - `docs/adr/`：难以逆转的架构与工程决策记录。
