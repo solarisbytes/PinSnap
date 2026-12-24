@@ -37,6 +37,7 @@
 ./Scripts/check-repo.sh   # ShellCheck、actionlint、Plist、链接、文本卫生
 ./Scripts/generate-project.sh
 ./Scripts/build.sh        # 默认 Debug；./Scripts/build.sh Release 构建 Release
+./Scripts/package-release.sh <版本或标签> [输出目录] [构建号]  # 构建通用 Release、zip 与 update.json 发布产物
 ./Scripts/analyze.sh
 ./Scripts/test.sh         # 结果：.build/TestResults.xcresult
 ./Scripts/verify.sh       # check-repo + lint + analyze + test
@@ -146,8 +147,8 @@ PerformanceSignpost.emitEvent("CaptureHotKeyPressed")
 
 - 仓库开启 App Sandbox，默认使用 **ad hoc 签名**（`CODE_SIGN_IDENTITY = "-"`，即 Xcode 的 Sign to Run Locally）。不需要 Apple ID、付费 Developer 账号或开发者证书，本地可以直接运行、测试并使用沙盒。
 - ad hoc 签名下测试屏幕录制权限属于正常本地工作流。如果重新构建后 macOS 要求重新授权，通常与 TCC 识别到的应用代码签名身份/二进制哈希变化有关；在系统设置中移除旧项或重新开关授权后重试即可，不需要为此购买开发者账号。
-- 只声明真正需要的 entitlements。全局热键若使用 Carbon 不应添加 Accessibility 权限；不得为了方便申请全磁盘访问。
-- Developer ID、Hardened Runtime、notarization 只在你以后主动选择“向外部用户分发安装包”时才需要，不属于当前本地开发或 CI 测试的前提。
+- 只声明真正需要的 entitlements。全局热键若使用 Carbon 不应添加 Accessibility 权限；不得为了方便申请全磁盘访问。`com.apple.security.network.client` 仅用于 GitHub Releases 版本检查（见 ADR-0004）。
+- GitHub Releases 产物按 ADR-0004 使用 ad hoc 签名与 App Sandbox，更新机制为客户端周期检查 + 非模态提示 + 浏览器下载，不静默替换自身；Developer ID、Hardened Runtime、notarization 与真正自动替换安装留待后续独立 ADR 决策。
 
 ## 9. Pull Request / 提交检查清单
 
@@ -158,4 +159,4 @@ PerformanceSignpost.emitEvent("CaptureHotKeyPressed")
 - [ ] 未提交 `.build`、`.xcodeproj`、证书、用户配置或测试敏感截图。
 - [ ] 需求或工程规范变化已同步对应文档（产品规则不改写进 `AGENTS.md`）。
 
-CI 固定使用 `macos-15` runner，额外执行 Release build。工程配置声明 Xcode 16.0 兼容级别；本地可以使用更高 Xcode 版本，但若引入更高版本独有的工程对象格式，需评估 CI 与协作者的最低 Xcode 版本。
+CI 与 Release 流水线统一使用 `macos-latest` runner（GitHub 官方稳定别名，当前指向 macOS 26；随官方镜像滚动升级工具链），CI 额外执行 Release build 验证编译。由于工具链随 `macos-latest` 滚动升级，版本标签升级后须关注新 Xcode/Swift 编译器在 warnings-as-errors 下的告警。工程配置声明 Xcode 16.0 兼容级别；本地可以使用更高 Xcode 版本，但若引入更高版本独有的工程对象格式，需评估 CI 与协作者的最低 Xcode 版本。

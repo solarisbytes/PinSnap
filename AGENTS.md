@@ -24,8 +24,8 @@
 - `PinSnap/`：应用源码、Info.plist 与 entitlements。
 - `PinSnapTests/`：单元测试与 App 宿主集成测试。
 - `Scripts/`：本地与 CI 共用的校验脚本。
-- `.agents/skills/`：项目本地 skills（同名时优先使用项目版本）。
-- `.github/workflows/`：CI 配置。
+- `.agents/skills/`：项目本地 skills（同名时优先使用项目版本；含 `release`、`first-principles-audit`、`security-and-hardening`）。
+- `.github/workflows/`：CI 与 GitHub Releases 打包发布配置。
 - `docs/REQUIREMENTS.md`：产品需求与验收标准。
 - `docs/ENGINEERING.md`：工程、并发与测试规范。
 - `docs/adr/`：难以逆转的架构与工程决策记录。
@@ -45,6 +45,7 @@
 ./Scripts/build.sh              # Debug 构建（传 Release 构建发布配置）
 ./Scripts/dev.sh                # 监听源码自动重编译并重启 Debug App（等价 make dev）；make run 单次构建重启
 ./Scripts/install.sh            # 构建 Release 并安装到指定目录（默认 /Applications，等价 make install）
+./Scripts/package-release.sh    # 打包 Release 通用二进制 zip + update.json（供 GitHub Releases 流水线与本地产物验证）
 ./Scripts/analyze.sh            # Xcode 静态分析
 ./Scripts/test.sh               # 运行单元测试
 ./Scripts/verify.sh             # lint + analyze + test + git diff --check

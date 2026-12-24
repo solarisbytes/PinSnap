@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     private let shortcutStore = ShortcutStore()
-    private let permissionService = PermissionService()
+    let permissionService = PermissionService()
     let pasteboardService = PasteboardService()
     private let screenCaptureService = ScreenCaptureService()
     private let ocrService = OCRService()
@@ -33,13 +33,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         imageSaveService: imageSaveService
     )
 
+    let updateService = UpdateService()
+    var updatePromptController: UpdatePromptWindowController?
+
     var statusBarController: StatusBarController?
     private var shortcutSettingsController: ShortcutSettingsWindowController?
     private var pinOCRTask: Task<Void, Never>?
     private var pinOCRRequestID: UInt64 = 0
     var pinBarcodeTask: Task<Void, Never>?
     var pinBarcodeRequestID: UInt64 = 0
-    private var isShowingPermissionAlert = false
+    var isShowingPermissionAlert = false
 
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -47,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupPinCallbacks()
         setupCaptureCallbacks()
         setupStatusBar()
+        setupUpdateService()
 
         let failures = hotKeyManager.start(shortcuts: shortcutStore.allShortcuts)
         hotKeyManager.shouldIgnoreEvent = { [weak self] in
@@ -67,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_: Notification) {
+        updateService.stop()
         pinOCRTask?.cancel()
         pinBarcodeTask?.cancel()
         hotKeyManager.stop()
@@ -192,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onToggleMagnifier = { [weak self] in self?.toggleMagnifier() }
         controller.onToggleWindowSnapping = { [weak self] in self?.toggleWindowSnapping() }
         controller.onToggleCopyAsFile = { [weak self] in self?.toggleCopyAsFile() }
+        bindUpdateMenuCallbacks(controller)
         controller.onOpenShortcutSettings = { [weak self] in self?.openShortcutSettings() }
         controller.onOpenPermissionSettings = { [weak self] in self?.openPermissionSettings() }
         controller.onCheckPermission = { [weak self] in self?.checkPermission() }
@@ -207,7 +213,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mouseTransparentCount: pinManager.mouseTransparentCount,
             magnifierEnabled: captureManager.isMagnifierEnabled,
             windowSnappingEnabled: captureManager.isWindowSnappingEnabled,
-            copyAsFileEnabled: captureManager.isCopyAsFileEnabled
+            copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
+            autoCheckUpdatesEnabled: updateService.autoCheckEnabled,
+            isCheckingUpdate: updateService.isChecking,
+            availableUpdateVersion: updateService.availableUpdate?.displayVersion
         )
     }
 
@@ -357,41 +366,5 @@ private extension AppDelegate {
         }
         statusBarController?.refreshMenu()
         return true
-    }
-
-    func openPermissionSettings() {
-        if !permissionService.openSystemSettings() {
-            showAlert(
-                title: "无法自动打开系统设置",
-                message: "请手动前往“系统设置 → 隐私与安全性 → 屏幕与系统音频录制”（部分系统版本显示为“屏幕录制”），勾选 PinSnap 后重试。"
-            )
-        }
-    }
-
-    func showPermissionGuideAlert() {
-        guard !isShowingPermissionAlert else { return }
-        isShowingPermissionAlert = true
-        defer { isShowingPermissionAlert = false }
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "需要屏幕录制权限"
-        alert.informativeText = "PinSnap 需要屏幕录制权限才能截取屏幕画面，不会上传任何图像内容。\n请在系统设置中允许 PinSnap；若授权后权限仍未生效，可能需要重启应用后再试。"
-        alert.addButton(withTitle: "打开系统设置")
-        alert.addButton(withTitle: "取消")
-        if alert.runModal() == .alertFirstButtonReturn {
-            openPermissionSettings()
-        }
-        statusBarController?.refreshMenu()
-    }
-}
-
-extension AppDelegate {
-    func showAlert(title: String, message: String) {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: "好")
-        alert.runModal()
     }
 }

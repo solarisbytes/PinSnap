@@ -18,3 +18,4 @@
 - [0001：AppKit 窗口与交互、Carbon 全局热键](0001-appkit-and-carbon-hotkeys.md)
 - [0002：使用 XcodeGen 生成不入库的 Xcode 工程](0002-xcodegen-generated-project.md)
 - [0003：本地优先、App Sandbox 与 ad hoc 签名](0003-local-sandbox-and-adhoc-signing.md)
+- [0004：GitHub Releases 分发流水线与客户端定期版本检查](0004-github-release-and-periodic-update-check.md)

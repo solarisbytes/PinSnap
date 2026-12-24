@@ -1,6 +1,6 @@
 # ADR-0003：本地优先、App Sandbox 与 ad hoc 签名
 
-- 状态：Accepted
+- 状态：Accepted（沙盒与 ad hoc 签名保留；“不建发布流水线 / 分发渠道未决定”部分由 ADR-0004 更新）
 
 ## 背景与约束
 
