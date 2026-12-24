@@ -43,6 +43,8 @@
 ./Scripts/lint.sh               # SwiftFormat 检查 + SwiftLint strict（只读源码）
 ./Scripts/check-repo.sh         # Shell/Workflow/Plist/链接/文本卫生检查
 ./Scripts/build.sh              # Debug 构建（传 Release 构建发布配置）
+./Scripts/dev.sh                # 监听源码自动重编译并重启 Debug App（等价 make dev）；make run 单次构建重启
+./Scripts/install.sh            # 构建 Release 并安装到指定目录（默认 /Applications，等价 make install）
 ./Scripts/analyze.sh            # Xcode 静态分析
 ./Scripts/test.sh               # 运行单元测试
 ./Scripts/verify.sh             # lint + analyze + test + git diff --check

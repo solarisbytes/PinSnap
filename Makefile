@@ -1,4 +1,6 @@
-.PHONY: help bootstrap generate format lint check lint-ci build analyze test release verify hooks
+.PHONY: help bootstrap generate format lint check lint-ci build run dev install analyze test release verify hooks
+
+INSTALL_DIR ?= /Applications
 
 .DEFAULT_GOAL := help
 
@@ -24,6 +26,16 @@ lint-ci: lint check ## 执行所有非编译类检查
 
 build: ## 编译 Debug 版本
 	./Scripts/build.sh
+
+run: build ## 编译 Debug 并重启 PinSnap
+	pkill -x PinSnap 2>/dev/null || true
+	open .build/DerivedData/Build/Products/Debug/PinSnap.app
+
+dev: ## 监听源码变化，自动重编译并重启 PinSnap（Ctrl+C 停止）
+	./Scripts/dev.sh
+
+install: ## 编译 Release 并安装到 INSTALL_DIR（默认 /Applications）
+	./Scripts/install.sh "$(INSTALL_DIR)"
 
 analyze: ## 运行 Xcode 静态分析
 	./Scripts/analyze.sh

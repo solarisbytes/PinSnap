@@ -8,5 +8,6 @@
 --funcattributes prev-line
 --typeattributes prev-line
 --varattributes prev-line
+--trailing-commas never
 --swiftversion 6.0
 --exclude .build,DerivedData,build,PinSnap.xcodeproj,Tests/Fixtures

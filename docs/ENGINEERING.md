@@ -49,7 +49,7 @@
 open PinSnap.xcodeproj
 ```
 
-所有脚本也可通过 `make help` 查看 Make 入口（如 `make lint`、`make check`、`make release`、`make verify`）。Makefile 只是薄封装，不在其中复制构建逻辑。
+所有脚本也可通过 `make help` 查看 Make 入口（如 `make lint`、`make check`、`make release`、`make verify`）。Makefile 只是薄封装，不在其中复制构建逻辑。日常手测可用 `make run`（编译并重启一次）或 `make dev`（即 `Scripts/dev.sh`：监听 `PinSnap/` 与 `project.yml` 变化，自动重编译并重启 App，构建失败时保留旧实例，`Ctrl+C` 关闭由它启动的进程）。本地安装用 `make install`（即 `Scripts/install.sh`）：构建 Release、退出旧实例后用 `ditto` 安装到 `INSTALL_DIR`（默认 `/Applications`，不用 sudo；也可传 `~/Applications`），卸载直接移除目标 `PinSnap.app`。
 
 ### 可选 pre-commit
 
