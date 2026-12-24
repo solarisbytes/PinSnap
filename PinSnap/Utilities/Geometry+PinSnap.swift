@@ -11,6 +11,40 @@ enum SelectionHandle: CaseIterable, Sendable {
     case left
 }
 
+enum SelectionAspectRatio: String, CaseIterable, Sendable {
+    case free
+    case square
+    case fourThree
+    case sixteenNine
+
+    var ratio: CGFloat? {
+        switch self {
+        case .free: nil
+        case .square: 1.0
+        case .fourThree: 4.0 / 3.0
+        case .sixteenNine: 16.0 / 9.0
+        }
+    }
+
+    var displayTitle: String {
+        switch self {
+        case .free: "自由"
+        case .square: "1:1"
+        case .fourThree: "4:3"
+        case .sixteenNine: "16:9"
+        }
+    }
+}
+
+enum SizeDisplayUnit: String, CaseIterable, Sendable {
+    case px
+    case pt
+
+    var toggled: SizeDisplayUnit {
+        self == .px ? .pt : .px
+    }
+}
+
 /// 选区纯几何计算：坐标均为屏幕局部 AppKit point（左下原点）。
 enum SelectionGeometry {
     static func makeRect(
@@ -78,6 +112,136 @@ enum SelectionGeometry {
 
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
             .intersection(bounds)
+    }
+
+    /// 按锁定比例调整选区大小并钳制在 bounds 内，保持对应锚点固定。
+    static func resize( // swiftlint:disable:this function_parameter_count
+        rect: CGRect,
+        handle: SelectionHandle,
+        to point: CGPoint,
+        in bounds: CGRect,
+        minSize: CGSize,
+        aspectRatio: SelectionAspectRatio
+    ) -> CGRect {
+        guard let targetRatio = aspectRatio.ratio, targetRatio > 0 else {
+            return resize(rect: rect, handle: handle, to: point, in: bounds, minSize: minSize)
+        }
+        let targetPoint = clamp(point: point, to: bounds)
+        let anchor = resizeAnchor(for: handle, in: rect)
+        let proposedW = proposedRatioWidth(
+            handle: handle,
+            anchor: anchor,
+            target: targetPoint,
+            minSize: minSize,
+            ratio: targetRatio
+        )
+        let maxAvail = maxAvailableExtent(for: handle, anchor: anchor, in: bounds)
+        let maxAllowedW = max(0, min(maxAvail.width, maxAvail.height * targetRatio))
+        let finalW = min(max(proposedW, minSize.width), maxAllowedW)
+        let finalH = finalW / targetRatio
+        return anchoredRect(for: handle, anchor: anchor, size: CGSize(width: finalW, height: finalH))
+            .intersection(bounds)
+    }
+
+    private static func resizeAnchor(for handle: SelectionHandle, in rect: CGRect) -> CGPoint {
+        let anchorX: CGFloat = switch handle {
+        case .topLeft, .left, .bottomLeft: rect.maxX
+        case .topRight, .right, .bottomRight: rect.minX
+        case .top, .bottom: rect.midX
+        }
+        let anchorY: CGFloat = switch handle {
+        case .bottomLeft, .bottom, .bottomRight: rect.maxY
+        case .topLeft, .top, .topRight: rect.minY
+        case .left, .right: rect.midY
+        }
+        return CGPoint(x: anchorX, y: anchorY)
+    }
+
+    private static func proposedRatioWidth(
+        handle: SelectionHandle,
+        anchor: CGPoint,
+        target: CGPoint,
+        minSize: CGSize,
+        ratio: CGFloat
+    ) -> CGFloat {
+        let dirX: CGFloat = switch handle {
+        case .topLeft, .left, .bottomLeft: anchor.x - target.x
+        case .topRight, .right, .bottomRight: target.x - anchor.x
+        case .top, .bottom: 0
+        }
+        let dirY: CGFloat = switch handle {
+        case .bottomLeft, .bottom, .bottomRight: anchor.y - target.y
+        case .topLeft, .top, .topRight: target.y - anchor.y
+        case .left, .right: 0
+        }
+        let clampedX = max(0, dirX)
+        let clampedY = max(0, dirY)
+        if handle == .left || handle == .right {
+            return max(clampedX, minSize.width)
+        }
+        if handle == .top || handle == .bottom {
+            return max(clampedY, minSize.height) * ratio
+        }
+        let candidateW = max(clampedX, minSize.width)
+        let candidateH = max(clampedY, minSize.height)
+        return candidateW / candidateH >= ratio ? candidateW : candidateH * ratio
+    }
+
+    private static func maxAvailableExtent(
+        for handle: SelectionHandle,
+        anchor: CGPoint,
+        in bounds: CGRect
+    ) -> CGSize {
+        let width: CGFloat = switch handle {
+        case .topLeft, .left, .bottomLeft: anchor.x - bounds.minX
+        case .topRight, .right, .bottomRight: bounds.maxX - anchor.x
+        case .top, .bottom: min(anchor.x - bounds.minX, bounds.maxX - anchor.x) * 2
+        }
+        let height: CGFloat = switch handle {
+        case .bottomLeft, .bottom, .bottomRight: anchor.y - bounds.minY
+        case .topLeft, .top, .topRight: bounds.maxY - anchor.y
+        case .left, .right: min(anchor.y - bounds.minY, bounds.maxY - anchor.y) * 2
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    private static func anchoredRect(for handle: SelectionHandle, anchor: CGPoint, size: CGSize) -> CGRect {
+        let minX: CGFloat = switch handle {
+        case .topLeft, .left, .bottomLeft: anchor.x - size.width
+        case .topRight, .right, .bottomRight: anchor.x
+        case .top, .bottom: anchor.x - size.width / 2
+        }
+        let minY: CGFloat = switch handle {
+        case .bottomLeft, .bottom, .bottomRight: anchor.y - size.height
+        case .topLeft, .top, .topRight: anchor.y
+        case .left, .right: anchor.y - size.height / 2
+        }
+        return CGRect(x: minX, y: minY, width: size.width, height: size.height)
+    }
+
+    /// 精确调整选区到目标 point 尺寸，尽量保持中心不变并钳制在 bounds 与 minSize 内。
+    static func resizedToSize(
+        rect: CGRect,
+        targetSize: CGSize,
+        in bounds: CGRect,
+        minSize: CGSize = CGSize(width: 2, height: 2),
+        pixelScale: CGSize? = nil
+    ) -> CGRect {
+        let clampedWidth = min(max(targetSize.width, minSize.width), bounds.width)
+        let clampedHeight = min(max(targetSize.height, minSize.height), bounds.height)
+        var proposedOrigin = CGPoint(
+            x: rect.midX - clampedWidth / 2,
+            y: rect.midY - clampedHeight / 2
+        )
+        if let pixelScale, pixelScale.width > 0, pixelScale.height > 0 {
+            proposedOrigin.x = (proposedOrigin.x * pixelScale.width).rounded() / pixelScale.width
+            proposedOrigin.y = (proposedOrigin.y * pixelScale.height).rounded() / pixelScale.height
+        }
+        return move(
+            rect: CGRect(origin: .zero, size: CGSize(width: clampedWidth, height: clampedHeight)),
+            proposedOrigin: proposedOrigin,
+            in: bounds
+        )
     }
 
     /// 将尺寸标签放在选区上方或下方，并保证不超出可视区域。

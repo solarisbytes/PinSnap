@@ -6,20 +6,25 @@ enum AnnotationControlHandle: Equatable, Sendable {
     case rectHandle(SelectionHandle)
     case arrowStart
     case arrowEnd
+    case magnifierSource
 }
 
 /// 标注二次编辑纯几何计算（全部位于原始截图局部 AppKit point 坐标系，便于单元测试）。
 enum AnnotationEditing {
     static let defaultStepRadius: CGFloat = 14
+    static let defaultRoundedCornerRadius: CGFloat = 10
+    static let defaultMagnifierFactor: CGFloat = 2.0
 
     static func tool(for item: AnnotationItem) -> AnnotationTool {
         switch item.kind {
         case .rectangle: .rectangle
+        case .roundedRectangle: .roundedRectangle
         case .ellipse: .ellipse
         case .arrow: .arrow
         case .freehand: .freehand
         case .text: .text
         case .stepCounter: .stepCounter
+        case .magnifier: .magnifier
         case .mosaic: .mosaic
         case .blur: .blur
         }
@@ -27,7 +32,8 @@ enum AnnotationEditing {
 
     static func boundingRect(for item: AnnotationItem) -> CGRect {
         switch item.kind {
-        case let .rectangle(rect), let .ellipse(rect), let .mosaic(rect), let .blur(rect):
+        case let .rectangle(rect), let .roundedRectangle(rect, _), let .ellipse(rect),
+             let .mosaic(rect), let .blur(rect):
             return rect.standardized
         case let .arrow(start, end):
             let pad = max(8, item.lineWidth * 2)
@@ -58,9 +64,12 @@ enum AnnotationEditing {
             let measured = (content as NSString).size(withAttributes: attributes)
             let width = max(fontSize, ceil(measured.width) + 2)
             let height = max(fontSize * 1.2, ceil(measured.height) + 2)
-            return CGRect(origin: origin, size: CGSize(width: width, height: height))
+            let base = CGRect(origin: origin, size: CGSize(width: width, height: height))
+            return item.textStyle.backgroundColor != nil ? base.insetBy(dx: -5, dy: -2.5) : base
         case let .stepCounter(center, _, radius):
             return CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+        case let .magnifier(_, targetRect, _, _, _, _):
+            return targetRect.standardized
         }
     }
 
@@ -77,7 +86,8 @@ enum AnnotationEditing {
 
     private static func matches(point: CGPoint, item: AnnotationItem, tolerance: CGFloat) -> Bool {
         switch item.kind {
-        case let .rectangle(rect), let .ellipse(rect), let .mosaic(rect), let .blur(rect):
+        case let .rectangle(rect), let .roundedRectangle(rect, _), let .ellipse(rect),
+             let .mosaic(rect), let .blur(rect):
             return rect.standardized.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
         case let .arrow(start, end):
             let threshold = max(tolerance, item.lineWidth / 2 + 4)
@@ -95,18 +105,29 @@ enum AnnotationEditing {
             return boundingRect(for: item).insetBy(dx: -tolerance, dy: -tolerance).contains(point)
         case let .stepCounter(center, _, radius):
             return hypot(point.x - center.x, point.y - center.y) <= radius + tolerance
+        case let .magnifier(sourceRect, targetRect, _, _, _, _):
+            return targetRect.standardized.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+                || sourceRect.standardized.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
         }
     }
 
     static func handles(for item: AnnotationItem) -> [(handle: AnnotationControlHandle, point: CGPoint)] {
         switch item.kind {
-        case let .rectangle(rect), let .ellipse(rect), let .mosaic(rect), let .blur(rect):
+        case let .rectangle(rect), let .roundedRectangle(rect, _), let .ellipse(rect),
+             let .mosaic(rect), let .blur(rect):
             let centers = SelectionGeometry.handleCenters(for: rect.standardized)
             return SelectionHandle.allCases.compactMap { handle in
                 centers[handle].map { (.rectHandle(handle), $0) }
             }
         case let .arrow(start, end):
             return [(.arrowStart, start), (.arrowEnd, end)]
+        case let .magnifier(sourceRect, targetRect, _, _, _, _):
+            let centers = SelectionGeometry.handleCenters(for: targetRect.standardized)
+            var result = SelectionHandle.allCases.compactMap { handle in
+                centers[handle].map { (AnnotationControlHandle.rectHandle(handle), $0) }
+            }
+            result.append((.magnifierSource, CGPoint(x: sourceRect.midX, y: sourceRect.midY)))
+            return result
         case .freehand, .text, .stepCounter:
             return []
         }
@@ -128,6 +149,8 @@ enum AnnotationEditing {
         switch item.kind {
         case let .rectangle(rect):
             newKind = .rectangle(rect: moveRect(rect, by: delta, in: bounds))
+        case let .roundedRectangle(rect, cornerRadius):
+            newKind = .roundedRectangle(rect: moveRect(rect, by: delta, in: bounds), cornerRadius: cornerRadius)
         case let .ellipse(rect):
             newKind = .ellipse(rect: moveRect(rect, by: delta, in: bounds))
         case let .mosaic(rect):
@@ -151,8 +174,24 @@ enum AnnotationEditing {
                 number: number,
                 radius: radius
             )
+        case let .magnifier(sourceRect, targetRect, magnification, shape, showBorder, showConnector):
+            let combined = sourceRect.union(targetRect)
+            let minDX = bounds.minX - combined.minX
+            let maxDX = bounds.maxX - combined.maxX
+            let minDY = bounds.minY - combined.minY
+            let maxDY = bounds.maxY - combined.maxY
+            let clampedX = minDX <= maxDX ? min(max(delta.x, minDX), maxDX) : 0
+            let clampedY = minDY <= maxDY ? min(max(delta.y, minDY), maxDY) : 0
+            newKind = .magnifier(
+                sourceRect: sourceRect.offsetBy(dx: clampedX, dy: clampedY),
+                targetRect: targetRect.offsetBy(dx: clampedX, dy: clampedY),
+                magnification: magnification,
+                shape: shape,
+                showBorder: showBorder,
+                showConnector: showConnector
+            )
         }
-        return AnnotationItem(id: item.id, kind: newKind, color: item.color, lineWidth: item.lineWidth)
+        return clone(item, kind: newKind)
     }
 
     private static func moveRect(_ rect: CGRect, by delta: CGPoint, in bounds: CGRect) -> CGRect {
@@ -184,86 +223,6 @@ enum AnnotationEditing {
         SelectionGeometry.clamp(
             point: CGPoint(x: point.x + delta.x, y: point.y + delta.y),
             to: bounds
-        )
-    }
-
-    static func resized(
-        _ item: AnnotationItem,
-        handle: AnnotationControlHandle,
-        to point: CGPoint,
-        in bounds: CGRect,
-        minSize: CGSize = CGSize(width: 4, height: 4)
-    ) -> AnnotationItem {
-        let clamped = SelectionGeometry.clamp(point: point, to: bounds)
-        let newKind: AnnotationKind = switch (item.kind, handle) {
-        case let (.rectangle(rect), .rectHandle(rectHandle)):
-            .rectangle(rect: SelectionGeometry.resize(
-                rect: rect.standardized,
-                handle: rectHandle,
-                to: clamped,
-                in: bounds,
-                minSize: minSize
-            ))
-        case let (.ellipse(rect), .rectHandle(rectHandle)):
-            .ellipse(rect: SelectionGeometry.resize(
-                rect: rect.standardized,
-                handle: rectHandle,
-                to: clamped,
-                in: bounds,
-                minSize: minSize
-            ))
-        case let (.mosaic(rect), .rectHandle(rectHandle)):
-            .mosaic(rect: SelectionGeometry.resize(
-                rect: rect.standardized,
-                handle: rectHandle,
-                to: clamped,
-                in: bounds,
-                minSize: minSize
-            ))
-        case let (.blur(rect), .rectHandle(rectHandle)):
-            .blur(rect: SelectionGeometry.resize(
-                rect: rect.standardized,
-                handle: rectHandle,
-                to: clamped,
-                in: bounds,
-                minSize: minSize
-            ))
-        case let (.arrow(_, end), .arrowStart):
-            .arrow(start: clamped, end: end)
-        case let (.arrow(start, _), .arrowEnd):
-            .arrow(start: start, end: clamped)
-        default:
-            item.kind
-        }
-        return AnnotationItem(id: item.id, kind: newKind, color: item.color, lineWidth: item.lineWidth)
-    }
-
-    static func updatedStyle(
-        _ item: AnnotationItem,
-        color: SRGBColor? = nil,
-        lineWidth: CGFloat? = nil,
-        fontSize: CGFloat? = nil
-    ) -> AnnotationItem {
-        let updatedKind: AnnotationKind = if case let .text(origin, content, _) = item.kind, let fontSize {
-            .text(origin: origin, content: content, fontSize: fontSize)
-        } else {
-            item.kind
-        }
-        return AnnotationItem(
-            id: item.id,
-            kind: updatedKind,
-            color: color ?? item.color,
-            lineWidth: lineWidth ?? item.lineWidth
-        )
-    }
-
-    static func updatedText(_ item: AnnotationItem, content: String) -> AnnotationItem {
-        guard case let .text(origin, _, fontSize) = item.kind else { return item }
-        return AnnotationItem(
-            id: item.id,
-            kind: .text(origin: origin, content: content, fontSize: fontSize),
-            color: item.color,
-            lineWidth: item.lineWidth
         )
     }
 

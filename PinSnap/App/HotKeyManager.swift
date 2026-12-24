@@ -8,24 +8,21 @@ final class HotKeyManager {
         category: "HotKey"
     )
 
-    private var captureHotKeyRef: EventHotKeyRef?
-    private var pinHotKeyRef: EventHotKeyRef?
+    private var hotKeyRefs: [HotKeyAction: EventHotKeyRef] = [:]
     private var eventHandlerRef: EventHandlerRef?
     private(set) var isRunning = false
 
-    var onCaptureHotKey: (() -> Void)?
-    var onPinHotKey: (() -> Void)?
+    var onAction: ((HotKeyAction) -> Void)?
+    var shouldIgnoreEvent: (() -> Bool)?
 
     private static let signature: OSType = 0x5053_4E50 // 'PSNP'
-    private static let captureActionID: UInt32 = 1
-    private static let pinActionID: UInt32 = 2
 
-    /// 启动事件监听并注册快捷键；返回注册失败的快捷键描述，便于上层提示冲突。
+    /// 启动事件监听并注册全部动作快捷键；返回注册失败的快捷键描述，便于上层提示冲突。
     @discardableResult
-    func start(capture: HotKeyShortcut, pin: HotKeyShortcut) -> [String] {
+    func start(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
         installEventHandlerIfNeeded()
         isRunning = true
-        return register(capture: capture, pin: pin)
+        return register(shortcuts: shortcuts)
     }
 
     /// 录制快捷键期间临时注销全局热键，防止现有快捷键拦截按键。
@@ -35,9 +32,9 @@ final class HotKeyManager {
 
     /// 注销旧热键后注册新热键；失败时不残留半注册状态。
     @discardableResult
-    func update(capture: HotKeyShortcut, pin: HotKeyShortcut) -> [String] {
+    func update(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
         unregisterHotKeys()
-        return register(capture: capture, pin: pin)
+        return register(shortcuts: shortcuts)
     }
 
     func stop() {
@@ -50,14 +47,12 @@ final class HotKeyManager {
     }
 
     fileprivate func handleHotKey(actionID: UInt32) {
-        switch actionID {
-        case Self.captureActionID:
-            onCaptureHotKey?()
-        case Self.pinActionID:
-            onPinHotKey?()
-        default:
-            break
+        guard let action = HotKeyAction.from(carbonID: actionID) else { return }
+        if shouldIgnoreEvent?() == true {
+            logger.info("前台应用在忽略列表中，已跳过热键动作: \(action.rawValue, privacy: .public)")
+            return
         }
+        onAction?(action)
     }
 
     private func installEventHandlerIfNeeded() {
@@ -80,17 +75,18 @@ final class HotKeyManager {
         }
     }
 
-    private func register(capture: HotKeyShortcut, pin: HotKeyShortcut) -> [String] {
+    private func register(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
         var failures: [String] = []
-        let captureStatus = registerHotKey(capture, actionID: Self.captureActionID, ref: &captureHotKeyRef)
-        if captureStatus != noErr {
-            failures.append(capture.displayString)
-            logger.error("注册截图快捷键失败: \(captureStatus, privacy: .public)")
-        }
-        let pinStatus = registerHotKey(pin, actionID: Self.pinActionID, ref: &pinHotKeyRef)
-        if pinStatus != noErr {
-            failures.append(pin.displayString)
-            logger.error("注册贴图快捷键失败: \(pinStatus, privacy: .public)")
+        for action in HotKeyAction.allCases {
+            guard let shortcut = shortcuts[action] else { continue }
+            var ref: EventHotKeyRef?
+            let status = registerHotKey(shortcut, actionID: action.carbonID, ref: &ref)
+            if status == noErr, let ref {
+                hotKeyRefs[action] = ref
+            } else {
+                failures.append("\(action.title)(\(shortcut.displayString))")
+                logger.error("注册热键 \(action.rawValue, privacy: .public) 失败: \(status, privacy: .public)")
+            }
         }
         return failures
     }
@@ -112,14 +108,10 @@ final class HotKeyManager {
     }
 
     private func unregisterHotKeys() {
-        if let captureHotKeyRef {
-            UnregisterEventHotKey(captureHotKeyRef)
-            self.captureHotKeyRef = nil
+        for (_, ref) in hotKeyRefs {
+            UnregisterEventHotKey(ref)
         }
-        if let pinHotKeyRef {
-            UnregisterEventHotKey(pinHotKeyRef)
-            self.pinHotKeyRef = nil
-        }
+        hotKeyRefs.removeAll()
     }
 }
 

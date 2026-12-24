@@ -18,8 +18,9 @@ extension SelectionView {
     }
 
     func drawSizeLabel(for selection: CGRect) {
-        let size = pixelCropSize
-        let text = "\(Int(size.width)) × \(Int(size.height)) px" as NSString
+        let size = sizeUnit == .px ? pixelCropSize : selection.size
+        let unit = sizeUnit.rawValue
+        let text = "\(Int(size.width.rounded())) × \(Int(size.height.rounded())) \(unit)" as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
             .foregroundColor: NSColor.white
@@ -93,6 +94,8 @@ extension SelectionView {
                     resizeCursor(for: rectHandle).set()
                 case .arrowStart, .arrowEnd:
                     NSCursor.crosshair.set()
+                case .magnifierSource:
+                    NSCursor.closedHand.set()
                 }
             case .newSelection, .drawAnnotation:
                 NSCursor.crosshair.set()
@@ -204,6 +207,10 @@ extension SelectionView {
             kind = nil
         case .rectangle:
             kind = hasValidRect ? .rectangle(rect: rect) : nil
+        case .roundedRectangle:
+            kind = hasValidRect
+                ? .roundedRectangle(rect: rect, cornerRadius: AnnotationEditing.defaultRoundedCornerRadius)
+                : nil
         case .ellipse:
             kind = hasValidRect ? .ellipse(rect: rect) : nil
         case .mosaic:
@@ -219,9 +226,47 @@ extension SelectionView {
         case .freehand:
             let clampedPoints = points.map { SelectionGeometry.clamp(point: $0, to: bounds) }
             kind = clampedPoints.count >= 2 ? .freehand(points: clampedPoints) : nil
+        case .magnifier:
+            kind = makeMagnifierKind(from: rect)
         }
 
-        return kind.map { AnnotationItem(kind: $0, color: activeColor, lineWidth: activeLineWidth) }
+        return kind.map {
+            AnnotationItem(
+                kind: $0,
+                color: activeColor,
+                lineWidth: activeLineWidth,
+                opacity: activeOpacity,
+                lineStyle: activeLineStyle,
+                arrowStyle: activeArrowStyle,
+                textStyle: tool == .text ? currentTextStyle() : .none
+            )
+        }
+    }
+
+    private func makeMagnifierKind(from rect: CGRect) -> AnnotationKind? {
+        guard rect.width >= 10, rect.height >= 10 else { return nil }
+        let requestedFactor = min(max(activeMagnifierFactor, 1.5), 4.0)
+        let maxW = min(260, bounds.width * 0.45)
+        let maxH = min(260, bounds.height * 0.45)
+        let maxUniformFactor = min(maxW / rect.width, maxH / rect.height)
+        let minUniformFactor = max(60 / rect.width, 60 / rect.height)
+        let effectiveFactor = max(min(requestedFactor, maxUniformFactor), min(minUniformFactor, maxUniformFactor))
+        let targetWidth = rect.width * effectiveFactor
+        let targetHeight = rect.height * effectiveFactor
+        let candidateX = rect.maxX + 16
+        let originX = candidateX + targetWidth <= bounds.maxX - 8
+            ? candidateX
+            : max(bounds.minX + 8, rect.minX - 16 - targetWidth)
+        let originY = min(max(rect.midY - targetHeight / 2, bounds.minY + 8), bounds.maxY - targetHeight - 8)
+        let targetRect = CGRect(x: originX, y: originY, width: targetWidth, height: targetHeight)
+        return .magnifier(
+            sourceRect: rect,
+            targetRect: targetRect,
+            magnification: effectiveFactor,
+            shape: activeMagnifierShape,
+            showBorder: true,
+            showConnector: activeMagnifierConnectorEnabled
+        )
     }
 
     func handleColorPickKey() {

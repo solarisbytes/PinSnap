@@ -3,29 +3,39 @@ import Cocoa
 
 @MainActor
 final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelegate {
-    private let captureRecorder: ShortcutRecorderButton
-    private let pinRecorder: ShortcutRecorderButton
+    private var recorders: [HotKeyAction: ShortcutRecorderButton] = [:]
+    private let ignoredTextView = NSTextView()
+    private let copyAsFileCheckbox = NSButton(
+        checkboxWithTitle: "复制截图为文件对象（写入临时 PNG 并复制 file:// URL）",
+        target: nil,
+        action: nil
+    )
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
-    private var onApply: ((HotKeyShortcut, HotKeyShortcut) -> Bool)?
+    private var onApply: (([HotKeyAction: HotKeyShortcut], [String], Bool) -> Bool)?
     var onRecordingStateChanged: ((Bool) -> Void)?
     var onClose: (() -> Void)?
     private var isRecordingActive = false
 
     init(
-        capture: HotKeyShortcut,
-        pin: HotKeyShortcut,
-        onApply: @escaping (HotKeyShortcut, HotKeyShortcut) -> Bool
+        shortcuts: [HotKeyAction: HotKeyShortcut],
+        ignoredBundleIDs: [String],
+        copyAsFileEnabled: Bool,
+        onApply: @escaping ([HotKeyAction: HotKeyShortcut], [String], Bool) -> Bool
     ) {
         self.onApply = onApply
-        captureRecorder = ShortcutRecorderButton(shortcut: capture)
-        pinRecorder = ShortcutRecorderButton(shortcut: pin)
+        for action in HotKeyAction.allCases {
+            recorders[action] = ShortcutRecorderButton(shortcut: shortcuts[action])
+        }
+        ignoredTextView.string = ignoredBundleIDs.joined(separator: "\n")
+        copyAsFileCheckbox.state = copyAsFileEnabled ? .on : .off
+
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 240),
+            contentRect: NSRect(x: 0, y: 0, width: 470, height: 480),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        window.title = "快捷键设置"
+        window.title = "快捷键与偏好设置"
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -45,10 +55,17 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func reload(capture: HotKeyShortcut, pin: HotKeyShortcut) {
+    func reload(
+        shortcuts: [HotKeyAction: HotKeyShortcut],
+        ignoredBundleIDs: [String],
+        copyAsFileEnabled: Bool
+    ) {
         cancelAllRecording()
-        captureRecorder.shortcut = capture
-        pinRecorder.shortcut = pin
+        for action in HotKeyAction.allCases {
+            recorders[action]?.shortcut = shortcuts[action]
+        }
+        ignoredTextView.string = ignoredBundleIDs.joined(separator: "\n")
+        copyAsFileCheckbox.state = copyAsFileEnabled ? .on : .off
         statusLabel.stringValue = ""
     }
 
@@ -62,26 +79,69 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 14
+        stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        configureRecorder(captureRecorder)
-        configureRecorder(pinRecorder)
-
-        stack.addArrangedSubview(makeRow(title: "截图快捷键：", recorder: captureRecorder))
-        stack.addArrangedSubview(makeRow(title: "贴图快捷键：", recorder: pinRecorder))
+        for action in HotKeyAction.allCases {
+            guard let recorder = recorders[action] else { continue }
+            configureRecorder(recorder)
+            stack.addArrangedSubview(makeRow(for: action, recorder: recorder))
+        }
 
         let note = NSTextField(
-            wrappingLabelWithString: "点击输入框后直接按下快捷键（支持 ⌃ / ⌥ / ⇧ / ⌘ 组合键或 F1–F12 单键），按 Esc 取消录制。"
+            wrappingLabelWithString: "点击按钮后直接按下快捷键（支持 ⌃ / ⌥ / ⇧ / ⌘ 组合键或 F1–F12 单键），按 Esc 取消录制。"
         )
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         stack.addArrangedSubview(note)
 
+        buildIgnoreAndCopySection(in: stack)
+
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.textColor = .systemOrange
         stack.addArrangedSubview(statusLabel)
+        stack.addArrangedSubview(buildButtonsRow())
 
+        contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 18)
+        ])
+    }
+
+    private func buildIgnoreAndCopySection(in stack: NSStackView) {
+        let ignoreTitle = NSTextField(labelWithString: "忽略热键的应用 Bundle ID（每行一个）：")
+        ignoreTitle.font = .systemFont(ofSize: 12, weight: .medium)
+        stack.addArrangedSubview(ignoreTitle)
+
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.borderType = .bezelBorder
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        ignoredTextView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        ignoredTextView.isRichText = false
+        ignoredTextView.isAutomaticDashSubstitutionEnabled = false
+        ignoredTextView.isAutomaticQuoteSubstitutionEnabled = false
+        ignoredTextView.isAutomaticSpellingCorrectionEnabled = false
+        ignoredTextView.isAutomaticTextReplacementEnabled = false
+        scrollView.documentView = ignoredTextView
+        stack.addArrangedSubview(scrollView)
+        NSLayoutConstraint.activate([
+            scrollView.widthAnchor.constraint(equalToConstant: 430),
+            scrollView.heightAnchor.constraint(equalToConstant: 78)
+        ])
+
+        stack.addArrangedSubview(copyAsFileCheckbox)
+        let cacheNote = NSTextField(
+            wrappingLabelWithString: "开启“复制为文件对象”时会在沙盒临时目录保留最近 5 张 PNG，关闭或退出应用时自动清理。"
+        )
+        cacheNote.font = .systemFont(ofSize: 11)
+        cacheNote.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(cacheNote)
+    }
+
+    private func buildButtonsRow() -> NSStackView {
         let saveButton = NSButton(title: "保存", target: self, action: #selector(saveClicked(_:)))
         saveButton.bezelStyle = .rounded
         saveButton.keyEquivalent = "\r"
@@ -92,14 +152,27 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         let buttons = NSStackView(views: [saveButton, resetButton])
         buttons.orientation = .horizontal
         buttons.spacing = 10
-        stack.addArrangedSubview(buttons)
+        return buttons
+    }
 
-        contentView.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20)
-        ])
+    private func makeRow(for action: HotKeyAction, recorder: ShortcutRecorderButton) -> NSStackView {
+        let label = NSTextField(labelWithString: "\(action.title)：")
+        label.alignment = .right
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.widthAnchor.constraint(equalToConstant: 150).isActive = true
+
+        var views: [NSView] = [label, recorder]
+        if action.defaultShortcut == nil {
+            let clearButton = NSButton(title: "清除", target: self, action: #selector(clearClicked(_:)))
+            clearButton.bezelStyle = .rounded
+            clearButton.controlSize = .small
+            clearButton.tag = Int(action.carbonID)
+            views.append(clearButton)
+        }
+        let row = NSStackView(views: views)
+        row.orientation = .horizontal
+        row.spacing = 10
+        return row
     }
 
     private func configureRecorder(_ recorder: ShortcutRecorderButton) {
@@ -108,8 +181,9 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         }
         recorder.onBeginRecording = { [weak self] active in
             guard let self else { return }
-            let other = active === captureRecorder ? pinRecorder : captureRecorder
-            other.cancelRecording()
+            for (_, other) in recorders where other !== active {
+                other.cancelRecording()
+            }
             statusLabel.stringValue = ""
             syncRecordingState()
         }
@@ -119,45 +193,59 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     }
 
     private func cancelAllRecording() {
-        captureRecorder.cancelRecording()
-        pinRecorder.cancelRecording()
+        for (_, recorder) in recorders {
+            recorder.cancelRecording()
+        }
         syncRecordingState()
     }
 
     private func syncRecordingState() {
-        let nowActive = captureRecorder.isRecording || pinRecorder.isRecording
+        let nowActive = recorders.values.contains { $0.isRecording }
         guard nowActive != isRecordingActive else { return }
         isRecordingActive = nowActive
         onRecordingStateChanged?(nowActive)
     }
 
-    private func makeRow(title: String, recorder: ShortcutRecorderButton) -> NSStackView {
-        let label = NSTextField(labelWithString: title)
-        let row = NSStackView(views: [label, recorder])
-        row.orientation = .horizontal
-        row.spacing = 12
-        return row
+    @objc
+    private func clearClicked(_ sender: NSButton) {
+        guard let action = HotKeyAction.from(carbonID: UInt32(max(0, sender.tag))) else { return }
+        recorders[action]?.cancelRecording()
+        recorders[action]?.shortcut = nil
+        statusLabel.stringValue = ""
     }
 
     @objc
     private func resetClicked(_: NSButton) {
-        reload(capture: .defaultCapture, pin: .defaultPin)
+        var defaults: [HotKeyAction: HotKeyShortcut] = [:]
+        for action in HotKeyAction.allCases {
+            if let def = action.defaultShortcut {
+                defaults[action] = def
+            }
+        }
+        reload(shortcuts: defaults, ignoredBundleIDs: [], copyAsFileEnabled: false)
     }
 
     @objc
     private func saveClicked(_: NSButton) {
         guard let onApply else { return }
         cancelAllRecording()
-        let capture = captureRecorder.shortcut
-        let pin = pinRecorder.shortcut
-        guard ShortcutStore.areDistinct(capture, pin) else {
+        var shortcuts: [HotKeyAction: HotKeyShortcut] = [:]
+        for action in HotKeyAction.allCases {
+            if let shortcut = recorders[action]?.shortcut {
+                shortcuts[action] = shortcut
+            }
+        }
+        if let conflict = ShortcutStore.findConflict(in: shortcuts) {
             let alert = NSAlert()
             alert.messageText = "快捷键重复"
-            alert.informativeText = "截图与贴图快捷键不能相同，请选择不同的按键。"
+            alert.informativeText = "“\(conflict.0.title)”与“\(conflict.1.title)”的快捷键不能相同，请选择不同的按键。"
             alert.runModal()
             return
         }
-        if onApply(capture, pin) {
+        let rawLines = ignoredTextView.string.components(separatedBy: .newlines)
+        let ignored = ShortcutStore.normalizeBundleIdentifiers(rawLines)
+        let copyAsFile = copyAsFileCheckbox.state == .on
+        if onApply(shortcuts, ignored, copyAsFile) {
             close()
         }
     }
@@ -165,10 +253,10 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
 
 @MainActor
 private final class ShortcutRecorderButton: NSButton {
-    var shortcut: HotKeyShortcut {
+    var shortcut: HotKeyShortcut? {
         didSet {
             if !isRecording {
-                title = shortcut.displayString
+                title = shortcut?.displayString ?? "未设置"
             }
         }
     }
@@ -181,11 +269,11 @@ private final class ShortcutRecorderButton: NSButton {
 
     override var acceptsFirstResponder: Bool { true }
 
-    init(shortcut: HotKeyShortcut) {
+    init(shortcut: HotKeyShortcut?) {
         self.shortcut = shortcut
         super.init(frame: .zero)
         bezelStyle = .rounded
-        title = shortcut.displayString
+        title = shortcut?.displayString ?? "未设置"
         target = self
         action = #selector(beginRecording)
         widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
@@ -209,7 +297,7 @@ private final class ShortcutRecorderButton: NSButton {
         guard isRecording else { return }
         isRecording = false
         state = .off
-        title = shortcut.displayString
+        title = shortcut?.displayString ?? "未设置"
         onEndRecording?()
     }
 

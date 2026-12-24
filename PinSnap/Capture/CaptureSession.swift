@@ -126,6 +126,8 @@ final class CaptureSession {
             break
         }
         isFinished = true
+        selectionView.commitPendingOpacityChangeIfNeeded()
+        selectionView.detachColorPanelIfOwned()
         overlayWindow.orderOut(nil)
         overlayWindow.close()
         NSCursor.arrow.set()

@@ -247,4 +247,107 @@ struct RenderEngineTests {
         let combinedBytes = try #require(combined.dataProvider?.data as Data?)
         #expect(combinedBytes[3] == 0)
     }
+
+    @Test("RenderEngine 正确渲染圆角矩形、虚线双向箭头、文字底色与放大镜标注")
+    func renderStage6Annotations() throws {
+        let source = try #require(makeQuadrantTestImage())
+        let items: [AnnotationItem] = [
+            AnnotationItem(
+                kind: .roundedRectangle(rect: CGRect(x: 4, y: 4, width: 30, height: 20), cornerRadius: 6),
+                color: .blue,
+                lineWidth: 2,
+                opacity: 0.7,
+                lineStyle: .dashed
+            ),
+            AnnotationItem(
+                kind: .arrow(start: CGPoint(x: 10, y: 30), end: CGPoint(x: 70, y: 30)),
+                color: .green,
+                lineWidth: 2,
+                lineStyle: .dotted,
+                arrowStyle: .double
+            ),
+            AnnotationItem(
+                kind: .text(origin: CGPoint(x: 10, y: 10), content: "Hi", fontSize: 12),
+                color: .white,
+                textStyle: AnnotationTextStyle(backgroundColor: .black, strokeColor: .black, strokeWidth: 2)
+            ),
+            AnnotationItem(
+                kind: .magnifier(
+                    sourceRect: CGRect(x: 5, y: 50, width: 20, height: 20),
+                    targetRect: CGRect(x: 40, y: 40, width: 36, height: 36),
+                    magnification: 2.0,
+                    shape: .square,
+                    showBorder: true,
+                    showConnector: true
+                ),
+                color: .red
+            )
+        ]
+
+        let rendered = try #require(RenderEngine.render(
+            image: source,
+            pixelRect: CGRect(x: 0, y: 0, width: 80, height: 80),
+            screenSize: CGSize(width: 80, height: 80),
+            annotations: items
+        ))
+        #expect(rendered.width == 80)
+        #expect(rendered.height == 80)
+        let bytes = try #require(rendered.dataProvider?.data as Data?)
+        let magCenterIdx = (22 * 80 + 58) * 4
+        #expect(bytes[magCenterIdx] > 200)
+        #expect(bytes[magCenterIdx + 1] < 80)
+    }
+
+    @Test("RenderEngine 在 2x Retina 逻辑尺寸下正确采样放大镜标注")
+    func renderMagnifierRetina2x() throws {
+        let source = try #require(makeQuadrantTestImage())
+        let retinaRendered = try #require(RenderEngine.render(
+            image: source,
+            pixelRect: CGRect(x: 0, y: 0, width: 80, height: 80),
+            screenSize: CGSize(width: 40, height: 40),
+            annotations: [
+                AnnotationItem(
+                    kind: .magnifier(
+                        sourceRect: CGRect(x: 2, y: 24, width: 12, height: 12),
+                        targetRect: CGRect(x: 20, y: 20, width: 18, height: 18),
+                        magnification: 1.5,
+                        shape: .circle,
+                        showBorder: true,
+                        showConnector: true
+                    ),
+                    color: .red
+                )
+            ]
+        ))
+        #expect(retinaRendered.width == 80)
+        #expect(retinaRendered.height == 80)
+        let retinaBytes = try #require(retinaRendered.dataProvider?.data as Data?)
+        let retinaMagCenter = (22 * 80 + 58) * 4
+        #expect(retinaBytes[retinaMagCenter] > 200)
+        #expect(retinaBytes[retinaMagCenter + 1] < 80)
+    }
+}
+
+private func makeQuadrantTestImage() -> CGImage? {
+    var pixels = [UInt8](repeating: 255, count: 80 * 80 * 4)
+    for row in 0 ..< 80 {
+        for col in 0 ..< 80 {
+            let idx = (row * 80 + col) * 4
+            let isRedQuadrant = row < 40 && col < 40
+            pixels[idx] = isRedQuadrant ? 255 : 240
+            pixels[idx + 1] = isRedQuadrant ? 0 : 240
+            pixels[idx + 2] = isRedQuadrant ? 0 : 240
+            pixels[idx + 3] = 255
+        }
+    }
+    let context = CGContext(
+        data: &pixels,
+        width: 80,
+        height: 80,
+        bitsPerComponent: 8,
+        bytesPerRow: 80 * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )
+    return context?.makeImage()
 }

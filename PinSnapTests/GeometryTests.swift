@@ -102,4 +102,94 @@ struct GeometryTests {
         let thinStrip = CGRect(x: 100, y: 100, width: 200, height: 10)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 200, y: 105), in: thinStrip) == nil)
     }
+
+    @Test("比例锁定缩放保持长宽比且不越界，精确尺寸调整保持中心并钳制")
+    func aspectRatioResizeAndExactSize() {
+        let rect = CGRect(x: 200, y: 200, width: 200, height: 200)
+        let minSize = CGSize(width: 20, height: 20)
+
+        let square = SelectionGeometry.resize(
+            rect: rect,
+            handle: .bottomRight,
+            to: CGPoint(x: 500, y: 120),
+            in: bounds,
+            minSize: minSize,
+            aspectRatio: .square
+        )
+        #expect(abs(square.width - square.height) < 0.001)
+        #expect(square.minX == 200)
+        #expect(square.maxY == 400)
+
+        let wide = SelectionGeometry.resize(
+            rect: rect,
+            handle: .right,
+            to: CGPoint(x: 520, y: 300),
+            in: bounds,
+            minSize: minSize,
+            aspectRatio: .sixteenNine
+        )
+        #expect(abs((wide.width / wide.height) - (16.0 / 9.0)) < 0.01)
+        #expect(wide.minX >= bounds.minX && wide.maxX <= bounds.maxX)
+        #expect(wide.minY >= bounds.minY && wide.maxY <= bounds.maxY)
+
+        let exact = SelectionGeometry.resizedToSize(
+            rect: CGRect(x: 900, y: 700, width: 80, height: 80),
+            targetSize: CGSize(width: 300, height: 200),
+            in: bounds
+        )
+        #expect(exact.width == 300)
+        #expect(exact.height == 200)
+        #expect(exact.maxX == bounds.maxX)
+        #expect(exact.maxY == bounds.maxY)
+    }
+
+    @Test("比例锁定拖过锚点时钳制为最小尺寸而非反向弹开，精确尺寸支持像素网格对齐")
+    func aspectRatioDragPastAnchorAndPixelSnap() {
+        let rect = CGRect(x: 200, y: 200, width: 200, height: 200)
+        let minSize = CGSize(width: 20, height: 20)
+
+        let rightPastAnchor = SelectionGeometry.resize(
+            rect: rect,
+            handle: .right,
+            to: CGPoint(x: 50, y: 300),
+            in: bounds,
+            minSize: minSize,
+            aspectRatio: .square
+        )
+        #expect(rightPastAnchor.minX == 200)
+        #expect(rightPastAnchor.width == 20)
+        #expect(rightPastAnchor.height == 20)
+
+        let topRightPastAnchor = SelectionGeometry.resize(
+            rect: rect,
+            handle: .topRight,
+            to: CGPoint(x: 50, y: 50),
+            in: bounds,
+            minSize: minSize,
+            aspectRatio: .sixteenNine
+        )
+        #expect(topRightPastAnchor.minX == 200)
+        #expect(topRightPastAnchor.minY == 200)
+        #expect(abs(topRightPastAnchor.height - 20) < 0.001)
+        #expect(abs((topRightPastAnchor.width / topRightPastAnchor.height) - (16.0 / 9.0)) < 0.001)
+
+        let snapped = SelectionGeometry.resizedToSize(
+            rect: CGRect(x: 100.25, y: 100.25, width: 100, height: 100),
+            targetSize: CGSize(width: 100, height: 100),
+            in: bounds,
+            minSize: CGSize(width: 2, height: 2),
+            pixelScale: CGSize(width: 2, height: 2)
+        )
+        #expect(abs((snapped.minX * 2) - (snapped.minX * 2).rounded()) < 0.001)
+        #expect(abs((snapped.minY * 2) - (snapped.minY * 2).rounded()) < 0.001)
+
+        let tinyClamped = SelectionGeometry.resizedToSize(
+            rect: rect,
+            targetSize: CGSize(width: 1, height: 1),
+            in: bounds,
+            minSize: CGSize(width: 2, height: 2)
+        )
+        #expect(tinyClamped.width == 2)
+        #expect(tinyClamped.height == 2)
+    }
 }

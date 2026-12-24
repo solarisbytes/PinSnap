@@ -31,7 +31,20 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var activeTool: AnnotationTool = .select
     var activeColor: SRGBColor = .red
     var activeLineWidth: CGFloat = 4
+    var activeOpacity: CGFloat = 1.0
+    var activeLineStyle: AnnotationLineStyle = .solid
+    var activeArrowStyle: AnnotationArrowStyle = .single
+    var activeTextBackgroundEnabled = false
+    var activeTextStrokeEnabled = false
+    var activeMagnifierShape: MagnifierShape = .circle
+    var activeMagnifierFactor: CGFloat = 2.0
+    var activeMagnifierConnectorEnabled = true
     var activeExportStyle: ExportStyle = .none
+    var aspectRatio: SelectionAspectRatio = .free
+    var sizeUnit: SizeDisplayUnit = .px
+    var isCleanedUp = false
+    var opacityScrollBaseline: [AnnotationItem]?
+    var opacityScrollCommitWorkItem: DispatchWorkItem?
     var selectedAnnotationID: UUID? {
         didSet { syncToolbarSelectionState() }
     }
@@ -128,6 +141,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     }
 
     func performUndo() {
+        commitPendingOpacityChangeIfNeeded()
         guard activeTextField == nil, history.undo() else { return }
         if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
             selectedAnnotationID = nil
@@ -137,6 +151,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     }
 
     func performRedo() {
+        commitPendingOpacityChangeIfNeeded()
         guard activeTextField == nil, history.redo() else { return }
         if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
             selectedAnnotationID = nil
@@ -146,6 +161,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     }
 
     func deleteSelectedAnnotation() {
+        commitPendingOpacityChangeIfNeeded()
         guard activeTextField == nil, let id = selectedAnnotationID else { return }
         if history.remove(id: id) {
             selectedAnnotationID = nil
@@ -174,11 +190,33 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         needsDisplay = true
     }
 
+    func commitPendingOpacityChangeIfNeeded() {
+        opacityScrollCommitWorkItem?.cancel()
+        opacityScrollCommitWorkItem = nil
+        guard let baseline = opacityScrollBaseline else { return }
+        opacityScrollBaseline = nil
+        history.commitChange(previousAnnotations: baseline)
+        syncToolbarHistoryState()
+    }
+
+    func detachColorPanelIfOwned() {
+        guard ToolbarView.activeColorPanelOwner === toolbarView else { return }
+        ToolbarView.activeColorPanelOwner = nil
+        guard NSColorPanel.sharedColorPanelExists else { return }
+        let panel = NSColorPanel.shared
+        panel.setTarget(nil)
+        panel.setAction(nil)
+        panel.orderOut(nil)
+    }
+
     func cleanup() {
+        isCleanedUp = true
+        commitPendingOpacityChangeIfNeeded()
         removeActiveTextField()
         selectedAnnotationID = nil
         history.reset()
         hoveredSnapRect = nil
+        detachColorPanelIfOwned()
     }
 
     func updateHoveredSnap(at point: CGPoint) {
@@ -204,46 +242,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         editingAnnotationID = nil
         savedTextEditColor = nil
         savedTextEditFontSize = nil
-    }
-
-    func syncToolbarSelectionState() {
-        guard let item = selectedAnnotation else {
-            toolbarView.inspectedAnnotationTool = nil
-            return
-        }
-        let tool = AnnotationEditing.tool(for: item)
-        toolbarView.inspectedAnnotationTool = tool
-        if tool.usesColor {
-            toolbarView.selectedColor = item.color
-        }
-        if tool.usesLineWidth {
-            toolbarView.selectedLineWidth = item.lineWidth
-        }
-        if case let .text(_, _, fontSize) = item.kind {
-            toolbarView.selectedFontSize = fontSize
-        }
-        if dragMode == nil {
-            layoutToolbar()
-        }
-    }
-
-    func syncToolbarHistoryState() {
-        toolbarView.canUndo = history.canUndo
-        toolbarView.canRedo = history.canRedo
-    }
-
-    func layoutToolbar() {
-        guard let selection = selectionRect, hasValidSelection, dragMode == nil else {
-            toolbarView.isHidden = true
-            return
-        }
-        toolbarView.layoutSubtreeIfNeeded()
-        toolbarView.frame = ToolbarView.preferredFrame(
-            toolbarSize: toolbarView.fittingSize,
-            forSelection: selection,
-            in: bounds
-        )
-        toolbarView.isHidden = false
     }
 
     override func draw(_ dirtyRect: NSRect) {

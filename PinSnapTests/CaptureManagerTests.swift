@@ -181,4 +181,49 @@ struct CaptureManagerTests {
         #expect(manager.activeSession == nil)
         #expect(errorMessages.count == 1)
     }
+
+    @Test("取色结束（非空 hex）不覆盖上次有效选区，无历史选区刷新自动回退普通截图")
+    func colorPickDoesNotOverwriteLastRegionAndRecaptureFallbacks() async {
+        let permission = MockPermissionService(isGranted: true)
+        let capture = ControlledCaptureService()
+        await capture.setImmediateOutcome(.image(200, 200))
+        let manager = CaptureManager(
+            permissionService: permission,
+            screenCaptureService: capture,
+            pasteboardService: makePasteboardService(),
+            pinManager: PinManager()
+        )
+
+        var statusMessages: [String] = []
+        manager.onStatusMessage = { statusMessages.append($0) }
+
+        manager.recaptureLastRegion(action: .copy)
+        #expect(statusMessages.contains("尚无历史选区，已开始普通截图"))
+        await waitUntil { manager.activeSession != nil }
+        guard let session1 = manager.activeSession else {
+            Issue.record("期望回退开启普通截图会话")
+            return
+        }
+        session1.selectionView.selectionRect = CGRect(x: 10, y: 10, width: 80, height: 60)
+        session1.finish(reason: .copy)
+        let recorded = manager.lastRegion
+        #expect(recorded != nil)
+
+        manager.startCapture()
+        await waitUntil { manager.activeSession != nil }
+        guard let session2 = manager.activeSession else {
+            Issue.record("期望开启第二个截图会话")
+            return
+        }
+        session2.selectionView.selectionRect = CGRect(x: 50, y: 50, width: 40, height: 40)
+        session2.finish(reason: .colorPick("#336699"))
+        #expect(manager.lastRegion == recorded)
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0 ..< 200 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+    }
 }

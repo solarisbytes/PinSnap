@@ -1,13 +1,13 @@
 import AppKit
 
 struct StatusMenuState {
-    var captureShortcut: HotKeyShortcut
-    var pinShortcut: HotKeyShortcut
+    var shortcuts: [HotKeyAction: HotKeyShortcut]
     var permissionGranted: Bool
     var hasActiveSession: Bool
     var mouseTransparentCount: Int = 0
     var magnifierEnabled: Bool = true
     var windowSnappingEnabled: Bool = false
+    var copyAsFileEnabled: Bool = false
 }
 
 @MainActor
@@ -20,18 +20,26 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     private let captureItem = NSMenuItem()
     private let pinItem = NSMenuItem()
+    private let captureOCRItem = NSMenuItem()
+    private let recaptureCopyItem = NSMenuItem()
+    private let recapturePinItem = NSMenuItem()
     private let cancelCaptureItem = NSMenuItem(title: "取消当前截图", action: nil, keyEquivalent: "")
     private let restoreMouseItem = NSMenuItem(title: "取消所有鼠标穿透", action: nil, keyEquivalent: "")
     private let magnifierItem = NSMenuItem(title: "取色放大镜", action: nil, keyEquivalent: "")
     private let snappingItem = NSMenuItem(title: "窗口自动吸附", action: nil, keyEquivalent: "")
+    private let copyAsFileItem = NSMenuItem(title: "复制截图为文件对象", action: nil, keyEquivalent: "")
     private let permissionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
     var onCapture: (() -> Void)?
     var onPin: (() -> Void)?
+    var onCaptureOCR: (() -> Void)?
+    var onRecaptureCopy: (() -> Void)?
+    var onRecapturePin: (() -> Void)?
     var onCancelCapture: (() -> Void)?
     var onRestoreMouseEvents: (() -> Void)?
     var onToggleMagnifier: (() -> Void)?
     var onToggleWindowSnapping: (() -> Void)?
+    var onToggleCopyAsFile: (() -> Void)?
     var onOpenShortcutSettings: (() -> Void)?
     var onOpenPermissionSettings: (() -> Void)?
     var onCheckPermission: (() -> Void)?
@@ -57,8 +65,19 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     func refreshMenu() {
         guard let state = stateProvider?() else { return }
-        captureItem.title = "截图 (\(state.captureShortcut.displayString))"
-        pinItem.title = "贴图 (\(state.pinShortcut.displayString))"
+        captureItem.title = menuTitle(base: "截图", action: .capture, shortcuts: state.shortcuts)
+        pinItem.title = menuTitle(base: "贴图", action: .pin, shortcuts: state.shortcuts)
+        captureOCRItem.title = menuTitle(base: "截图并识别文字", action: .captureOCR, shortcuts: state.shortcuts)
+        recaptureCopyItem.title = menuTitle(
+            base: "刷新上次选区并复制",
+            action: .captureLastRegionCopy,
+            shortcuts: state.shortcuts
+        )
+        recapturePinItem.title = menuTitle(
+            base: "刷新上次选区并贴图",
+            action: .captureLastRegionPin,
+            shortcuts: state.shortcuts
+        )
         cancelCaptureItem.isEnabled = state.hasActiveSession
         if state.mouseTransparentCount > 0 {
             restoreMouseItem.title = "取消所有鼠标穿透 (\(state.mouseTransparentCount))"
@@ -67,7 +86,17 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         }
         magnifierItem.state = state.magnifierEnabled ? .on : .off
         snappingItem.state = state.windowSnappingEnabled ? .on : .off
+        copyAsFileItem.state = state.copyAsFileEnabled ? .on : .off
         permissionStatusItem.title = state.permissionGranted ? "屏幕录制权限：已授权" : "屏幕录制权限：未授权"
+    }
+
+    private func menuTitle(
+        base: String,
+        action: HotKeyAction,
+        shortcuts: [HotKeyAction: HotKeyShortcut]
+    ) -> String {
+        guard let shortcut = shortcuts[action] else { return base }
+        return "\(base) (\(shortcut.displayString))"
     }
 
     func showTransientStatusTooltip(_ message: String) {
@@ -89,30 +118,27 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private func setupMenu() {
-        captureItem.action = #selector(captureClicked)
-        captureItem.target = self
-        menu.addItem(captureItem)
-
-        pinItem.action = #selector(pinClicked)
-        pinItem.target = self
-        menu.addItem(pinItem)
-
-        cancelCaptureItem.action = #selector(cancelCaptureClicked)
-        cancelCaptureItem.target = self
-        menu.addItem(cancelCaptureItem)
+        setupActionItems()
         menu.addItem(.separator())
+        setupPreferenceItems()
+        menu.addItem(.separator())
+        setupPermissionAndQuitItems()
+    }
 
-        restoreMouseItem.action = #selector(restoreMouseClicked)
-        restoreMouseItem.target = self
-        menu.addItem(restoreMouseItem)
+    private func setupActionItems() {
+        addMenuItem(captureItem, action: #selector(captureClicked))
+        addMenuItem(pinItem, action: #selector(pinClicked))
+        addMenuItem(captureOCRItem, action: #selector(captureOCRClicked))
+        addMenuItem(recaptureCopyItem, action: #selector(recaptureCopyClicked))
+        addMenuItem(recapturePinItem, action: #selector(recapturePinClicked))
+        addMenuItem(cancelCaptureItem, action: #selector(cancelCaptureClicked))
+    }
 
-        magnifierItem.action = #selector(toggleMagnifierClicked)
-        magnifierItem.target = self
-        menu.addItem(magnifierItem)
-
-        snappingItem.action = #selector(toggleSnappingClicked)
-        snappingItem.target = self
-        menu.addItem(snappingItem)
+    private func setupPreferenceItems() {
+        addMenuItem(restoreMouseItem, action: #selector(restoreMouseClicked))
+        addMenuItem(magnifierItem, action: #selector(toggleMagnifierClicked))
+        addMenuItem(snappingItem, action: #selector(toggleSnappingClicked))
+        addMenuItem(copyAsFileItem, action: #selector(toggleCopyAsFileClicked))
 
         let shortcutSettingsItem = NSMenuItem(
             title: "快捷键设置…",
@@ -121,8 +147,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         )
         shortcutSettingsItem.target = self
         menu.addItem(shortcutSettingsItem)
-        menu.addItem(.separator())
+    }
 
+    private func setupPermissionAndQuitItems() {
         permissionStatusItem.isEnabled = false
         menu.addItem(permissionStatusItem)
 
@@ -149,10 +176,22 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(quitItem)
     }
 
+    private func addMenuItem(_ item: NSMenuItem, action: Selector) {
+        item.action = action
+        item.target = self
+        menu.addItem(item)
+    }
+
     @objc
     private func captureClicked() { onCapture?() }
     @objc
     private func pinClicked() { onPin?() }
+    @objc
+    private func captureOCRClicked() { onCaptureOCR?() }
+    @objc
+    private func recaptureCopyClicked() { onRecaptureCopy?() }
+    @objc
+    private func recapturePinClicked() { onRecapturePin?() }
     @objc
     private func cancelCaptureClicked() { onCancelCapture?() }
     @objc
@@ -161,6 +200,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func toggleMagnifierClicked() { onToggleMagnifier?() }
     @objc
     private func toggleSnappingClicked() { onToggleWindowSnapping?() }
+    @objc
+    private func toggleCopyAsFileClicked() { onToggleCopyAsFile?() }
     @objc
     private func shortcutSettingsClicked() { onOpenShortcutSettings?() }
     @objc

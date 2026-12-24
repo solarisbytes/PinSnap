@@ -80,12 +80,71 @@ struct HotKeyShortcut: Equatable, Sendable {
     }
 }
 
+enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
+    case capture
+    case pin
+    case captureLastRegionCopy
+    case captureLastRegionPin
+    case captureOCR
+
+    var id: String { rawValue }
+
+    var carbonID: UInt32 {
+        switch self {
+        case .capture: 1
+        case .pin: 2
+        case .captureLastRegionCopy: 3
+        case .captureLastRegionPin: 4
+        case .captureOCR: 5
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .capture: "开始截图"
+        case .pin: "剪贴板贴图"
+        case .captureLastRegionCopy: "刷新上次选区并复制"
+        case .captureLastRegionPin: "刷新上次选区并贴图"
+        case .captureOCR: "截图并识别文字"
+        }
+    }
+
+    var defaultShortcut: HotKeyShortcut? {
+        switch self {
+        case .capture: .defaultCapture
+        case .pin: .defaultPin
+        case .captureLastRegionCopy, .captureLastRegionPin, .captureOCR: nil
+        }
+    }
+
+    static func from(carbonID: UInt32) -> HotKeyAction? {
+        allCases.first { $0.carbonID == carbonID }
+    }
+}
+
 final class ShortcutStore {
     private enum Key {
         static let captureKeyCode = "shortcut.capture.keyCode"
         static let captureModifiers = "shortcut.capture.modifiers"
         static let pinKeyCode = "shortcut.pin.keyCode"
         static let pinModifiers = "shortcut.pin.modifiers"
+        static let ignoredBundleIDs = "hotkeys.ignoredBundleIDs"
+
+        static func keyCode(for action: HotKeyAction) -> String {
+            switch action {
+            case .capture: captureKeyCode
+            case .pin: pinKeyCode
+            default: "shortcut.\(action.rawValue).keyCode"
+            }
+        }
+
+        static func modifiers(for action: HotKeyAction) -> String {
+            switch action {
+            case .capture: captureModifiers
+            case .pin: pinModifiers
+            default: "shortcut.\(action.rawValue).modifiers"
+            }
+        }
     }
 
     private let defaults: UserDefaults
@@ -95,20 +154,84 @@ final class ShortcutStore {
     }
 
     var captureShortcut: HotKeyShortcut {
-        get {
-            load(keyCodeKey: Key.captureKeyCode, modifiersKey: Key.captureModifiers, fallback: .defaultCapture)
-        }
-        set {
-            save(newValue, keyCodeKey: Key.captureKeyCode, modifiersKey: Key.captureModifiers)
-        }
+        get { shortcut(for: .capture) ?? .defaultCapture }
+        set { setShortcut(newValue, for: .capture) }
     }
 
     var pinShortcut: HotKeyShortcut {
+        get { shortcut(for: .pin) ?? .defaultPin }
+        set { setShortcut(newValue, for: .pin) }
+    }
+
+    var allShortcuts: [HotKeyAction: HotKeyShortcut] {
+        var result: [HotKeyAction: HotKeyShortcut] = [:]
+        for action in HotKeyAction.allCases {
+            if let shortcut = shortcut(for: action) {
+                result[action] = shortcut
+            }
+        }
+        return result
+    }
+
+    var ignoredBundleIdentifiers: [String] {
         get {
-            load(keyCodeKey: Key.pinKeyCode, modifiersKey: Key.pinModifiers, fallback: .defaultPin)
+            Self.normalizeBundleIdentifiers(defaults.stringArray(forKey: Key.ignoredBundleIDs) ?? [])
         }
         set {
-            save(newValue, keyCodeKey: Key.pinKeyCode, modifiersKey: Key.pinModifiers)
+            defaults.set(Self.normalizeBundleIdentifiers(newValue), forKey: Key.ignoredBundleIDs)
+        }
+    }
+
+    func shouldIgnoreHotKey(forBundleID bundleID: String?) -> Bool {
+        guard let normalized = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !normalized.isEmpty
+        else { return false }
+        return ignoredBundleIdentifiers.contains(normalized)
+    }
+
+    static func normalizeBundleIdentifiers(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for entry in raw {
+            let normalized = entry.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !normalized.isEmpty, seen.insert(normalized).inserted else { continue }
+            result.append(normalized)
+        }
+        return result
+    }
+
+    func shortcut(for action: HotKeyAction) -> HotKeyShortcut? {
+        let keyCodeKey = Key.keyCode(for: action)
+        let modifiersKey = Key.modifiers(for: action)
+        guard defaults.object(forKey: keyCodeKey) != nil else {
+            return action.defaultShortcut
+        }
+        let rawKeyCode = defaults.integer(forKey: keyCodeKey)
+        if rawKeyCode < 0 {
+            return action.defaultShortcut
+        }
+        let rawModifiers = defaults.integer(forKey: modifiersKey)
+        guard rawKeyCode <= Int(UInt32.max), rawModifiers >= 0, rawModifiers <= Int(UInt32.max) else {
+            return action.defaultShortcut
+        }
+        let modifiers = UInt32(rawModifiers)
+        guard (modifiers & ~HotKeyShortcut.supportedModifiersMask) == 0 else {
+            return action.defaultShortcut
+        }
+        let shortcut = HotKeyShortcut(keyCode: UInt32(rawKeyCode), carbonModifiers: modifiers)
+        return shortcut.isValid ? shortcut : action.defaultShortcut
+    }
+
+    func setShortcut(_ shortcut: HotKeyShortcut?, for action: HotKeyAction) {
+        let keyCodeKey = Key.keyCode(for: action)
+        let modifiersKey = Key.modifiers(for: action)
+        if let shortcut {
+            defaults.set(Int(shortcut.keyCode), forKey: keyCodeKey)
+            defaults.set(Int(shortcut.carbonModifiers), forKey: modifiersKey)
+        } else {
+            // 使用 -1 显式标记用户已清除该可选快捷键。
+            defaults.set(-1, forKey: keyCodeKey)
+            defaults.removeObject(forKey: modifiersKey)
         }
     }
 
@@ -116,25 +239,18 @@ final class ShortcutStore {
         lhs.keyCode != rhs.keyCode || lhs.carbonModifiers != rhs.carbonModifiers
     }
 
-    private func load(keyCodeKey: String, modifiersKey: String, fallback: HotKeyShortcut) -> HotKeyShortcut {
-        guard defaults.object(forKey: keyCodeKey) != nil else { return fallback }
-        let rawKeyCode = defaults.integer(forKey: keyCodeKey)
-        let rawModifiers = defaults.integer(forKey: modifiersKey)
-        guard rawKeyCode >= 0, rawKeyCode <= Int(UInt32.max),
-              rawModifiers >= 0, rawModifiers <= Int(UInt32.max)
-        else {
-            return fallback
+    /// 检查给定快捷键字典中是否存在重复绑定，返回冲突的两个动作名称。
+    static func findConflict(in shortcuts: [HotKeyAction: HotKeyShortcut]) -> (HotKeyAction, HotKeyAction)? {
+        let ordered = HotKeyAction.allCases.compactMap { action in
+            shortcuts[action].map { (action, $0) }
         }
-        let modifiers = UInt32(rawModifiers)
-        guard (modifiers & ~HotKeyShortcut.supportedModifiersMask) == 0 else {
-            return fallback
+        for firstIndex in ordered.indices {
+            for secondIndex in ordered.indices where secondIndex > firstIndex {
+                if !areDistinct(ordered[firstIndex].1, ordered[secondIndex].1) {
+                    return (ordered[firstIndex].0, ordered[secondIndex].0)
+                }
+            }
         }
-        let shortcut = HotKeyShortcut(keyCode: UInt32(rawKeyCode), carbonModifiers: modifiers)
-        return shortcut.isValid ? shortcut : fallback
-    }
-
-    private func save(_ shortcut: HotKeyShortcut, keyCodeKey: String, modifiersKey: String) {
-        defaults.set(Int(shortcut.keyCode), forKey: keyCodeKey)
-        defaults.set(Int(shortcut.carbonModifiers), forKey: modifiersKey)
+        return nil
     }
 }
