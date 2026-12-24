@@ -81,6 +81,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var onSavePNG: (() -> Void)?
     var onOCR: (() -> Void)?
     var onBarcode: (() -> Void)?
+    var onScrollCapture: (() -> Void)?
     var onPickColor: ((String) -> Void)?
 
     init(

@@ -3,7 +3,7 @@ import AppKit
 extension CaptureManager {
     /// 刷新上次选区：显示器断开或选区越界时提示并回退为普通截图。
     func recaptureLastRegion(action: LastRegionAction) {
-        guard activeSession == nil, !isCapturingTransition else { return }
+        guard !hasActiveSession, !isCapturingTransition else { return }
         guard permissionService.isGranted else {
             permissionService.requestAccess()
             onPermissionDenied?()
@@ -154,5 +154,116 @@ extension CaptureManager {
         } else {
             session.selectionView.showHint("条码识别失败，请重试")
         }
+    }
+
+    struct FinishOutcome {
+        var error: String?
+        var status: String?
+        var scrollRequest: ScrollCaptureRequest?
+    }
+
+    func resolveFinishOutcome(session: CaptureSession, reason: CaptureSession.FinishReason) -> FinishOutcome {
+        var outcome = FinishOutcome()
+        let finishingDisplayID = activeDisplayID
+        switch reason {
+        case .cancel, .savePNG, .ocrCopy, .barcodeCopy:
+            break
+        case .scrollCapture:
+            if let displayID = finishingDisplayID {
+                outcome.scrollRequest = makeScrollCaptureRequest(from: session, displayID: displayID)
+            }
+            if outcome.scrollRequest == nil {
+                outcome.error = "无法启动滚动长截图，请重新框选后重试。"
+            }
+        case let .colorPick(hex):
+            if pasteboardService.writeString(hex) {
+                outcome.status = "已复制色值 \(hex)"
+            } else {
+                outcome.error = "复制色值失败，请重试。"
+            }
+        case .copy, .pin:
+            outcome.error = exportSelection(from: session, reason: reason)
+        }
+        switch reason {
+        case .cancel, .colorPick:
+            break
+        case .copy, .pin, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
+            if let displayID = finishingDisplayID {
+                recordLastRegionIfValid(session: session, displayID: displayID)
+            }
+        }
+        return outcome
+    }
+
+    func deliverFinishOutcome(_ outcome: FinishOutcome) {
+        if let request = outcome.scrollRequest {
+            scrollCaptureCoordinator.start(request: request, copyAsFileEnabled: isCopyAsFileEnabled)
+        } else if let error = outcome.error {
+            onCaptureError?(error)
+        } else if let status = outcome.status {
+            onStatusMessage?(status)
+        }
+    }
+
+    func handleScrollCaptureRequest(from session: CaptureSession) {
+        guard activeSession === session else { return }
+        guard session.selectionView.hasValidSelection else {
+            session.selectionView.showHint("请先选择截图区域")
+            return
+        }
+        if session.selectionView.annotations.isEmpty {
+            session.finish(reason: .scrollCapture)
+            return
+        }
+        let previousLevel = session.overlayWindow.level
+        session.overlayWindow.level = .normal
+        session.overlayWindow.orderOut(nil)
+        let alert = NSAlert()
+        alert.messageText = "滚动长截图不会保留当前标注或遮挡"
+        alert.informativeText = "检测到当前选区包含标注、马赛克或模糊遮挡。滚动长截图仅拼接原始画面内容，继续后这些标注不会应用到长图中。"
+        alert.addButton(withTitle: "继续长截图")
+        alert.addButton(withTitle: "返回编辑")
+        let response = alert.runModal()
+        guard activeSession === session, !session.isFinished else { return }
+        if response == .alertFirstButtonReturn {
+            session.finish(reason: .scrollCapture)
+        } else {
+            session.overlayWindow.level = previousLevel
+            session.overlayWindow.makeKeyAndOrderFront(nil)
+            session.overlayWindow.makeFirstResponder(session.selectionView)
+        }
+    }
+
+    func makeScrollCaptureRequest(from session: CaptureSession, displayID: CGDirectDisplayID) -> ScrollCaptureRequest? {
+        guard let localRect = session.selectionView.selectionRect,
+              session.selectionView.hasValidSelection
+        else { return nil }
+        let pixelRect = CoordinateConverter.pixelCropRect(
+            forLocalAppKit: localRect,
+            screenSize: session.screenFrame.size,
+            imagePixelSize: CGSize(width: session.image.width, height: session.image.height)
+        )
+        guard let initialCrop = RenderEngine.renderCrop(image: session.image, pixelRect: pixelRect) else {
+            return nil
+        }
+        let globalRect = CoordinateConverter.globalAppKitRect(fromLocal: localRect, screenFrame: session.screenFrame)
+        let matchingScreen = NSScreen.screens.first(where: { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
+                .uint32Value == displayID
+        })
+        let visibleFrame = matchingScreen?.visibleFrame ?? session.screenFrame
+        let screenScale = session.screenFrame.width > 0
+            ? CGFloat(session.image.width) / session.screenFrame.width
+            : (matchingScreen?.backingScaleFactor ?? 1)
+        return ScrollCaptureRequest(
+            displayID: displayID,
+            screenFrame: session.screenFrame,
+            visibleFrame: visibleFrame,
+            screenScale: screenScale,
+            localSelectionRect: localRect,
+            globalSelectionRect: globalRect,
+            initialCroppedImage: initialCrop,
+            exportStyle: session.selectionView.activeExportStyle
+        )
     }
 }

@@ -41,6 +41,7 @@ final class ToolbarView: NSView {
     var onOCR: (() -> Void)?
     var onBarcode: (() -> Void)?
     var onToggleExportStyle: (() -> Void)?
+    var onScrollCapture: (() -> Void)?
     var onSavePNG: (() -> Void)?
     var onPin: (() -> Void)?
     var onCancel: (() -> Void)?
@@ -191,6 +192,7 @@ final class ToolbarView: NSView {
         exportStyleButton.target = self
         exportStyleButton.action = #selector(exportStyleClicked)
         stackView.addArrangedSubview(exportStyleButton)
+        addActionIcon(symbol: "rectangle.expand.vertical", tooltip: "滚动长截图", action: #selector(scrollCaptureClicked))
         addActionIcon(symbol: "square.and.arrow.down", tooltip: "保存 PNG (⌘S)", action: #selector(saveClicked))
         addActionIcon(symbol: "pin.fill", tooltip: "贴图 (F3)", action: #selector(pinClicked))
         addActionIcon(symbol: "xmark", tooltip: "取消 (Esc)", action: #selector(cancelClicked))

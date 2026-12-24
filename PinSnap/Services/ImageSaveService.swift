@@ -41,6 +41,25 @@ final class ImageSaveService {
         }
     }
 
+    /// 异步保存 PNG：主线程展示 NSSavePanel 获取授权后，将 PNG 编码与落盘移至后台线程，避免阻塞 UI。
+    func savePNGAsync(_ image: CGImage) async -> ImageSaveResult {
+        guard let target = selectSaveTarget() else { return .cancelled }
+        defer { target.scopedDirectory?.stopAccessingSecurityScopedResource() }
+
+        do {
+            let url = target.url
+            try await Task.detached(priority: .userInitiated) {
+                try PerformanceSignpost.measure("SavePNG") {
+                    try Self.writePNG(image, to: url)
+                }
+            }.value
+            saveLastDirectoryBookmark(for: target.url.deletingLastPathComponent())
+            return .saved(target.url)
+        } catch {
+            return .failed("保存失败：\(error.localizedDescription)")
+        }
+    }
+
     private func selectSaveTarget() -> (url: URL, scopedDirectory: URL?)? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]

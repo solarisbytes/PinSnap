@@ -114,6 +114,10 @@ extension SelectionView {
             activeExportStyle = toolbarView.isExportStyleEnabled ? .cardPreset : .none
             showHint(toolbarView.isExportStyleEnabled ? "已开启圆角与阴影导出" : "已关闭圆角与阴影导出", duration: 1.2)
         }
+        toolbarView.onScrollCapture = { [weak self] in
+            self?.commitActiveTextIfNeeded()
+            self?.onScrollCapture?()
+        }
         toolbarView.onSavePNG = { [weak self] in
             self?.commitActiveTextIfNeeded()
             self?.onSavePNG?()

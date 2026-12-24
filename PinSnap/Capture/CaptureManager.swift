@@ -23,13 +23,18 @@ final class CaptureManager {
     let pinManager: PinManager
     let ocrService: OCRService
     let barcodeService: BarcodeService
+    let scrollCaptureCoordinator: ScrollCaptureCoordinator
     private let imageSaveService: ImageSaveService
 
     private(set) var activeSession: CaptureSession?
     var isCapturingTransition = false
+    var hasActiveSession: Bool {
+        activeSession != nil || scrollCaptureCoordinator.isActive
+    }
+
     private(set) var lastRegion: LastCaptureRegion?
-    private var activeDisplayID: CGDirectDisplayID?
-    private var pendingAutoOCR = false
+    var activeDisplayID: CGDirectDisplayID?
+    var pendingAutoOCR = false
     var captureTask: Task<Void, Never>?
     var ocrTask: Task<Void, Never>?
     var barcodeTask: Task<Void, Never>?
@@ -64,6 +69,18 @@ final class CaptureManager {
         self.ocrService = ocrService
         self.barcodeService = barcodeService
         self.imageSaveService = imageSaveService
+        scrollCaptureCoordinator = ScrollCaptureCoordinator(
+            screenCaptureService: screenCaptureService,
+            pasteboardService: pasteboardService,
+            pinManager: pinManager,
+            imageSaveService: imageSaveService
+        )
+        scrollCaptureCoordinator.onStatusMessage = { [weak self] message in
+            self?.onStatusMessage?(message)
+        }
+        scrollCaptureCoordinator.onError = { [weak self] message in
+            self?.onCaptureError?(message)
+        }
     }
 
     func startCapture() {
@@ -76,7 +93,7 @@ final class CaptureManager {
 
     private func startCapture(autoOCR: Bool) {
         // 默认“忽略重复触发”：已有会话或正在异步截图时均不叠加会话。
-        guard activeSession == nil, !isCapturingTransition else {
+        guard !hasActiveSession, !isCapturingTransition else {
             logger.info("忽略重复截图触发")
             return
         }
@@ -173,6 +190,7 @@ final class CaptureManager {
         barcodeTask?.cancel()
         barcodeTask = nil
         isCapturingTransition = false
+        scrollCaptureCoordinator.cancel()
         if let activeSession {
             activeSession.finish(reason: .cancel)
         } else {
@@ -198,6 +216,9 @@ final class CaptureManager {
         }
         session.onRequestBarcode = { [weak self] currentSession in
             self?.handleBarcode(from: currentSession)
+        }
+        session.onRequestScrollCapture = { [weak self] currentSession in
+            self?.handleScrollCaptureRequest(from: currentSession)
         }
         activeSession = session
         if pendingAutoOCR {
@@ -245,53 +266,31 @@ final class CaptureManager {
         ocrTask = nil
         barcodeTask?.cancel()
         barcodeTask = nil
-        // 先完成裁剪与导出，再释放会话，确保 Pin/剪贴板不持有整屏原图。
-        // 错误/状态回调延后到会话状态清理完成后执行，避免模态弹窗期间 activeSession 残留。
-        var deferredError: String?
-        var deferredStatus: String?
-        switch reason {
-        case .cancel, .savePNG, .ocrCopy, .barcodeCopy:
-            break
-        case let .colorPick(hex):
-            if !pasteboardService.writeString(hex) {
-                deferredError = "复制色值失败，请重试。"
-            } else {
-                deferredStatus = "已复制色值 \(hex)"
-            }
-        case .copy, .pin:
-            deferredError = exportSelection(from: session, reason: reason)
-        }
-        switch reason {
-        case .cancel, .colorPick:
-            break
-        case .copy, .pin, .ocrCopy, .barcodeCopy, .savePNG:
-            if let displayID = activeDisplayID {
-                recordLastRegionIfValid(session: session, displayID: displayID)
-            }
-        }
+        let outcome = resolveFinishOutcome(session: session, reason: reason)
         activeDisplayID = nil
         pendingAutoOCR = false
+        clearSessionCallbacks(session)
+        activeSession = nil
+        captureTask = nil
+        restorePreviousAppFocus()
+        deliverFinishOutcome(outcome)
+    }
+
+    private func clearSessionCallbacks(_ session: CaptureSession) {
         session.onFinish = nil
         session.onRequestSavePNG = nil
         session.onRequestOCR = nil
         session.onRequestBarcode = nil
-        activeSession = nil
-        captureTask = nil
-        restorePreviousAppFocus()
-        if let deferredError {
-            onCaptureError?(deferredError)
-        } else if let deferredStatus {
-            onStatusMessage?(deferredStatus)
-        }
+        session.onRequestScrollCapture = nil
     }
 
-    private func recordLastRegionIfValid(session: CaptureSession, displayID: CGDirectDisplayID) {
+    func recordLastRegionIfValid(session: CaptureSession, displayID: CGDirectDisplayID) {
         guard let local = session.selectionView.selectionRect, session.selectionView.hasValidSelection else { return }
         let rawGlobal = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: session.screenFrame)
         lastRegion = LastCaptureRegion(displayID: displayID, globalAppKitRect: rawGlobal)
     }
 
-    private func exportSelection(from session: CaptureSession, reason: CaptureSession.FinishReason) -> String? {
+    func exportSelection(from session: CaptureSession, reason: CaptureSession.FinishReason) -> String? {
         guard let cropped = session.croppedImage(), let globalRect = session.selectionGlobalRect() else {
             return "无法生成选区图像，请重新框选后重试。"
         }
@@ -306,7 +305,7 @@ final class CaptureManager {
         case .pin:
             let hasBakedShadow = session.selectionView.activeExportStyle.shadowEnabled
             pinManager.addPin(image: cropped, frame: globalRect, hasBakedShadow: hasBakedShadow)
-        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG:
+        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
             break
         }
         return nil

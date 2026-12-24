@@ -10,6 +10,7 @@ final class CaptureSession {
         case ocrCopy
         case barcodeCopy
         case savePNG
+        case scrollCapture
     }
 
     let screenFrame: CGRect
@@ -22,6 +23,7 @@ final class CaptureSession {
     var onRequestSavePNG: ((CaptureSession) -> Void)?
     var onRequestOCR: ((CaptureSession) -> Void)?
     var onRequestBarcode: ((CaptureSession) -> Void)?
+    var onRequestScrollCapture: ((CaptureSession) -> Void)?
 
     init(
         screenFrame: CGRect,
@@ -67,6 +69,18 @@ final class CaptureSession {
                 return
             }
             onRequestBarcode?(self)
+        }
+        view.onScrollCapture = { [weak self] in
+            guard let self else { return }
+            guard selectionView.hasValidSelection else {
+                selectionView.showHint("请先选择截图区域")
+                return
+            }
+            if let onRequestScrollCapture {
+                onRequestScrollCapture(self)
+            } else {
+                finish(reason: .scrollCapture)
+            }
         }
     }
 
@@ -117,7 +131,7 @@ final class CaptureSession {
     func finish(reason: FinishReason) {
         guard !isFinished else { return }
         switch reason {
-        case .copy, .pin:
+        case .copy, .pin, .scrollCapture:
             if !selectionView.hasValidSelection {
                 selectionView.showHint("请先选择截图区域")
                 return

@@ -75,13 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pasteboardService.tempFileStore.cleanupAll()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
-        false
-    }
-
-    func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool {
-        true
-    }
+    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }
+    func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool { true }
 
     private func loadPreferences() {
         let defaults = UserDefaults.standard
@@ -172,6 +167,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.onBarcodeWebURLDetected = { [weak self] url in
             self?.promptToOpenBarcodeURL(url)
         }
+        captureManager.scrollCaptureCoordinator.extraExcludedWindowNumbersProvider = { [weak self] in
+            guard let number = self?.statusBarController?.toastWindowNumber else { return [] }
+            return [number]
+        }
     }
 
     private func setupStatusBar() {
@@ -204,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StatusMenuState(
             shortcuts: shortcutStore.allShortcuts,
             permissionGranted: permissionService.isGranted,
-            hasActiveSession: captureManager.activeSession != nil,
+            hasActiveSession: captureManager.hasActiveSession,
             mouseTransparentCount: pinManager.mouseTransparentCount,
             magnifierEnabled: captureManager.isMagnifierEnabled,
             windowSnappingEnabled: captureManager.isWindowSnappingEnabled,
@@ -226,18 +225,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let next = !captureManager.isCopyAsFileEnabled
         captureManager.isCopyAsFileEnabled = next
         UserDefaults.standard.set(next, forKey: PrefKey.copyAsFileEnabled)
-        if !next {
-            pasteboardService.tempFileStore.cleanupAll()
-        }
+        if !next { pasteboardService.tempFileStore.cleanupAll() }
         statusBarController?.refreshMenu()
     }
 
     private func restoreAllMouseEvents() {
         let restoredCount = pinManager.restoreAllMouseEvents()
         logger.info("恢复鼠标穿透交互完成，恢复贴图数量: \(restoredCount, privacy: .public)")
-        statusBarController?.showTransientStatusTooltip(
-            restoredCount > 0 ? "已恢复 \(restoredCount) 个贴图交互" : "没有需要恢复的穿透贴图"
-        )
+        let tip = restoredCount > 0 ? "已恢复 \(restoredCount) 个贴图交互" : "没有需要恢复的穿透贴图"
+        statusBarController?.showTransientStatusTooltip(tip)
         statusBarController?.refreshMenu()
     }
 
@@ -271,9 +267,11 @@ private extension AppDelegate {
             captureManager.pinCurrentSelection()
             return
         }
-        if captureManager.isCapturingTransition {
+        if captureManager.scrollCaptureCoordinator.isActive {
+            statusBarController?.showTransientStatusTooltip("长截图进行中，请先完成或取消")
             return
         }
+        if captureManager.isCapturingTransition { return }
         guard let payload = pasteboardService.readPinPayload() else {
             statusBarController?.showTransientStatusTooltip("剪贴板中没有可贴图的内容")
             logger.info("剪贴板为空或不支持，未创建贴图")
