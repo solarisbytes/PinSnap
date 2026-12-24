@@ -45,6 +45,7 @@
 ./Scripts/build.sh              # Debug 构建（传 Release 构建发布配置）
 ./Scripts/dev.sh                # 监听源码自动重编译并重启 Debug App（等价 make dev）；make run 单次构建重启
 ./Scripts/install.sh            # 构建 Release 并安装到指定目录（默认 /Applications，等价 make install）
+./Scripts/uninstall.sh          # 卸载 PinSnap.app 并清理本地偏好（默认 /Applications，等价 make uninstall）
 ./Scripts/package-release.sh    # 打包 Release 通用二进制 zip + update.json（供 GitHub Releases 流水线与本地产物验证）
 ./Scripts/analyze.sh            # Xcode 静态分析
 ./Scripts/test.sh               # 运行单元测试
