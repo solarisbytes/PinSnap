@@ -13,6 +13,7 @@ Lightweight native macOS screenshot and pinning tool built with AppKit and Scree
 ### Homebrew
 
 ```bash
+brew trust solarisbytes/tap # only needed on Homebrew versions enforcing Tap Trust
 brew install --cask solarisbytes/tap/pinsnap
 ```
 

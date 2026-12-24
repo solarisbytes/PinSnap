@@ -71,7 +71,7 @@ cask_content = f'''cask "pinsnap" do
     strategy :github_latest
   end
 
-  depends_on macos: ">= {macos_symbol}"
+  depends_on macos: {macos_symbol}
 
   app "PinSnap.app"
 

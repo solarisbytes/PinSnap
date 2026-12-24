@@ -13,6 +13,7 @@
 ### Homebrew
 
 ```bash
+brew trust solarisbytes/tap # 启用 Tap Trust 校验的 Homebrew 版本需要先信任该 tap
 brew install --cask solarisbytes/tap/pinsnap
 ```
 
