@@ -216,8 +216,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(next, forKey: PrefKey.windowSnappingEnabled)
         statusBarController?.refreshMenu()
     }
+}
 
-    private func checkPermission() {
+private extension AppDelegate {
+    func checkPermission() {
         statusBarController?.refreshMenu()
         if permissionService.isGranted {
             showAlert(title: "权限已生效", message: "屏幕录制权限已开启，可以正常使用截图功能。")
@@ -226,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func handlePinAction() {
+    func handlePinAction() {
         if captureManager.activeSession != nil {
             captureManager.pinCurrentSelection()
             return
@@ -249,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pinManager.addClipboardPin(payload: payload, on: screen)
     }
 
-    private func openShortcutSettings() {
+    func openShortcutSettings() {
         if let shortcutSettingsController {
             shortcutSettingsController.reload(
                 capture: shortcutStore.captureShortcut,
@@ -266,6 +268,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return applyShortcuts(capture: newCapture, pin: newPin)
             }
         )
+        controller.onRecordingStateChanged = { [weak self] isRecording in
+            guard let self else { return }
+            if isRecording {
+                hotKeyManager.suspend()
+            } else {
+                let failures = hotKeyManager.update(
+                    capture: shortcutStore.captureShortcut,
+                    pin: shortcutStore.pinShortcut
+                )
+                if !failures.isEmpty {
+                    logger.error("恢复全局热键失败: \(failures.joined(separator: ","), privacy: .public)")
+                }
+            }
+        }
         controller.onClose = { [weak self] in
             self?.shortcutSettingsController = nil
         }
@@ -273,7 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.showWindowAndActivate()
     }
 
-    private func applyShortcuts(capture: HotKeyShortcut, pin: HotKeyShortcut) -> Bool {
+    func applyShortcuts(capture: HotKeyShortcut, pin: HotKeyShortcut) -> Bool {
         let oldCapture = shortcutStore.captureShortcut
         let oldPin = shortcutStore.pinShortcut
         let failures = hotKeyManager.update(capture: capture, pin: pin)
@@ -295,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func openPermissionSettings() {
+    func openPermissionSettings() {
         if !permissionService.openSystemSettings() {
             showAlert(
                 title: "无法自动打开系统设置",
@@ -304,7 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showPermissionGuideAlert() {
+    func showPermissionGuideAlert() {
         guard !isShowingPermissionAlert else { return }
         isShowingPermissionAlert = true
         defer { isShowingPermissionAlert = false }
@@ -320,7 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBarController?.refreshMenu()
     }
 
-    private func showAlert(title: String, message: String) {
+    func showAlert(title: String, message: String) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = title

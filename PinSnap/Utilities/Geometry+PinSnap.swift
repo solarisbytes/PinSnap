@@ -126,13 +126,24 @@ enum SelectionGeometry {
         in rect: CGRect,
         hitRadius: CGFloat = 6
     ) -> SelectionHandle? {
-        for (handle, center) in handleCenters(for: rect).sorted(by: { $0.key.sortOrder < $1.key.sortOrder }) {
-            let dx = abs(point.x - center.x)
-            let dy = abs(point.y - center.y)
-            if dx <= hitRadius, dy <= hitRadius {
-                return handle
-            }
-        }
+        // 外侧保留完整 hitRadius，内侧按选区尺寸比例收敛，避免小选区中心被边框完全吞掉导致无法拖动/双击。
+        let innerX = min(hitRadius, rect.width * 0.25)
+        let innerY = min(hitRadius, rect.height * 0.25)
+        let withinX = point.x >= rect.minX - hitRadius && point.x <= rect.maxX + hitRadius
+        let withinY = point.y >= rect.minY - hitRadius && point.y <= rect.maxY + hitRadius
+        let nearLeft = point.x >= rect.minX - hitRadius && point.x <= rect.minX + innerX
+        let nearRight = point.x >= rect.maxX - innerX && point.x <= rect.maxX + hitRadius
+        let nearBottom = point.y >= rect.minY - hitRadius && point.y <= rect.minY + innerY
+        let nearTop = point.y >= rect.maxY - innerY && point.y <= rect.maxY + hitRadius
+
+        if nearLeft, nearTop { return .topLeft }
+        if nearRight, nearTop { return .topRight }
+        if nearRight, nearBottom { return .bottomRight }
+        if nearLeft, nearBottom { return .bottomLeft }
+        if withinX, nearTop { return .top }
+        if withinX, nearBottom { return .bottom }
+        if withinY, nearLeft { return .left }
+        if withinY, nearRight { return .right }
         return nil
     }
 
@@ -145,11 +156,5 @@ enum SelectionGeometry {
             x: min(max(point.x, rect.minX), rect.maxX),
             y: min(max(point.y, rect.minY), rect.maxY)
         )
-    }
-}
-
-private extension SelectionHandle {
-    var sortOrder: Int {
-        SelectionHandle.allCases.firstIndex(of: self) ?? 0
     }
 }

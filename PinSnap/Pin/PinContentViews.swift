@@ -17,6 +17,10 @@ final class ImagePinView: NSView {
         nil
     }
 
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
@@ -60,6 +64,10 @@ final class ColorCardPinView: NSView {
 
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
+        nil
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
         nil
     }
 
@@ -209,6 +217,10 @@ final class PinHUDBadgeView: NSView {
         ]
         let size = (text as NSString).size(withAttributes: attributes)
         return CGSize(width: ceil(size.width) + 18, height: ceil(size.height) + 10)
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
     }
 
     override func draw(_ dirtyRect: NSRect) {

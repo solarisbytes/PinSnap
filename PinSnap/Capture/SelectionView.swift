@@ -35,8 +35,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     var windowCandidates: [CGRect] = []
     var hoveredSnapRect: CGRect?
-    var pendingSnapRect: CGRect?
-    var snapHoverGeneration = 0
     var mouseDownPoint: CGPoint?
     var didDragSinceMouseDown = false
 
@@ -216,7 +214,22 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     func cleanup() {
         removeActiveTextField()
         history.reset()
-        snapHoverGeneration += 1
+        hoveredSnapRect = nil
+    }
+
+    func updateHoveredSnap(at point: CGPoint) {
+        guard selectionRect == nil, !windowCandidates.isEmpty else {
+            if hoveredSnapRect != nil {
+                hoveredSnapRect = nil
+                needsDisplay = true
+            }
+            return
+        }
+        let candidate = WindowSnappingService.hitTestCandidate(at: point, in: windowCandidates)
+        if candidate != hoveredSnapRect {
+            hoveredSnapRect = candidate
+            needsDisplay = true
+        }
     }
 
     private func removeActiveTextField() {

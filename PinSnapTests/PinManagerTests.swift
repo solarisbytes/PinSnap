@@ -149,7 +149,7 @@ struct PinManagerTests {
         manager.closeAll()
     }
 
-    @Test("贴图容器视图接受首次鼠标事件，避免非焦点状态下首次拖动失效")
+    @Test("贴图实际命中视图接受首次鼠标事件，避免非焦点状态下首次拖动失效")
     func pinContentViewAcceptsFirstMouse() throws {
         let manager = PinManager()
         let image = try makeTestImage()
@@ -166,9 +166,19 @@ struct PinManagerTests {
             baseSize: CGSize(width: 200, height: 80)
         )
 
-        #expect(imagePin.window.contentView?.acceptsFirstMouse(for: nil) == true)
-        #expect(colorPin.window.contentView?.acceptsFirstMouse(for: nil) == true)
-        #expect(textPin.window.contentView?.acceptsFirstMouse(for: nil) == true)
+        for pin in [imagePin, colorPin, textPin] {
+            let contentView = try #require(pin.window.contentView)
+            let center = CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY)
+            let hitView = contentView.hitTest(center)
+            #expect(hitView === contentView)
+            #expect(hitView?.acceptsFirstMouse(for: nil) == true)
+        }
+
+        // HUD 角标显示时也不得拦截鼠标事件
+        imagePin.window.showHUD("120%")
+        let imgContent = try #require(imagePin.window.contentView)
+        let badgeCenter = CGPoint(x: imgContent.bounds.midX, y: imgContent.bounds.maxY - 16)
+        #expect(imgContent.hitTest(badgeCenter) === imgContent)
 
         manager.closeAll()
     }

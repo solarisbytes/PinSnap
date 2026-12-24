@@ -28,6 +28,11 @@ final class HotKeyManager {
         return register(capture: capture, pin: pin)
     }
 
+    /// 录制快捷键期间临时注销全局热键，防止现有快捷键拦截按键。
+    func suspend() {
+        unregisterHotKeys()
+    }
+
     /// 注销旧热键后注册新热键；失败时不残留半注册状态。
     @discardableResult
     func update(capture: HotKeyShortcut, pin: HotKeyShortcut) -> [String] {

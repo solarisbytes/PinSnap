@@ -30,6 +30,34 @@ struct ShortcutStoreTests {
         #expect(HotKeyShortcut.defaultCapture.displayString == "F1")
     }
 
+    @Test("组合键格式化、修饰键转换与合法性校验正确")
+    func modifierCombinationFormattingAndValidation() {
+        let allMods = HotKeyShortcut.carbonModifiers(from: [.control, .option, .shift, .command])
+        let combo = HotKeyShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: allMods)
+        #expect(combo.displayString == "⌃⌥⇧⌘A")
+        #expect(combo.isValid)
+
+        let cmdShift1 = HotKeyShortcut(
+            keyCode: UInt32(kVK_ANSI_1),
+            carbonModifiers: HotKeyShortcut.carbonModifiers(from: [.command, .shift])
+        )
+        #expect(cmdShift1.displayString == "⇧⌘1")
+        #expect(cmdShift1.isValid)
+
+        let bareF1 = HotKeyShortcut(keyCode: UInt32(kVK_F1), carbonModifiers: 0)
+        #expect(bareF1.isValid)
+
+        let bareA = HotKeyShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: 0)
+        #expect(!bareA.isValid)
+
+        let shiftOnlyA = HotKeyShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(shiftKey))
+        #expect(!shiftOnlyA.isValid)
+
+        let bareSpace = HotKeyShortcut(keyCode: UInt32(kVK_Space), carbonModifiers: 0)
+        #expect(!bareSpace.isValid)
+        #expect(HotKeyShortcut(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(cmdKey)).displayString == "⌘Space")
+    }
+
     @Test("损坏的负数或越界 UserDefaults 值安全回退到默认快捷键")
     func corruptedDefaultsFallbackSafely() throws {
         let suiteName = "PinSnapTests.ShortcutStore.Corrupt.\(UUID().uuidString)"
@@ -42,6 +70,14 @@ struct ShortcutStoreTests {
         defaults.set(0, forKey: "shortcut.pin.modifiers")
 
         let store = ShortcutStore(defaults: defaults)
+        #expect(store.captureShortcut == .defaultCapture)
+        #expect(store.pinShortcut == .defaultPin)
+
+        // 裸字母与越界修饰位也应回退到默认快捷键
+        defaults.set(kVK_ANSI_A, forKey: "shortcut.capture.keyCode")
+        defaults.set(0, forKey: "shortcut.capture.modifiers")
+        defaults.set(kVK_F5, forKey: "shortcut.pin.keyCode")
+        defaults.set(0x8000_0000, forKey: "shortcut.pin.modifiers")
         #expect(store.captureShortcut == .defaultCapture)
         #expect(store.pinShortcut == .defaultPin)
     }
@@ -70,6 +106,28 @@ struct ShortcutStoreTests {
         saveButton.performClick(nil)
         #expect(applied?.0 == updatedCapture)
         #expect(applied?.1 == .defaultPin)
+    }
+
+    @MainActor
+    @Test("录制时触发暂停/恢复热键回调，且恢复默认会取消录制态并重置标题")
+    func recordingSuspendsHotKeysAndResetCancelsRecording() throws {
+        var recordingStates: [Bool] = []
+        let controller = ShortcutSettingsWindowController(
+            capture: .defaultCapture,
+            pin: .defaultPin,
+            onApply: { _, _ in true }
+        )
+        controller.onRecordingStateChanged = { recordingStates.append($0) }
+
+        let captureRecorder = try #require(findButton(titled: "F1", in: controller.window?.contentView))
+        captureRecorder.performClick(nil)
+        #expect(captureRecorder.title == "请按下快捷键…")
+        #expect(recordingStates == [true])
+
+        let resetButton = try #require(findButton(titled: "恢复默认", in: controller.window?.contentView))
+        resetButton.performClick(nil)
+        #expect(captureRecorder.title == "F1")
+        #expect(recordingStates == [true, false])
     }
 
     @MainActor

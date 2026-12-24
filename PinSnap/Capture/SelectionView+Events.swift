@@ -42,6 +42,7 @@ extension SelectionView {
             dragMode = .move(startMouse: point, originalRect: current)
             toolbarView.isHidden = true
             magnifierView.isHidden = true
+            updateCursor(for: point)
             needsDisplay = true
         } else {
             beginNewSelection(at: point)
@@ -91,6 +92,7 @@ extension SelectionView {
             if tool == .freehand { updated.append(point) }
             dragMode = .drawAnnotation(tool: tool, start: start, current: point, points: updated)
         }
+        updateCursor(for: point)
         needsDisplay = true
     }
 
@@ -109,10 +111,14 @@ extension SelectionView {
             needsDisplay = true
             return
         }
-        if case .newSelection = dragMode, !didDragSinceMouseDown, let snap = hoveredSnapRect {
-            selectionRect = snap
-            hoveredSnapRect = nil
-            pendingSnapRect = nil
+        if case .newSelection = dragMode, !didDragSinceMouseDown {
+            let releasePoint = convert(event.locationInWindow, from: nil)
+            let snap = hoveredSnapRect
+                ?? WindowSnappingService.hitTestCandidate(at: releasePoint, in: windowCandidates)
+            if let snap {
+                selectionRect = snap
+                hoveredSnapRect = nil
+            }
         }
         if !hasValidSelection { selectionRect = nil }
         dragMode = nil
@@ -129,6 +135,10 @@ extension SelectionView {
         }
     }
 
+    override func cursorUpdate(with event: NSEvent) {
+        updateCursor(for: convert(event.locationInWindow, from: nil))
+    }
+
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         updateCursor(for: point)
@@ -138,23 +148,7 @@ extension SelectionView {
         } else {
             magnifierView.isHidden = true
         }
-        if selectionRect == nil, !windowCandidates.isEmpty {
-            let candidate = WindowSnappingService.hitTestCandidate(at: point, in: windowCandidates)
-            if candidate != pendingSnapRect {
-                pendingSnapRect = candidate
-                snapHoverGeneration += 1
-                let generation = snapHoverGeneration
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-                    guard let self, snapHoverGeneration == generation, selectionRect == nil else { return }
-                    hoveredSnapRect = pendingSnapRect
-                    needsDisplay = true
-                }
-            }
-        } else if hoveredSnapRect != nil || pendingSnapRect != nil {
-            hoveredSnapRect = nil
-            pendingSnapRect = nil
-            needsDisplay = true
-        }
+        updateHoveredSnap(at: point)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

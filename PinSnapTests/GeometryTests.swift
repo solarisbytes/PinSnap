@@ -85,11 +85,21 @@ struct GeometryTests {
         #expect(cornerLabel.maxY <= bounds.maxY)
     }
 
-    @Test("手柄命中测试与选区内部命中互不混淆")
+    @Test("手柄命中测试支持四角与四条整边，且与选区内部命中互不混淆")
     func handleHitTesting() {
         let rect = CGRect(x: 100, y: 100, width: 200, height: 200)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 300, y: 300), in: rect) == .topRight)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 100, y: 200), in: rect) == .left)
+        // 非边中点的整边位置也应命中
+        #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 140, y: 300), in: rect) == .top)
+        #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 260, y: 100), in: rect) == .bottom)
+        #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 100, y: 140), in: rect) == .left)
+        #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 300, y: 260), in: rect) == .right)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 200, y: 200), in: rect) == nil)
+        // 小选区内部中心仍可拖动，不会被边框 hitRadius 吞掉
+        let tinySquare = CGRect(x: 100, y: 100, width: 10, height: 10)
+        #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 105, y: 105), in: tinySquare) == nil)
+        let thinStrip = CGRect(x: 100, y: 100, width: 200, height: 10)
+        #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 200, y: 105), in: thinStrip) == nil)
     }
 }
