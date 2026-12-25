@@ -3,28 +3,34 @@ import OSLog
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private enum PrefKey {
+    enum PrefKey {
         static let magnifierEnabled = "capture.magnifierEnabled"
         static let windowSnappingEnabled = "capture.windowSnappingEnabled"
         static let copyAsFileEnabled = "capture.copyAsFileEnabled"
+        static let delayedCaptureSeconds = "capture.delayedSeconds"
+        static let defaultPinShadowEnabled = "pin.defaultShadowEnabled"
     }
 
-    private let logger = Logger(
+    let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
         category: "App"
     )
 
-    private let shortcutStore = ShortcutStore()
+    let shortcutStore = ShortcutStore()
+    let capturePreferencesStore = CapturePreferencesStore()
+    let savePreferencesStore = SavePreferencesStore()
+    let launchAtLoginService = SystemLaunchAtLoginService()
+    let delayedCaptureController = DelayedCaptureController()
     let permissionService = PermissionService()
     let permissionPromptCoordinator = PermissionPromptCoordinator()
     let pasteboardService = PasteboardService()
     private let screenCaptureService = ScreenCaptureService()
     let ocrService = OCRService()
     let barcodeService = BarcodeService()
-    private let imageSaveService = ImageSaveService()
-    private let pinManager = PinManager()
-    private let hotKeyManager = HotKeyManager()
-    private lazy var captureManager = CaptureManager(
+    lazy var imageSaveService = ImageSaveService(savePreferencesStore: savePreferencesStore)
+    lazy var pinManager = PinManager(preferencesStore: capturePreferencesStore)
+    let hotKeyManager = HotKeyManager()
+    lazy var captureManager = CaptureManager(
         permissionService: permissionService,
         screenCaptureService: screenCaptureService,
         pasteboardService: pasteboardService,
@@ -32,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ocrService: ocrService,
         barcodeService: barcodeService,
         imageSaveService: imageSaveService,
-        preferencesStore: CapturePreferencesStore()
+        preferencesStore: capturePreferencesStore
     )
 
     let updateService = UpdateService()
@@ -40,16 +46,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var updateInstallCoordinator: UpdateInstallCoordinator?
 
     var statusBarController: StatusBarController?
-    private var shortcutSettingsController: ShortcutSettingsWindowController?
+    var shortcutSettingsController: ShortcutSettingsWindowController?
     var pinOCRTask: Task<Void, Never>?
     var pinOCRRequestID: UInt64 = 0
-    private var isReadingClipboardForPin = false
-    private var clipboardPinTask: Task<Void, Never>?
+    var isReadingClipboardForPin = false
+    var clipboardPinTask: Task<Void, Never>?
     var pinBarcodeTask: Task<Void, Never>?
     var pinBarcodeRequestID: UInt64 = 0
     var isShowingPermissionAlert = false
     var isShowingModalAlert = false
     var isRelaunching = false
+    var delayedCaptureSeconds = 3
 
     private static var isRunningUnitTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -64,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupCaptureCallbacks()
         setupStatusBar()
         setupUpdateService()
+        delayedCaptureController.onStateChanged = { [weak self] _ in
+            self?.statusBarController?.refreshMenu()
+        }
 
         let failures = hotKeyManager.start(shortcuts: shortcutStore.allShortcuts)
         hotKeyManager.shouldIgnoreEvent = { [weak self] in
@@ -82,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { [weak self] in
                 self?.showAlert(
                     title: "全局快捷键注册失败",
-                    message: "以下快捷键可能已被其他应用占用：\(failures.joined(separator: "、"))。请在菜单栏 PinSnap →“快捷键设置”中更换。"
+                    message: "以下快捷键可能已被其他应用占用：\(failures.joined(separator: "、"))。请在菜单栏 PinSnap →“偏好设置”中更换。"
                 )
             }
         }
@@ -92,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !Self.isRunningUnitTests else { return }
         updateService.stop()
         updateInstallCoordinator?.handleApplicationTermination()
+        delayedCaptureController.cancel()
         clipboardPinTask?.cancel()
         clipboardPinTask = nil
         pinOCRTask?.cancel()
@@ -100,7 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.cancelActiveSession()
         captureManager.cancelPendingFileCopies()
         captureManager.clearHistory()
-        pinManager.closeAll()
+        pinManager.closeAll(recordForReopen: false)
+        pinManager.clearClosedHistory()
         if !isRelaunching {
             pasteboardService.tempFileStore.cleanupAll()
         }
@@ -120,6 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if defaults.object(forKey: PrefKey.copyAsFileEnabled) != nil {
             captureManager.isCopyAsFileEnabled = defaults.bool(forKey: PrefKey.copyAsFileEnabled)
         }
+        if defaults.object(forKey: PrefKey.delayedCaptureSeconds) != nil {
+            delayedCaptureSeconds = min(max(defaults.integer(forKey: PrefKey.delayedCaptureSeconds), 1), 15)
+        }
+        if defaults.object(forKey: PrefKey.defaultPinShadowEnabled) != nil {
+            pinManager.defaultPinShadowEnabled = defaults.bool(forKey: PrefKey.defaultPinShadowEnabled)
+        }
     }
 
     private func setupPinCallbacks() {
@@ -135,42 +153,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         pinManager.onSavePNG = { [weak self, imageSaveService] image in
             Task { [weak self] in
-                let result = await imageSaveService.savePNGAsync(image)
+                let result = await imageSaveService.saveImageWithPanelAsync(image)
                 if case let .failed(message) = result {
                     self?.showAlert(title: "保存失败", message: message)
                 }
             }
         }
-        pinManager.onOCR = { [weak self] image in
-            self?.runPinOCR(on: image)
+        pinManager.onSaveImage = { [weak self, imageSaveService] image in
+            Task { [weak self] in
+                let result = await imageSaveService.saveImageWithPanelAsync(image)
+                if case let .failed(message) = result {
+                    self?.showAlert(title: "保存失败", message: message)
+                }
+            }
         }
-        pinManager.onBarcode = { [weak self] image in
-            self?.runPinBarcode(on: image)
+        pinManager.onQuickSaveImage = { [weak self] image in
+            self?.performQuickSaveFromPin(image)
         }
-        pinManager.onMouseThroughChanged = { [weak self] in
-            self?.statusBarController?.refreshMenu()
+        pinManager.onOCR = { [weak self] image in self?.runPinOCR(on: image) }
+        pinManager.onBarcode = { [weak self] image in self?.runPinBarcode(on: image) }
+        pinManager.onReplaceFromClipboard = { [weak self] item in self?.replacePinFromClipboard(item) }
+        pinManager.onDropExternalImageFiles = { [weak self] urls, target in
+            self?.handleExternalImageDrop(urls: urls, replacing: target)
         }
+        pinManager.onMouseThroughChanged = { [weak self] in self?.statusBarController?.refreshMenu() }
+        pinManager.onPinsStateChanged = { [weak self] in self?.statusBarController?.refreshMenu() }
     }
 
     private func setupCaptureCallbacks() {
-        captureManager
-            .onPermissionDenied = { [weak self] in DispatchQueue.main.async { self?.handlePermissionDenied() } }
-        captureManager.onCaptureError = { [weak self] msg in DispatchQueue.main.async { self?.showAlert(
-            title: "截图未完成",
-            message: msg
-        ) } }
-        captureManager
-            .onStatusMessage = { [weak self] msg in self?.statusBarController?.showTransientStatusTooltip(msg) }
-        captureManager
-            .onBarcodeWebURLDetected = { [weak self] url in
-                DispatchQueue.main.async { self?.promptToOpenBarcodeURL(url) }
-            }
-        let excludedToastWindowNumbers: () -> [Int] = { [weak self] in
-            guard let number = self?.statusBarController?.toastWindowNumber else { return [] }
-            return [number]
+        captureManager.onPermissionDenied = { [weak self] in
+            DispatchQueue.main.async { self?.handlePermissionDenied() }
         }
-        captureManager.extraExcludedWindowNumbersProvider = excludedToastWindowNumbers
-        captureManager.scrollCaptureCoordinator.extraExcludedWindowNumbersProvider = excludedToastWindowNumbers
+        captureManager.onCaptureError = { [weak self] msg in
+            DispatchQueue.main.async { self?.showAlert(title: "截图未完成", message: msg) }
+        }
+        captureManager.onStatusMessage = { [weak self] msg in
+            self?.statusBarController?.showTransientStatusTooltip(msg)
+        }
+        captureManager.onBarcodeWebURLDetected = { [weak self] url in
+            DispatchQueue.main.async { self?.promptToOpenBarcodeURL(url) }
+        }
+        delayedCaptureController.registerGlobalEscape = { [weak self] onEscape in
+            self?.hotKeyManager.registerTemporaryEscape(onEscape: onEscape) ?? false
+        }
+        delayedCaptureController.unregisterGlobalEscape = { [weak self] in
+            self?.hotKeyManager.unregisterTemporaryEscape()
+        }
+        let excludedWindowNumbers: () -> [Int] = { [weak self] in
+            var result: [Int] = []
+            if let toastNumber = self?.statusBarController?.toastWindowNumber {
+                result.append(toastNumber)
+            }
+            if let delayNumber = self?.delayedCaptureController.overlayWindowNumber {
+                result.append(delayNumber)
+            }
+            return result
+        }
+        captureManager.extraExcludedWindowNumbersProvider = excludedWindowNumbers
+        captureManager.scrollCaptureCoordinator.extraExcludedWindowNumbersProvider = excludedWindowNumbers
     }
 
     private func setupStatusBar() {
@@ -182,13 +222,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 hasActiveSession: false
             )
         }
-        controller.onCapture = { [weak self] in self?.captureManager.startCapture() }
+        controller.onCapture = { [weak self] in self?.startImmediateCapture(autoOCR: false) }
+        controller.onDelayedCapture = { [weak self] seconds in self?.startDelayedCapture(seconds: seconds) }
+        controller.onCancelDelayedCapture = { [weak self] in self?.delayedCaptureController.cancel() }
         controller.onPin = { [weak self] in self?.handlePinAction() }
-        controller.onCaptureOCR = { [weak self] in self?.captureManager.startCaptureForOCR() }
-        controller.onRecaptureCopy = { [weak self] in self?.captureManager.recaptureLastRegion(action: .copy) }
-        controller.onRecapturePin = { [weak self] in self?.captureManager.recaptureLastRegion(action: .pin) }
+        controller.onCaptureOCR = { [weak self] in self?.startImmediateCapture(autoOCR: true) }
+        controller.onRecaptureCopy = { [weak self] in self?.recaptureImmediate(action: .copy) }
+        controller.onRecapturePin = { [weak self] in self?.recaptureImmediate(action: .pin) }
         controller.onCancelCapture = { [weak self] in self?.captureManager.cancelActiveSession() }
+        controller.onTogglePinsVisibility = { [weak self] in self?.toggleAllPinsVisibility() }
+        controller.onReopenClosedPin = { [weak self] in self?.reopenLastClosedPin() }
+        controller.onCloseAllPins = { [weak self] in self?.closeAllPins() }
         controller.onRestoreMouseEvents = { [weak self] in self?.restoreAllMouseEvents() }
+        controller.onDropExternalImageFiles = { [weak self] urls in
+            self?.handleExternalImageDrop(urls: urls, replacing: nil)
+        }
         controller.onToggleMagnifier = { [weak self] in self?.toggleMagnifier() }
         controller.onToggleWindowSnapping = { [weak self] in self?.toggleWindowSnapping() }
         controller.onToggleCopyAsFile = { [weak self] in self?.toggleCopyAsFile() }
@@ -206,6 +254,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             permissionGranted: permissionService.isGranted,
             hasActiveSession: captureManager.hasActiveSession,
             mouseTransparentCount: pinManager.mouseTransparentCount,
+            pinCount: pinManager.items.count,
+            arePinsHidden: pinManager.arePinsHidden,
+            canReopenClosedPin: pinManager.canReopenLastClosedPin,
+            isDelayedCaptureCountingDown: delayedCaptureController.isCountingDown,
+            delayedCaptureSeconds: delayedCaptureSeconds,
             magnifierEnabled: captureManager.isMagnifierEnabled,
             windowSnappingEnabled: captureManager.isWindowSnappingEnabled,
             copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
@@ -217,178 +270,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    private func handleHotKeyAction(_ action: HotKeyAction) {
+    func handleHotKeyAction(_ action: HotKeyAction) {
         switch action {
-        case .capture: captureManager.startCapture()
+        case .capture: startImmediateCapture(autoOCR: false)
         case .pin: handlePinAction()
-        case .captureLastRegionCopy: captureManager.recaptureLastRegion(action: .copy)
-        case .captureLastRegionPin: captureManager.recaptureLastRegion(action: .pin)
-        case .captureOCR: captureManager.startCaptureForOCR()
-        }
-    }
-
-    private func toggleCopyAsFile() {
-        let next = !captureManager.isCopyAsFileEnabled
-        captureManager.isCopyAsFileEnabled = next
-        UserDefaults.standard.set(next, forKey: PrefKey.copyAsFileEnabled)
-        if !next {
-            captureManager.cancelPendingFileCopies()
-            pasteboardService.tempFileStore.cleanupAll()
-        }
-        statusBarController?.refreshMenu()
-    }
-
-    private func restoreAllMouseEvents() {
-        let restoredCount = pinManager.restoreAllMouseEvents()
-        logger.info("恢复鼠标穿透交互完成，恢复贴图数量: \(restoredCount, privacy: .public)")
-        let tip = restoredCount > 0 ? "已恢复 \(restoredCount) 个贴图交互" : "没有需要恢复的穿透贴图"
-        statusBarController?.showTransientStatusTooltip(tip)
-        statusBarController?.refreshMenu()
-    }
-
-    private func toggleMagnifier() {
-        let next = !captureManager.isMagnifierEnabled
-        captureManager.isMagnifierEnabled = next
-        UserDefaults.standard.set(next, forKey: PrefKey.magnifierEnabled)
-        statusBarController?.refreshMenu()
-    }
-
-    private func toggleWindowSnapping() {
-        let next = !captureManager.isWindowSnappingEnabled
-        captureManager.isWindowSnappingEnabled = next
-        UserDefaults.standard.set(next, forKey: PrefKey.windowSnappingEnabled)
-        statusBarController?.refreshMenu()
-    }
-}
-
-private extension AppDelegate {
-    func checkPermission() {
-        statusBarController?.refreshMenu()
-        if permissionService.isGranted {
-            showAlert(title: "权限已生效", message: "屏幕录制权限已开启，可以正常使用截图功能。")
-        } else {
-            handlePermissionDenied(isManualCheck: true)
-        }
-    }
-
-    func handlePinAction() {
-        if captureManager.activeSession != nil {
-            captureManager.pinCurrentSelection()
-            return
-        }
-        if captureManager.scrollCaptureCoordinator.isActive {
-            statusBarController?.showTransientStatusTooltip("长截图进行中，请先完成或取消")
-            return
-        }
-        if captureManager.isCapturingTransition { return }
-        guard !isReadingClipboardForPin else { return }
-        isReadingClipboardForPin = true
-        clipboardPinTask = Task { [weak self] in
-            guard let self else { return }
-            defer {
-                self.isReadingClipboardForPin = false
-                self.clipboardPinTask = nil
-            }
-            await createClipboardPinFromPasteboard()
-        }
-    }
-
-    private func createClipboardPinFromPasteboard() async {
-        guard let payload = await pasteboardService.readPinPayload() else {
-            if !Task.isCancelled {
-                let message = pasteboardService.lastReadErrorMessage ?? "剪贴板中没有可贴图的内容"
-                statusBarController?.showTransientStatusTooltip(message)
-                logger.info("剪贴板为空、超限或不支持，未创建贴图")
-            }
-            return
-        }
-        guard !Task.isCancelled,
-              !captureManager.hasActiveSession,
-              !captureManager.isCapturingTransition
-        else { return }
-        let mouseLocation = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
-            ?? NSScreen.main ?? NSScreen.screens.first
-        else {
-            showAlert(title: "贴图失败", message: "未找到可用显示器。")
-            return
-        }
-        pinManager.addClipboardPin(payload: payload, on: screen)
-    }
-
-    func openShortcutSettings() {
-        if let shortcutSettingsController {
-            shortcutSettingsController.reload(
-                shortcuts: shortcutStore.allShortcuts,
-                ignoredBundleIDs: shortcutStore.ignoredBundleIdentifiers,
-                copyAsFileEnabled: captureManager.isCopyAsFileEnabled
-            )
-            shortcutSettingsController.showWindowAndActivate()
-            return
-        }
-        let controller = ShortcutSettingsWindowController(
-            shortcuts: shortcutStore.allShortcuts,
-            ignoredBundleIDs: shortcutStore.ignoredBundleIdentifiers,
-            copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
-            onApply: { [weak self] newShortcuts, newIgnored, copyAsFile in
-                guard let self else { return false }
-                return applySettings(
-                    shortcuts: newShortcuts,
-                    ignoredBundleIDs: newIgnored,
-                    copyAsFileEnabled: copyAsFile
-                )
-            }
-        )
-        controller.onRecordingStateChanged = { [weak self] isRecording in
-            guard let self else { return }
-            if isRecording {
-                hotKeyManager.suspend()
+        case .captureLastRegionCopy: recaptureImmediate(action: .copy)
+        case .captureLastRegionPin: recaptureImmediate(action: .pin)
+        case .captureOCR: startImmediateCapture(autoOCR: true)
+        case .togglePinsVisibility: toggleAllPinsVisibility()
+        case .restoreAllMouseEvents: restoreAllMouseEvents()
+        case .reopenLastClosedPin: reopenLastClosedPin()
+        case .delayedCapture:
+            if delayedCaptureController.isCountingDown {
+                delayedCaptureController.cancel()
             } else {
-                let failures = hotKeyManager.update(
-                    shortcuts: shortcutStore.allShortcuts,
-                    rollbackOnFailure: false
-                )
-                if !failures.isEmpty {
-                    logger.error("恢复全局热键失败: \(failures.joined(separator: ","), privacy: .public)")
-                }
+                startDelayedCapture(seconds: nil)
             }
         }
-        controller.onClose = { [weak self] in
-            self?.shortcutSettingsController = nil
-        }
-        shortcutSettingsController = controller
-        controller.showWindowAndActivate()
-    }
-
-    func applySettings(
-        shortcuts: [HotKeyAction: HotKeyShortcut],
-        ignoredBundleIDs: [String],
-        copyAsFileEnabled: Bool
-    ) -> Bool {
-        let oldShortcuts = shortcutStore.allShortcuts
-        let failures = hotKeyManager.update(shortcuts: shortcuts, rollbackOnFailure: true)
-        if !failures.isEmpty {
-            let rollbackFailures = hotKeyManager.update(shortcuts: oldShortcuts, rollbackOnFailure: false)
-            let rollbackMessage = rollbackFailures.isEmpty
-                ? "已保留原快捷键。"
-                : "且原快捷键（\(rollbackFailures.joined(separator: "、"))）也无法恢复，请在快捷键设置中重新配置。"
-            showAlert(
-                title: "设置未保存",
-                message: "\(failures.joined(separator: "、")) 注册失败，可能与其他应用冲突。本次所有设置修改均未保存。\(rollbackMessage)"
-            )
-            return false
-        }
-        for action in HotKeyAction.allCases {
-            shortcutStore.setShortcut(shortcuts[action], for: action)
-        }
-        shortcutStore.ignoredBundleIdentifiers = ignoredBundleIDs
-        captureManager.isCopyAsFileEnabled = copyAsFileEnabled
-        UserDefaults.standard.set(copyAsFileEnabled, forKey: PrefKey.copyAsFileEnabled)
-        if !copyAsFileEnabled {
-            captureManager.cancelPendingFileCopies()
-            pasteboardService.tempFileStore.cleanupAll()
-        }
-        statusBarController?.refreshMenu()
-        return true
     }
 }

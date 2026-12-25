@@ -22,6 +22,7 @@ final class CaptureSession {
     var isSaveInProgress = false
     var onFinish: ((CaptureSession, FinishReason) -> Void)?
     var onRequestSavePNG: ((CaptureSession) -> Void)?
+    var onRequestQuickSave: ((CaptureSession) -> Void)?
     var onRequestOCR: ((CaptureSession) -> Void)?
     var onRequestBarcode: ((CaptureSession) -> Void)?
     var onRequestScrollCapture: ((CaptureSession) -> Void)?
@@ -56,6 +57,7 @@ final class CaptureSession {
         view.onPinSelection = { [weak self] in self?.finish(reason: .pin) }
         view.onPickColor = { [weak self] hex in self?.finish(reason: .colorPick(hex)) }
         view.onSavePNG = { [weak self] in self?.triggerSelectionAction { self?.onRequestSavePNG?($0) } }
+        view.onQuickSave = { [weak self] in self?.triggerSelectionAction { self?.onRequestQuickSave?($0) } }
         view.onOCR = { [weak self] in self?.triggerSelectionAction { self?.onRequestOCR?($0) } }
         view.onBarcode = { [weak self] in self?.triggerSelectionAction { self?.onRequestBarcode?($0) } }
         view.onScrollCapture = { [weak self] in

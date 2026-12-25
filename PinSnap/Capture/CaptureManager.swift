@@ -46,7 +46,10 @@ final class CaptureManager {
     var captureTask: Task<Void, Never>?
     var savePNGTask: Task<Void, Never>?
     var savePNGRequestID: UInt64 = 0
+    var quickSaveTask: Task<Void, Never>?
+    var quickSaveRequestID: UInt64 = 0
     var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
+    var quickSaveHandler: (@MainActor (CGImage) async -> QuickSaveResult)?
     var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
     var fileCopyTasks: [UInt64: Task<Void, Never>] = [:]
     var fileCopyRequestID: UInt64 = 0
@@ -225,6 +228,9 @@ final class CaptureManager {
         savePNGRequestID &+= 1
         savePNGTask?.cancel()
         savePNGTask = nil
+        quickSaveRequestID &+= 1
+        quickSaveTask?.cancel()
+        quickSaveTask = nil
         if hadCaptureSave {
             imageSaveService.cancelActiveSave()
         }
@@ -258,6 +264,9 @@ final class CaptureManager {
         session.onRequestSavePNG = { [weak self] currentSession in
             self?.handleSavePNG(from: currentSession)
         }
+        session.onRequestQuickSave = { [weak self] currentSession in
+            self?.handleQuickSave(from: currentSession)
+        }
         session.onRequestOCR = { [weak self] currentSession in
             self?.handleOCR(from: currentSession)
         }
@@ -287,6 +296,11 @@ final class CaptureManager {
         if reason != .savePNG {
             savePNGTask?.cancel()
             savePNGTask = nil
+            quickSaveRequestID &+= 1
+            quickSaveTask?.cancel()
+            quickSaveTask = nil
+        } else {
+            quickSaveTask = nil
         }
         let outcome = resolveFinishOutcome(session: session, reason: reason)
         activeDisplayID = nil
@@ -298,14 +312,6 @@ final class CaptureManager {
         deliverFinishOutcome(outcome)
     }
 
-    private func clearSessionCallbacks(_ session: CaptureSession) {
-        session.onFinish = nil
-        session.onRequestSavePNG = nil
-        session.onRequestOCR = nil
-        session.onRequestBarcode = nil
-        session.onRequestScrollCapture = nil
-    }
-
     func recordLastRegionIfValid(session: CaptureSession, displayID: CGDirectDisplayID) {
         guard !session.selectionView.isReplayingHistory,
               let local = session.selectionView.selectionRect,
@@ -313,15 +319,6 @@ final class CaptureManager {
         else { return }
         let rawGlobal = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: session.screenFrame)
         lastRegion = LastCaptureRegion(displayID: displayID, globalAppKitRect: rawGlobal)
-    }
-
-    func recordHistoryIfValid(session: CaptureSession) {
-        guard let entry = session.makeHistoryEntry() else { return }
-        historyStore.record(entry)
-    }
-
-    func clearHistory() {
-        historyStore.clear()
     }
 
     private func restorePreviousAppFocus() {

@@ -96,6 +96,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var onConfirmCopy: (() -> Void)?
     var onPinSelection: (() -> Void)?
     var onSavePNG: (() -> Void)?
+    var onQuickSave: (() -> Void)?
     var onOCR: (() -> Void)?
     var onBarcode: (() -> Void)?
     var onScrollCapture: (() -> Void)?

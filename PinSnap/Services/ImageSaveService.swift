@@ -9,24 +9,38 @@ enum ImageSaveResult {
     case failed(String)
 }
 
-private typealias SaveTarget = (url: URL, scopedDirectory: URL?)
+enum QuickSaveResult {
+    case saved(URL)
+    case needsDirectorySelection(String)
+    case failed(String)
+}
 
 @MainActor
 private final class PendingSaveRequest {
     let panel: NSSavePanel
     let scopedDirectory: URL?
     let previousActivationPolicy: NSApplication.ActivationPolicy?
+    let formatAccessory: SaveFormatAccessoryController?
+    let fixedFormat: ImageExportFormat
     var continuation: CheckedContinuation<SaveTarget?, Never>?
     var isCompleted = false
 
     init(
         panel: NSSavePanel,
         scopedDirectory: URL?,
-        previousActivationPolicy: NSApplication.ActivationPolicy?
+        previousActivationPolicy: NSApplication.ActivationPolicy?,
+        formatAccessory: SaveFormatAccessoryController? = nil,
+        fixedFormat: ImageExportFormat = .png
     ) {
         self.panel = panel
         self.scopedDirectory = scopedDirectory
         self.previousActivationPolicy = previousActivationPolicy
+        self.formatAccessory = formatAccessory
+        self.fixedFormat = fixedFormat
+    }
+
+    var resolvedFormat: ImageExportFormat {
+        formatAccessory?.selectedFormat ?? fixedFormat
     }
 }
 
@@ -55,11 +69,12 @@ private final class NSAppActivationPolicyController: SavePanelActivationControll
     }
 }
 
-/// 快捷保存 PNG 服务：通过 NSSavePanel 选择位置，并使用 security-scoped bookmark 记住上次保存目录。
+/// 快捷保存与多格式导出服务：支持 NSSavePanel 多格式保存、显式授权目录静默保存与可选自动保存。
 @MainActor
 final class ImageSaveService {
     private static let lastDirectoryBookmarkKey = "save.lastDirectoryBookmark"
     private let defaults: UserDefaults
+    let savePreferencesStore: SavePreferencesStore
     private let defaultActivationController: SavePanelActivationControlling = NSAppActivationPolicyController()
     private var pendingSave: PendingSaveRequest?
 
@@ -70,31 +85,96 @@ final class ImageSaveService {
 
     var hasActiveSavePanel: Bool { pendingSave != nil }
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        savePreferencesStore: SavePreferencesStore? = nil
+    ) {
         self.defaults = defaults
+        self.savePreferencesStore = savePreferencesStore ?? SavePreferencesStore(defaults: defaults)
     }
 
-    static func defaultFileName(date: Date = Date()) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return "PinSnap \(formatter.string(from: date)).png"
-    }
-
-    /// 异步选择目标并后台写盘；取消会关闭未完成的 panel，并在最终原子替换前再次阻止提交。
-    func savePNGAsync(_ image: CGImage) async -> ImageSaveResult {
-        guard pendingSave == nil else {
-            return .failed("已有保存窗口正在处理，请先完成或关闭该窗口")
+    static func defaultFileName(date: Date = Date(), format: ImageExportFormat = .png) -> String {
+        if format == .png {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+            return "PinSnap \(formatter.string(from: date)).png"
         }
-        guard let target = await selectSaveTarget() else { return .cancelled }
-        defer { target.scopedDirectory?.stopAccessingSecurityScopedResource() }
+        return SaveFileNameTemplate.fileName(
+            template: SaveFileNameTemplate.defaultTemplate,
+            date: date,
+            format: format
+        )
+    }
 
+    /// 异步选择目标并后台写盘（PNG）；取消会关闭未完成的 panel，并在最终原子替换前再次阻止提交。
+    func savePNGAsync(_ image: CGImage) async -> ImageSaveResult {
+        await performPanelSave(image, allowFormatPicker: false, preferredFormat: .png, quality: 1.0)
+    }
+
+    /// 弹出多格式保存面板（默认使用偏好设置中的格式与命名模板）。
+    func saveImageWithPanelAsync(
+        _ image: CGImage,
+        preferredFormat: ImageExportFormat? = nil,
+        quality: Double? = nil
+    ) async -> ImageSaveResult {
+        let prefs = savePreferencesStore.load()
+        let format = preferredFormat ?? prefs.defaultFormat
+        let effectiveQuality = SavePreferences.clampedQuality(quality ?? prefs.compressionQuality)
+        return await performPanelSave(
+            image,
+            allowFormatPicker: true,
+            preferredFormat: format,
+            quality: effectiveQuality
+        )
+    }
+
+    /// 使用通过 NSOpenPanel 显式授权的默认目录进行无弹窗静默快捷保存。
+    func quickSaveAsync(_ image: CGImage, date: Date = Date()) async -> QuickSaveResult {
+        let prefs = savePreferencesStore.load()
+        let format = ImageExportFormat.isSupported(prefs.defaultFormat) ? prefs.defaultFormat : .png
+        let quality = SavePreferences.clampedQuality(prefs.compressionQuality)
+
+        switch savePreferencesStore.resolveAuthorizedDirectory() {
+        case .notConfigured:
+            return .needsDirectorySelection("尚未设置默认保存目录，请在“偏好设置 → 保存与导出”中选择目录。")
+        case let .staleOrInvalid(message):
+            return .needsDirectorySelection(message)
+        case let .authorized(directoryURL, stopAccessing):
+            defer { stopAccessing() }
+            guard let targetURL = SaveFileNameTemplate.resolveUniqueURL(
+                in: directoryURL,
+                template: prefs.fileNameTemplate,
+                date: date,
+                format: format
+            ) else {
+                return .failed("无法生成唯一文件名，请检查保存目录或命名模板。")
+            }
+            return await writeQuickSave(image, to: targetURL, format: format, quality: quality)
+        }
+    }
+
+    /// 仅当开启自动保存且未显式跳过时静默落盘；否则返回 nil。
+    func autoSaveIfEnabledAsync(
+        _ image: CGImage,
+        skip: Bool = false,
+        date: Date = Date()
+    ) async -> QuickSaveResult? {
+        guard !skip, savePreferencesStore.load().autoSaveEnabled else { return nil }
+        return await quickSaveAsync(image, date: date)
+    }
+
+    private func writeQuickSave(
+        _ image: CGImage,
+        to url: URL,
+        format: ImageExportFormat,
+        quality: Double
+    ) async -> QuickSaveResult {
         do {
             try Task.checkCancellation()
-            let url = target.url
             let writeTask = Task.detached(priority: .userInitiated) {
-                try PerformanceSignpost.measure("SavePNG") {
-                    try Self.writePNG(image, to: url)
+                try PerformanceSignpost.measure("QuickSaveImage") {
+                    try ImageExportEncoder.writeImage(image, to: url, format: format, quality: quality)
                 }
             }
             try await withTaskCancellationHandler {
@@ -103,8 +183,48 @@ final class ImageSaveService {
                 writeTask.cancel()
             }
             try Task.checkCancellation()
-            saveLastDirectoryBookmark(for: target.url.deletingLastPathComponent())
-            return .saved(target.url)
+            return .saved(url)
+        } catch is CancellationError {
+            return .failed("已取消保存。")
+        } catch {
+            return .failed("保存失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func performPanelSave(
+        _ image: CGImage,
+        allowFormatPicker: Bool,
+        preferredFormat: ImageExportFormat,
+        quality: Double
+    ) async -> ImageSaveResult {
+        guard pendingSave == nil else {
+            return .failed("已有保存窗口正在处理，请先完成或关闭该窗口")
+        }
+        let target = await selectSaveTarget(
+            allowFormatPicker: allowFormatPicker,
+            preferredFormat: preferredFormat
+        )
+        guard let target else { return .cancelled }
+        defer { target.scopedDirectory?.stopAccessingSecurityScopedResource() }
+
+        do {
+            try Task.checkCancellation()
+            // 仅写入 NSSavePanel 返回的已授权 URL，避免改扩展名后绕过覆盖确认或丢失 Powerbox 授权。
+            let url = target.url
+            let format = target.format
+            let writeTask = Task.detached(priority: .userInitiated) {
+                try PerformanceSignpost.measure("SavePNG") {
+                    try ImageExportEncoder.writeImage(image, to: url, format: format, quality: quality)
+                }
+            }
+            try await withTaskCancellationHandler {
+                try await writeTask.value
+            } onCancel: {
+                writeTask.cancel()
+            }
+            try Task.checkCancellation()
+            saveLastDirectoryBookmark(for: url.deletingLastPathComponent())
+            return .saved(url)
         } catch is CancellationError {
             return .cancelled
         } catch {
@@ -121,14 +241,19 @@ final class ImageSaveService {
         pending.panel.close()
     }
 
-    private func selectSaveTarget() async -> SaveTarget? {
+    private func selectSaveTarget(
+        allowFormatPicker: Bool,
+        preferredFormat: ImageExportFormat
+    ) async -> SaveTarget? {
         guard pendingSave == nil else { return nil }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = Self.defaultFileName()
-        panel.title = "保存截图为 PNG"
-        panel.prompt = "保存"
+        let format = ImageExportFormat.isSupported(preferredFormat) ? preferredFormat : .png
+        let panel = makeSavePanel(allowFormatPicker: allowFormatPicker, format: format)
+        let accessory: SaveFormatAccessoryController? = allowFormatPicker
+            ? SaveFormatAccessoryController(panel: panel, initialFormat: format)
+            : nil
+        if let accessory {
+            panel.accessoryView = accessory.containerView
+        }
 
         let restoredDirectory = PerformanceSignpost.measure("SaveRestoreDir") {
             restoreLastDirectory()
@@ -140,11 +265,33 @@ final class ImageSaveService {
         let pending = PendingSaveRequest(
             panel: panel,
             scopedDirectory: restoredDirectory,
-            previousActivationPolicy: previousPolicy
+            previousActivationPolicy: previousPolicy,
+            formatAccessory: accessory,
+            fixedFormat: format
         )
         pendingSave = pending
+        return await awaitSavePanel(pending)
+    }
 
-        return await withTaskCancellationHandler {
+    private func makeSavePanel(allowFormatPicker: Bool, format: ImageExportFormat) -> NSSavePanel {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [format.utType]
+        panel.allowsOtherFileTypes = false
+        panel.canCreateDirectories = true
+        if allowFormatPicker {
+            let template = savePreferencesStore.load().fileNameTemplate
+            panel.nameFieldStringValue = SaveFileNameTemplate.fileName(template: template, format: format)
+            panel.title = "保存截图"
+        } else {
+            panel.nameFieldStringValue = Self.defaultFileName(format: .png)
+            panel.title = "保存截图为 PNG"
+        }
+        panel.prompt = "保存"
+        return panel
+    }
+
+    private func awaitSavePanel(_ pending: PendingSaveRequest) async -> SaveTarget? {
+        await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 pending.continuation = continuation
                 if Task.isCancelled {
@@ -156,9 +303,9 @@ final class ImageSaveService {
                     completePendingSave(pending, selectedURL: selectedURL)
                 }
                 if let panelRunner {
-                    panelRunner(panel, completion)
+                    panelRunner(pending.panel, completion)
                 } else {
-                    panel.begin { [weak panel] response in
+                    pending.panel.begin { [weak panel = pending.panel] response in
                         Task { @MainActor in
                             guard let panel else { completion(nil); return }
                             completion(response == .OK ? panel.url : nil)
@@ -191,7 +338,11 @@ final class ImageSaveService {
         let controller = activationController ?? (panelRunner == nil ? defaultActivationController : nil)
         controller?.restoreAfterSavePanel(previousPolicy: pending.previousActivationPolicy)
         if let selectedURL {
-            continuation.resume(returning: (selectedURL, pending.scopedDirectory))
+            continuation.resume(returning: SaveTarget(
+                url: selectedURL,
+                scopedDirectory: pending.scopedDirectory,
+                format: pending.resolvedFormat
+            ))
         } else {
             pending.scopedDirectory?.stopAccessingSecurityScopedResource()
             continuation.resume(returning: nil)
@@ -203,53 +354,7 @@ final class ImageSaveService {
         to url: URL,
         beforeCommit: (() throws -> Void)? = nil
     ) throws {
-        try Task.checkCancellation()
-        // 先编码到沙盒始终可写的系统临时目录，避免在 NSSavePanel 仅授权单文件的外部目录创建同级临时文件触发 EPERM。
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PinSnap-Save-\(UUID().uuidString).png")
-        defer { try? FileManager.default.removeItem(at: tempURL) }
-
-        guard let destination = CGImageDestinationCreateWithURL(
-            tempURL as CFURL,
-            UTType.png.identifier as CFString,
-            1,
-            nil
-        ) else {
-            throw NSError(
-                domain: "PinSnap.ImageSave",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "无法创建 PNG 文件目标。"]
-            )
-        }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else {
-            throw NSError(
-                domain: "PinSnap.ImageSave",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "编码 PNG 数据失败，请重试。"]
-            )
-        }
-
-        // 编码完成后、提交目标前最后检查取消，确保取消路径不会留下已写入或损坏文件。
-        try Task.checkCancellation()
-        try beforeCommit?()
-        try Task.checkCancellation()
-        try commitTemporaryFile(at: tempURL, to: url)
-    }
-
-    private nonisolated static func commitTemporaryFile(at tempURL: URL, to destinationURL: URL) throws {
-        let fileManager = FileManager.default
-        do {
-            if fileManager.fileExists(atPath: destinationURL.path) {
-                _ = try fileManager.replaceItemAt(destinationURL, withItemAt: tempURL)
-            } else {
-                try fileManager.moveItem(at: tempURL, to: destinationURL)
-            }
-        } catch {
-            // App Sandbox Powerbox 单文件授权或跨卷移动不支持在父目录换名时，直接将已校验的 PNG 数据写入授权目标文件（不建同级临时文件）。
-            let encodedData = try Data(contentsOf: tempURL, options: .mappedIfSafe)
-            try encodedData.write(to: destinationURL, options: [])
-        }
+        try ImageExportEncoder.writeImage(image, to: url, format: .png, quality: 1.0, beforeCommit: beforeCommit)
     }
 
     private func restoreLastDirectory() -> URL? {

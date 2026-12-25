@@ -5,6 +5,11 @@ struct StatusMenuState {
     var permissionGranted: Bool
     var hasActiveSession: Bool
     var mouseTransparentCount: Int = 0
+    var pinCount: Int = 0
+    var arePinsHidden: Bool = false
+    var canReopenClosedPin: Bool = false
+    var isDelayedCaptureCountingDown: Bool = false
+    var delayedCaptureSeconds: Int = 3
     var magnifierEnabled: Bool = true
     var windowSnappingEnabled: Bool = false
     var copyAsFileEnabled: Bool = false
@@ -30,11 +35,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private var appearanceObservation: NSKeyValueObservation?
 
     private let captureItem = NSMenuItem()
+    private let delayedCaptureItem = NSMenuItem()
     private let pinItem = NSMenuItem()
     private let captureOCRItem = NSMenuItem()
     private let recaptureCopyItem = NSMenuItem()
     private let recapturePinItem = NSMenuItem()
     private let cancelCaptureItem = NSMenuItem(title: "取消当前截图", action: nil, keyEquivalent: "")
+    private let togglePinsVisibilityItem = NSMenuItem()
+    private let reopenClosedPinItem = NSMenuItem()
+    private let closeAllPinsItem = NSMenuItem(title: "关闭全部贴图", action: nil, keyEquivalent: "")
     private let restoreMouseItem = NSMenuItem(title: "取消所有鼠标穿透", action: nil, keyEquivalent: "")
     private let magnifierItem = NSMenuItem(title: "取色放大镜", action: nil, keyEquivalent: "")
     private let snappingItem = NSMenuItem(title: "窗口自动吸附", action: nil, keyEquivalent: "")
@@ -46,12 +55,18 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let permissionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
     var onCapture: (() -> Void)?
+    var onDelayedCapture: ((Int?) -> Void)?
+    var onCancelDelayedCapture: (() -> Void)?
     var onPin: (() -> Void)?
     var onCaptureOCR: (() -> Void)?
     var onRecaptureCopy: (() -> Void)?
     var onRecapturePin: (() -> Void)?
     var onCancelCapture: (() -> Void)?
+    var onTogglePinsVisibility: (() -> Void)?
+    var onReopenClosedPin: (() -> Void)?
+    var onCloseAllPins: (() -> Void)?
     var onRestoreMouseEvents: (() -> Void)?
+    var onDropExternalImageFiles: (([URL]) -> Void)?
     var onToggleMagnifier: (() -> Void)?
     var onToggleWindowSnapping: (() -> Void)?
     var onToggleCopyAsFile: (() -> Void)?
@@ -79,6 +94,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             button.image = baseStatusIcon
             button.image?.accessibilityDescription = "PinSnap"
             button.toolTip = baseToolTip
+            let dropView = StatusBarDropTargetView(frame: button.bounds)
+            dropView.autoresizingMask = [.width, .height]
+            dropView.onDropFileURLs = { [weak self] urls in
+                self?.onDropExternalImageFiles?(urls)
+            }
+            button.addSubview(dropView)
             appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in
                     guard let self, let availableVersion = lastAvailableUpdateVersion else { return }
@@ -95,25 +116,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     func refreshMenu() {
         guard let state = stateProvider?() else { return }
-        captureItem.title = menuTitle(base: "截图", action: .capture, shortcuts: state.shortcuts)
-        pinItem.title = menuTitle(base: "贴图", action: .pin, shortcuts: state.shortcuts)
-        captureOCRItem.title = menuTitle(base: "截图并识别文字", action: .captureOCR, shortcuts: state.shortcuts)
-        recaptureCopyItem.title = menuTitle(
-            base: "刷新上次选区并复制",
-            action: .captureLastRegionCopy,
-            shortcuts: state.shortcuts
-        )
-        recapturePinItem.title = menuTitle(
-            base: "刷新上次选区并贴图",
-            action: .captureLastRegionPin,
-            shortcuts: state.shortcuts
-        )
-        cancelCaptureItem.isEnabled = state.hasActiveSession
-        if state.mouseTransparentCount > 0 {
-            restoreMouseItem.title = "取消所有鼠标穿透 (\(state.mouseTransparentCount))"
-        } else {
-            restoreMouseItem.title = "取消所有鼠标穿透"
-        }
+        refreshCaptureMenuItems(state: state)
+        refreshPinMenuItems(state: state)
         magnifierItem.state = state.magnifierEnabled ? .on : .off
         snappingItem.state = state.windowSnappingEnabled ? .on : .off
         copyAsFileItem.state = state.copyAsFileEnabled ? .on : .off
@@ -128,6 +132,63 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             statusItem.button?.toolTip = baseToolTip
         }
         permissionStatusItem.title = state.permissionGranted ? "屏幕录制权限：已授权" : "屏幕录制权限：未授权"
+    }
+
+    private func refreshCaptureMenuItems(state: StatusMenuState) {
+        captureItem.title = menuTitle(base: "截图", action: .capture, shortcuts: state.shortcuts)
+        if state.isDelayedCaptureCountingDown {
+            delayedCaptureItem.title = "取消延时截图"
+            delayedCaptureItem.submenu = nil
+            delayedCaptureItem.action = #selector(cancelDelayedCaptureClicked)
+            delayedCaptureItem.target = self
+        } else {
+            delayedCaptureItem.title = menuTitle(
+                base: "延时截图 (\(state.delayedCaptureSeconds) 秒)",
+                action: .delayedCapture,
+                shortcuts: state.shortcuts
+            )
+            delayedCaptureItem.action = #selector(delayedCaptureDefaultClicked)
+            delayedCaptureItem.target = self
+            delayedCaptureItem.submenu = makeDelayedCaptureSubmenu(defaultSeconds: state.delayedCaptureSeconds)
+        }
+        pinItem.title = menuTitle(base: "贴图", action: .pin, shortcuts: state.shortcuts)
+        captureOCRItem.title = menuTitle(base: "截图并识别文字", action: .captureOCR, shortcuts: state.shortcuts)
+        recaptureCopyItem.title = menuTitle(
+            base: "刷新上次选区并复制",
+            action: .captureLastRegionCopy,
+            shortcuts: state.shortcuts
+        )
+        recapturePinItem.title = menuTitle(
+            base: "刷新上次选区并贴图",
+            action: .captureLastRegionPin,
+            shortcuts: state.shortcuts
+        )
+        cancelCaptureItem.isEnabled = state.hasActiveSession
+    }
+
+    private func refreshPinMenuItems(state: StatusMenuState) {
+        togglePinsVisibilityItem.title = menuTitle(
+            base: state.arePinsHidden ? "显示全部贴图" : "隐藏全部贴图",
+            action: .togglePinsVisibility,
+            shortcuts: state.shortcuts
+        )
+        togglePinsVisibilityItem.isEnabled = state.pinCount > 0
+        reopenClosedPinItem.title = menuTitle(
+            base: "重新打开最近关闭的贴图",
+            action: .reopenLastClosedPin,
+            shortcuts: state.shortcuts
+        )
+        reopenClosedPinItem.isEnabled = state.canReopenClosedPin
+        closeAllPinsItem.title = state.pinCount > 0 ? "关闭全部贴图 (\(state.pinCount))" : "关闭全部贴图"
+        closeAllPinsItem.isEnabled = state.pinCount > 0
+        let restoreBase = state.mouseTransparentCount > 0
+            ? "取消所有鼠标穿透 (\(state.mouseTransparentCount))"
+            : "取消所有鼠标穿透"
+        restoreMouseItem.title = menuTitle(
+            base: restoreBase,
+            action: .restoreAllMouseEvents,
+            shortcuts: state.shortcuts
+        )
     }
 
     private func menuTitle(
@@ -157,8 +218,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func menuWillOpen(_: NSMenu) {
         refreshMenu()
     }
+}
 
-    private func refreshUpdateMenuItems(state: StatusMenuState) {
+extension StatusBarController {
+    func refreshUpdateMenuItems(state: StatusMenuState) {
         autoCheckUpdatesItem.state = state.autoCheckUpdatesEnabled ? .on : .off
         autoCheckUpdatesItem.isEnabled = !state.isUpdateInstalling
         checkForUpdatesItem.title = state.isCheckingUpdate ? "正在检查更新…" : "检查更新…"
@@ -179,7 +242,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    private func setupMenu() {
+    func setupMenu() {
         setupActionItems()
         menu.addItem(.separator())
         setupPreferenceItems()
@@ -191,6 +254,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     private func setupActionItems() {
         addMenuItem(captureItem, action: #selector(captureClicked))
+        menu.addItem(delayedCaptureItem)
         addMenuItem(pinItem, action: #selector(pinClicked))
         addMenuItem(captureOCRItem, action: #selector(captureOCRClicked))
         addMenuItem(recaptureCopyItem, action: #selector(recaptureCopyClicked))
@@ -199,18 +263,46 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private func setupPreferenceItems() {
+        addMenuItem(togglePinsVisibilityItem, action: #selector(togglePinsVisibilityClicked))
+        addMenuItem(reopenClosedPinItem, action: #selector(reopenClosedPinClicked))
+        addMenuItem(closeAllPinsItem, action: #selector(closeAllPinsClicked))
         addMenuItem(restoreMouseItem, action: #selector(restoreMouseClicked))
+        menu.addItem(.separator())
         addMenuItem(magnifierItem, action: #selector(toggleMagnifierClicked))
         addMenuItem(snappingItem, action: #selector(toggleSnappingClicked))
         addMenuItem(copyAsFileItem, action: #selector(toggleCopyAsFileClicked))
 
         let shortcutSettingsItem = NSMenuItem(
-            title: "快捷键设置…",
+            title: "偏好设置…",
             action: #selector(shortcutSettingsClicked),
-            keyEquivalent: ""
+            keyEquivalent: ","
         )
+        shortcutSettingsItem.keyEquivalentModifierMask = [.command]
         shortcutSettingsItem.target = self
         menu.addItem(shortcutSettingsItem)
+    }
+
+    private func makeDelayedCaptureSubmenu(defaultSeconds: Int) -> NSMenu {
+        let submenu = NSMenu()
+        let defaultItem = NSMenuItem(
+            title: "默认（\(defaultSeconds) 秒）",
+            action: #selector(delayedCaptureDefaultClicked),
+            keyEquivalent: ""
+        )
+        defaultItem.target = self
+        submenu.addItem(defaultItem)
+        submenu.addItem(.separator())
+        for seconds in [3, 5, 10] {
+            let item = NSMenuItem(
+                title: "\(seconds) 秒后截图",
+                action: #selector(delayedCapturePresetClicked(_:)),
+                keyEquivalent: ""
+            )
+            item.tag = seconds
+            item.target = self
+            submenu.addItem(item)
+        }
+        return submenu
     }
 
     private func setupUpdateItems() {
@@ -259,6 +351,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc
     private func captureClicked() { onCapture?() }
     @objc
+    private func delayedCaptureDefaultClicked() { onDelayedCapture?(nil) }
+    @objc
+    private func delayedCapturePresetClicked(_ sender: NSMenuItem) { onDelayedCapture?(sender.tag) }
+    @objc
+    private func cancelDelayedCaptureClicked() { onCancelDelayedCapture?() }
+    @objc
     private func pinClicked() { onPin?() }
     @objc
     private func captureOCRClicked() { onCaptureOCR?() }
@@ -268,6 +366,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func recapturePinClicked() { onRecapturePin?() }
     @objc
     private func cancelCaptureClicked() { onCancelCapture?() }
+    @objc
+    private func togglePinsVisibilityClicked() { onTogglePinsVisibility?() }
+    @objc
+    private func reopenClosedPinClicked() { onReopenClosedPin?() }
+    @objc
+    private func closeAllPinsClicked() { onCloseAllPins?() }
     @objc
     private func restoreMouseClicked() { onRestoreMouseEvents?() }
     @objc
@@ -290,108 +394,4 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func checkPermissionClicked() { onCheckPermission?() }
     @objc
     private func quitClicked() { onQuit?() }
-}
-
-@MainActor
-private final class StatusToastPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
-@MainActor
-private final class StatusToastView: NSView {
-    var message: String = "" {
-        didSet { needsDisplay = true }
-    }
-
-    private let attributes: [NSAttributedString.Key: Any] = [
-        .font: NSFont.systemFont(ofSize: 13, weight: .medium),
-        .foregroundColor: NSColor.white
-    ]
-
-    override var fittingSize: CGSize {
-        let size = (message as NSString).size(withAttributes: attributes)
-        return CGSize(width: ceil(size.width) + 32, height: ceil(size.height) + 18)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
-        NSColor(white: 0.1, alpha: 0.88).setFill()
-        path.fill()
-        NSColor(white: 1.0, alpha: 0.16).setStroke()
-        path.lineWidth = 1
-        path.stroke()
-
-        let text = message as NSString
-        let size = text.size(withAttributes: attributes)
-        let origin = CGPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2)
-        text.draw(at: origin, withAttributes: attributes)
-    }
-}
-
-@MainActor
-private final class StatusToastController {
-    private let panel: StatusToastPanel
-    private let toastView = StatusToastView()
-    private var generation: UInt64 = 0
-
-    var windowNumber: Int? {
-        panel.windowNumber > 0 ? panel.windowNumber : nil
-    }
-
-    init() {
-        panel = StatusToastPanel(
-            contentRect: CGRect(origin: .zero, size: CGSize(width: 120, height: 36)),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.level = .floating
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        panel.contentView = toastView
-    }
-
-    func show(_ message: String, duration: TimeInterval = 1.8) {
-        guard let screen = currentScreen() else { return }
-        toastView.message = message
-        let size = toastView.fittingSize
-        let visibleFrame = screen.visibleFrame
-        let origin = CGPoint(
-            x: visibleFrame.midX - size.width / 2,
-            y: visibleFrame.maxY - size.height - 28
-        )
-        panel.setFrame(CGRect(origin: origin, size: size), display: true)
-        toastView.frame = CGRect(origin: .zero, size: size)
-        panel.alphaValue = 1
-        panel.orderFrontRegardless()
-
-        generation &+= 1
-        let currentGeneration = generation
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
-            guard let self, generation == currentGeneration else { return }
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.25
-                self.panel.animator().alphaValue = 0
-            } completionHandler: { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.generation == currentGeneration else { return }
-                    self.panel.orderOut(nil)
-                }
-            }
-        }
-    }
-
-    private func currentScreen() -> NSScreen? {
-        let mouseLocation = NSEvent.mouseLocation
-        return NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
-            ?? NSScreen.main
-            ?? NSScreen.screens.first
-    }
 }

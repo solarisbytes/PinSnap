@@ -86,6 +86,10 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
     case captureLastRegionCopy
     case captureLastRegionPin
     case captureOCR
+    case togglePinsVisibility
+    case restoreAllMouseEvents
+    case reopenLastClosedPin
+    case delayedCapture
 
     var id: String { rawValue }
 
@@ -96,6 +100,10 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .captureLastRegionCopy: 3
         case .captureLastRegionPin: 4
         case .captureOCR: 5
+        case .togglePinsVisibility: 6
+        case .restoreAllMouseEvents: 7
+        case .reopenLastClosedPin: 8
+        case .delayedCapture: 9
         }
     }
 
@@ -106,6 +114,10 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .captureLastRegionCopy: "刷新上次选区并复制"
         case .captureLastRegionPin: "刷新上次选区并贴图"
         case .captureOCR: "截图并识别文字"
+        case .togglePinsVisibility: "隐藏 / 显示全部贴图"
+        case .restoreAllMouseEvents: "取消全部鼠标穿透"
+        case .reopenLastClosedPin: "重新打开最近关闭的贴图"
+        case .delayedCapture: "延时截图"
         }
     }
 
@@ -113,7 +125,9 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .capture: .defaultCapture
         case .pin: .defaultPin
-        case .captureLastRegionCopy, .captureLastRegionPin, .captureOCR: nil
+        case .captureLastRegionCopy, .captureLastRegionPin, .captureOCR,
+             .togglePinsVisibility, .restoreAllMouseEvents, .reopenLastClosedPin, .delayedCapture:
+            nil
         }
     }
 

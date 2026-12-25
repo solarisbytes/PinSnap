@@ -355,6 +355,10 @@ extension SelectionView {
             onSavePNG?()
             return true
         }
+        if flags == [.command, .option], event.charactersIgnoringModifiers?.lowercased() == "s" {
+            onQuickSave?()
+            return true
+        }
         if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "e" {
             beginExactSizeInput()
             return true

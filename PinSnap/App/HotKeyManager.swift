@@ -17,7 +17,16 @@ final class HotKeyManager {
     )
     private let token: UInt
 
+    private static let temporaryEscapeID: UInt32 = 10000
     private var hotKeyRefs: [HotKeyAction: EventHotKeyRef] = [:]
+    private var currentShortcuts: [HotKeyAction: HotKeyShortcut] = [:]
+    private(set) var lastUpdateRolledBackCleanly = true
+
+    /// 测试注入注册表；生产环境为 nil 时使用 Carbon RegisterEventHotKey。
+    var registerShortcutsOverride: (([HotKeyAction: HotKeyShortcut]) -> [String])?
+    var unregisterHotKeysOverride: (() -> Void)?
+    private var temporaryEscapeRef: EventHotKeyRef?
+    private var onTemporaryEscape: (() -> Void)?
     private var eventHandlerRef: EventHandlerRef?
     private(set) var isRunning = false
 
@@ -44,6 +53,7 @@ final class HotKeyManager {
     @discardableResult
     func start(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
         unregisterHotKeys()
+        currentShortcuts = shortcuts
         guard installEventHandlerIfNeeded() else {
             isRunning = false
             return HotKeyAction.allCases.compactMap { action in
@@ -56,12 +66,58 @@ final class HotKeyManager {
 
     /// 录制快捷键期间临时注销全局热键，防止现有快捷键拦截按键。
     func suspend() {
+        unregisterTemporaryEscape()
         unregisterHotKeys()
+    }
+
+    /// 延时截图期间临时占用 Esc（Carbon 热键无需 Accessibility），用于跨应用取消倒计时。
+    func registerTemporaryEscape(onEscape: @escaping () -> Void) -> Bool {
+        unregisterTemporaryEscape()
+        guard installEventHandlerIfNeeded() else { return false }
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            UInt32(kVK_Escape),
+            0,
+            EventHotKeyID(signature: Self.signature, id: Self.temporaryEscapeID),
+            GetApplicationEventTarget(),
+            0,
+            &ref
+        )
+        guard status == noErr, let ref else {
+            logger.error("临时注册 Esc 热键失败: \(status, privacy: .public)")
+            return false
+        }
+        temporaryEscapeRef = ref
+        onTemporaryEscape = onEscape
+        return true
+    }
+
+    func unregisterTemporaryEscape() {
+        if let temporaryEscapeRef {
+            UnregisterEventHotKey(temporaryEscapeRef)
+            self.temporaryEscapeRef = nil
+        }
+        onTemporaryEscape = nil
     }
 
     /// 注销旧热键后注册新热键；`rollbackOnFailure` 为 true 时失败不残留半注册状态。
     @discardableResult
     func update(shortcuts: [HotKeyAction: HotKeyShortcut], rollbackOnFailure: Bool = true) -> [String] {
+        lastUpdateRolledBackCleanly = true
+        if let registerShortcutsOverride, let unregisterHotKeysOverride {
+            unregisterHotKeysOverride()
+            let failures = registerShortcutsOverride(shortcuts)
+            if failures.isEmpty {
+                currentShortcuts = shortcuts
+            } else if rollbackOnFailure {
+                unregisterHotKeysOverride()
+                let rollbackFailures = registerShortcutsOverride(currentShortcuts)
+                lastUpdateRolledBackCleanly = rollbackFailures.isEmpty
+            }
+            return failures
+        }
+
+        let previousShortcuts = currentShortcuts
         unregisterHotKeys()
         guard installEventHandlerIfNeeded() else {
             isRunning = false
@@ -71,13 +127,19 @@ final class HotKeyManager {
         }
         isRunning = true
         let failures = register(shortcuts: shortcuts)
-        if rollbackOnFailure, !failures.isEmpty {
+        if failures.isEmpty {
+            currentShortcuts = shortcuts
+        } else if rollbackOnFailure {
             unregisterHotKeys()
+            let rollbackFailures = register(shortcuts: previousShortcuts)
+            lastUpdateRolledBackCleanly = rollbackFailures.isEmpty
+            logger.error("新热键注册失败，回滚旧热键结果: 失败数 \(rollbackFailures.count, privacy: .public)")
         }
         return failures
     }
 
     func stop() {
+        unregisterTemporaryEscape()
         unregisterHotKeys()
         if let eventHandlerRef {
             RemoveEventHandler(eventHandlerRef)
@@ -88,6 +150,10 @@ final class HotKeyManager {
     }
 
     private func handleHotKey(actionID: UInt32) {
+        if actionID == Self.temporaryEscapeID {
+            onTemporaryEscape?()
+            return
+        }
         guard let action = HotKeyAction.from(carbonID: actionID) else { return }
         if shouldIgnoreEvent?() == true {
             logger.info("前台应用在忽略列表中，已跳过热键动作: \(action.rawValue, privacy: .public)")

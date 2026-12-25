@@ -60,6 +60,8 @@ enum PinGeometry {
     static let maxInitialScreenFraction: CGFloat = 0.8
     static let cascadeStep: CGFloat = 24
     static let maxCascadeIndex = 8
+    static let thumbnailMaxDimension: CGFloat = 64
+    static let thumbnailMinDimension: CGFloat = 28
 
     static func clampedScale(_ scale: CGFloat) -> CGFloat {
         min(max(scale, minScale), maxScale)
@@ -162,6 +164,34 @@ enum PinGeometry {
         default:
             return outputSize
         }
+    }
+
+    static func scaleAfterClamping(baseScale: CGFloat, originalWidth: CGFloat, newWidth: CGFloat) -> CGFloat {
+        guard originalWidth > 0, abs(newWidth - originalWidth) > 0.5 else { return baseScale }
+        return min(max(baseScale * (newWidth / originalWidth), 0.01), maxScale)
+    }
+
+    /// 计算缩略图折叠后的窗口 frame（保持宽高比、中心锚点并钳制在可见屏幕内）。
+    static func thumbnailFrame(
+        from currentFrame: CGRect,
+        visibleFrames: [CGRect],
+        maxSide: CGFloat = thumbnailMaxDimension
+    ) -> CGRect {
+        let clampedMax = max(maxSide, thumbnailMinDimension)
+        guard currentFrame.width > 0, currentFrame.height > 0 else { return currentFrame }
+        let longest = max(currentFrame.width, currentFrame.height)
+        let ratio = longest > clampedMax ? clampedMax / longest : 1
+        // 不取整也不独立强制两条边的最小值，避免细长截图的宽高比失真。
+        let finalWidth = min(clampedMax, currentFrame.width * ratio)
+        let finalHeight = min(clampedMax, currentFrame.height * ratio)
+        let center = CGPoint(x: currentFrame.midX, y: currentFrame.midY)
+        let raw = CGRect(
+            x: center.x - finalWidth / 2,
+            y: center.y - finalHeight / 2,
+            width: finalWidth,
+            height: finalHeight
+        )
+        return clampFrame(raw, toVisibleScreens: visibleFrames)
     }
 
     /// 剪贴板图像的初始 point 尺寸：按屏幕 scale 换算，并限制在可视区域 80% 以内，保持宽高比。

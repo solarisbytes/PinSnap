@@ -2,18 +2,33 @@ import AppKit
 
 @MainActor
 final class PinManager: PinWindowActionDelegate {
-    private(set) var items: [PinItem] = []
-    private var cascadeIndex = 0
+    static let maxClosedHistoryCount = 10
+    static let maxClosedHistoryBytes = 64 * 1024 * 1024
+
+    var items: [PinItem] = []
+    var cascadeIndex = 0
     var ordersWindowsFront = true
+    var arePinsHidden = false
+    var defaultPinShadowEnabled = true
+    var closedPinHistory: [ClosedPinSnapshot] = []
+    var closedHistoryBytes = 0
+    var activeAnnotationSession: PinAnnotationSession?
+    var preferencesStore: CapturePreferencesStore?
 
     var onCopyImage: ((CGImage, CGSize) -> Void)?
     var onCopyText: ((String) -> Void)?
     var onSavePNG: ((CGImage) -> Void)?
+    var onSaveImage: ((CGImage) -> Void)?
+    var onQuickSaveImage: ((CGImage) -> Void)?
     var onOCR: ((CGImage) -> Void)?
     var onBarcode: ((CGImage) -> Void)?
+    var onReplaceFromClipboard: ((PinItem) -> Void)?
+    var onDropExternalImageFiles: (([URL], PinItem?) -> Void)?
     var onMouseThroughChanged: (() -> Void)?
+    var onPinsStateChanged: (() -> Void)?
 
-    init() {
+    init(preferencesStore: CapturePreferencesStore? = nil) {
+        self.preferencesStore = preferencesStore
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleScreenParametersDidChange),
@@ -29,6 +44,7 @@ final class PinManager: PinWindowActionDelegate {
     @objc
     private func handleScreenParametersDidChange() {
         clampAllPinsToVisibleScreens()
+        activeAnnotationSession?.repositionToolbar()
     }
 
     @discardableResult
@@ -37,60 +53,106 @@ final class PinManager: PinWindowActionDelegate {
     }
 
     @discardableResult
-    func addPin(content: PinContent, frame: CGRect, baseSize: CGSize, hasBakedShadow: Bool = false) -> PinItem {
-        let window = PinWindow(content: content, frame: frame, baseSize: baseSize, hasBakedShadow: hasBakedShadow)
+    func addPin(
+        content: PinContent,
+        frame: CGRect,
+        baseSize: CGSize,
+        hasBakedShadow: Bool = false,
+        isShadowEnabled: Bool? = nil
+    ) -> PinItem {
+        if arePinsHidden {
+            showAllPins()
+        }
+        let resolvedShadow = hasBakedShadow ? false : (isShadowEnabled ?? defaultPinShadowEnabled)
+        let window = PinWindow(
+            content: content,
+            frame: frame,
+            baseSize: baseSize,
+            hasBakedShadow: hasBakedShadow,
+            isShadowEnabled: resolvedShadow
+        )
         window.actionDelegate = self
-        let item = PinItem(content: content, window: window, baseSize: baseSize)
+        let item = PinItem(
+            content: content,
+            window: window,
+            baseSize: baseSize,
+            hasBakedShadow: hasBakedShadow,
+            isShadowEnabled: resolvedShadow
+        )
         items.append(item)
         if ordersWindowsFront {
             window.orderFront(nil)
         }
+        onPinsStateChanged?()
         return item
     }
 
     /// 从剪贴板载荷创建贴图，放置在鼠标所在屏幕中心附近并级联偏移。
     @discardableResult
     func addClipboardPin(payload: PasteboardPinPayload, on screen: NSScreen) -> PinItem {
-        let visibleFrame = screen.visibleFrame
-        let size: CGSize
-        let content: PinContent
+        let resolved = resolveContentAndSize(for: payload, on: screen)
+        let frame = PinGeometry.cascadeFrame(size: resolved.size, in: screen.visibleFrame, cascadeIndex: cascadeIndex)
+        cascadeIndex += 1
+        return addPin(content: resolved.content, frame: frame, baseSize: resolved.size)
+    }
 
+    func resolveContentAndSize(
+        for payload: PasteboardPinPayload,
+        on screen: NSScreen
+    ) -> (content: PinContent, size: CGSize) {
+        let visibleFrame = screen.visibleFrame
         switch payload {
         case let .image(cgImage):
-            content = .image(cgImage)
-            size = PinGeometry.initialImagePointSize(
+            let size = PinGeometry.initialImagePointSize(
                 pixelSize: CGSize(width: cgImage.width, height: cgImage.height),
                 screenScale: screen.backingScaleFactor,
                 visibleFrame: visibleFrame
             )
+            return (.image(cgImage), size)
         case let .color(hex, color):
-            content = .color(hex: hex, color: color)
-            size = CGSize(width: 240, height: 160)
+            return (.color(hex: hex, color: color), CGSize(width: 240, height: 160))
+        case let .richText(richPayload):
+            return (.richText(richPayload), TextCardPinView.preferredSize(for: richPayload, visibleFrame: visibleFrame))
         case let .text(text):
-            content = .text(text)
-            size = TextCardPinView.preferredSize(for: text, visibleFrame: visibleFrame)
+            return (.text(text), TextCardPinView.preferredSize(for: text, visibleFrame: visibleFrame))
         }
-
-        let frame = PinGeometry.cascadeFrame(size: size, in: visibleFrame, cascadeIndex: cascadeIndex)
-        cascadeIndex += 1
-        return addPin(content: content, frame: frame, baseSize: size)
     }
 
-    func closePin(_ item: PinItem) {
+    func closePin(_ item: PinItem, recordForReopen: Bool = true) {
+        guard items.contains(where: { $0.id == item.id }) else { return }
+        if activeAnnotationSession?.item.id == item.id {
+            activeAnnotationSession?.cancel()
+        }
+        if recordForReopen {
+            recordClosedSnapshot(for: item)
+        }
         items.removeAll { $0.id == item.id }
         item.window.actionDelegate = nil
         item.window.orderOut(nil)
         item.window.close()
+        onPinsStateChanged?()
     }
 
-    func closeAll() {
+    func destroyPin(_ item: PinItem) {
+        closePin(item, recordForReopen: false)
+    }
+
+    func closeAll(recordForReopen: Bool = false) {
+        cancelActiveAnnotation()
         let current = items
         items.removeAll()
+        if recordForReopen {
+            for item in current {
+                recordClosedSnapshot(for: item)
+            }
+        }
         for item in current {
             item.window.actionDelegate = nil
             item.window.orderOut(nil)
             item.window.close()
         }
+        arePinsHidden = false
+        onPinsStateChanged?()
     }
 
     /// 恢复所有贴图接收鼠标事件；返回实际恢复的贴图数量（幂等）。
@@ -104,6 +166,7 @@ final class PinManager: PinWindowActionDelegate {
         }
         if restoredCount > 0 {
             onMouseThroughChanged?()
+            onPinsStateChanged?()
         }
         return restoredCount
     }
@@ -119,9 +182,8 @@ final class PinManager: PinWindowActionDelegate {
             let current = item.window.frame
             let clamped = PinGeometry.clampFrame(current, toVisibleScreens: visibleFrames)
             if clamped != current {
-                if current.width > 0, abs(clamped.width - current.width) > 0.5 {
+                if !item.isThumbnailMode, current.width > 0, abs(clamped.width - current.width) > 0.5 {
                     let rawScale = item.scale * (clamped.width / current.width)
-                    // 仅当目标尺寸落在合法缩放范围内时夹紧到 [minScale, maxScale]；屏幕极小时保留实际比例以免后续滚轮跳变。
                     let nextScale = min(max(rawScale, 0.01), PinGeometry.maxScale)
                     item.scale = nextScale
                     item.window.currentScale = nextScale
@@ -131,126 +193,12 @@ final class PinManager: PinWindowActionDelegate {
         }
     }
 
-    // MARK: - PinWindowActionDelegate
-
-    func pinWindowDidRequestClose(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }) else { return }
-        closePin(item)
-    }
-
-    func pinWindowDidRequestCopy(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }),
-              let image = exportableImage(for: item)
-        else { return }
-        onCopyImage?(image, window.frame.size)
-    }
-
-    func pinWindowDidRequestCopyText(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }) else { return }
-        switch item.content {
-        case let .color(hex, _):
-            onCopyText?(hex)
-        case let .text(text):
-            onCopyText?(text)
-        case .image:
-            break
-        }
-    }
-
-    func pinWindowDidRequestSavePNG(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }),
-              let image = exportableImage(for: item)
-        else { return }
-        onSavePNG?(image)
-    }
-
-    func pinWindowDidRequestOCR(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }),
-              case let .image(cgImage) = item.content
-        else { return }
-        let rendered = RenderEngine
-            .renderTransformed(image: cgImage, orientation: item.orientation) ?? cgImage
-        onOCR?(rendered)
-    }
-
-    func pinWindowDidRequestBarcode(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }),
-              case let .image(cgImage) = item.content
-        else { return }
-        let rendered = RenderEngine
-            .renderTransformed(image: cgImage, orientation: item.orientation) ?? cgImage
-        onBarcode?(rendered)
-    }
-
-    private func exportableImage(for item: PinItem) -> CGImage? {
+    func exportableImage(for item: PinItem) -> CGImage? {
         switch item.content {
         case let .image(cgImage):
-            RenderEngine.renderTransformed(image: cgImage, orientation: item.orientation) ?? cgImage
-        case .color, .text:
+            RenderEngine.renderTransformed(image: cgImage, orientation: item.orientation)
+        case .color, .richText, .text:
             item.window.snapshotImage()
         }
-    }
-
-    func pinWindow(_ window: PinWindow, didChangeOpacity opacity: CGFloat) {
-        guard let item = items.first(where: { $0.window === window }) else { return }
-        let clamped = PinGeometry.clampedOpacity(opacity)
-        item.opacity = clamped
-        window.currentOpacity = clamped
-    }
-
-    func pinWindow(_ window: PinWindow, didToggleMouseTransparent enabled: Bool) {
-        guard let item = items.first(where: { $0.window === window }) else { return }
-        item.isMouseTransparent = enabled
-        onMouseThroughChanged?()
-    }
-
-    func pinWindow(_ window: PinWindow, didRotateBy quarterTurnDelta: Int) {
-        guard let item = items.first(where: { $0.window === window }),
-              case .image = item.content
-        else { return }
-        let nextOrientation = item.orientation.rotated(by: quarterTurnDelta)
-        let shouldSwap = abs(quarterTurnDelta) % 2 == 1
-        item.orientation = nextOrientation
-        window.orientation = nextOrientation
-        if shouldSwap {
-            let rotated = PinGeometry.rotatedFrame(currentFrame: window.frame)
-            window.setFrame(rotated, display: true)
-        }
-        window.showHUD("\(nextOrientation.quarterTurns * 90)°")
-    }
-
-    func pinWindowDidFlipHorizontal(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }),
-              case .image = item.content
-        else { return }
-        let nextOrientation = item.orientation.flippedHorizontally()
-        item.orientation = nextOrientation
-        window.orientation = nextOrientation
-        window.showHUD(nextOrientation.isFlippedHorizontal ? "水平翻转" : "恢复水平方向")
-    }
-
-    func pinWindowDidFlipVertical(_ window: PinWindow) {
-        guard let item = items.first(where: { $0.window === window }),
-              case .image = item.content
-        else { return }
-        let nextOrientation = item.orientation.flippedVertically()
-        item.orientation = nextOrientation
-        window.orientation = nextOrientation
-        window.showHUD(nextOrientation.isFlippedVertical ? "垂直翻转" : "恢复垂直方向")
-    }
-
-    func pinWindow(_ window: PinWindow, didZoomToScale scale: CGFloat, anchorInGlobal: CGPoint) {
-        guard let item = items.first(where: { $0.window === window }) else { return }
-        let rotatedBase = PinGeometry.rotatedSize(baseSize: item.baseSize, quarterTurns: item.rotationQuarterTurns)
-        let result = PinGeometry.zoomedFrame(
-            currentFrame: window.frame,
-            baseSize: rotatedBase,
-            currentScale: item.scale,
-            proposedScale: scale,
-            anchorInGlobal: anchorInGlobal
-        )
-        item.scale = result.scale
-        window.currentScale = result.scale
-        window.setFrame(result.frame, display: true)
     }
 }

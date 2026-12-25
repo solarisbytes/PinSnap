@@ -183,6 +183,24 @@ extension CaptureManager {
         var fileCopyImage: CGImage?
     }
 
+    func clearSessionCallbacks(_ session: CaptureSession) {
+        session.onFinish = nil
+        session.onRequestSavePNG = nil
+        session.onRequestQuickSave = nil
+        session.onRequestOCR = nil
+        session.onRequestBarcode = nil
+        session.onRequestScrollCapture = nil
+    }
+
+    func recordHistoryIfValid(session: CaptureSession) {
+        guard let entry = session.makeHistoryEntry() else { return }
+        historyStore.record(entry)
+    }
+
+    func clearHistory() {
+        historyStore.clear()
+    }
+
     func resolveFinishOutcome(session: CaptureSession, reason: CaptureSession.FinishReason) -> FinishOutcome {
         let displayID = activeDisplayID
         let outcome = resolveActionOutcome(session: session, reason: reason)

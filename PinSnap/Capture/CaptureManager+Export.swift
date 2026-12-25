@@ -23,7 +23,7 @@ extension CaptureManager {
         savePNGRequestID &+= 1
         let requestID = savePNGRequestID
         let saveAction: @MainActor (CGImage) async -> ImageSaveResult = savePNGHandler ?? {
-            await self.imageSaveService.savePNGAsync($0)
+            await self.imageSaveService.saveImageWithPanelAsync($0)
         }
         savePNGTask = Task { [weak self, weak session] in
             defer {
@@ -53,10 +53,47 @@ extension CaptureManager {
         session.overlayWindow.makeFirstResponder(session.selectionView)
     }
 
+    func handleQuickSave(from session: CaptureSession) {
+        guard activeSession === session else { return }
+        guard let cropped = session.croppedImage() else {
+            session.selectionView.showHint("无法生成选区图像")
+            return
+        }
+        guard !session.isSaveInProgress else { return }
+        session.isSaveInProgress = true
+        quickSaveRequestID &+= 1
+        let requestID = quickSaveRequestID
+        quickSaveTask?.cancel()
+        let action: @MainActor (CGImage) async -> QuickSaveResult = quickSaveHandler ?? {
+            await self.imageSaveService.quickSaveAsync($0)
+        }
+        quickSaveTask = Task { [weak self, weak session] in
+            defer {
+                if let self, self.quickSaveRequestID == requestID {
+                    self.quickSaveTask = nil
+                }
+            }
+            let result = await action(cropped)
+            guard let self, let session else { return }
+            session.isSaveInProgress = false
+            guard !Task.isCancelled, quickSaveRequestID == requestID else { return }
+            switch result {
+            case let .saved(url):
+                if activeSession === session, !session.isFinished {
+                    session.finish(reason: .savePNG)
+                    onStatusMessage?("已保存 \(url.lastPathComponent)")
+                }
+            case let .needsDirectorySelection(message), let .failed(message):
+                guard activeSession === session, !session.isFinished else { return }
+                session.selectionView.showHint(message, duration: 2.2)
+            }
+        }
+    }
+
     func pinCurrentSelection() {
         guard let session = activeSession else { return }
         guard !session.isSaveInProgress else {
-            onStatusMessage?("正在保存 PNG，请完成或取消后再贴图")
+            onStatusMessage?("正在保存图像，请完成或取消后再贴图")
             return
         }
         session.selectionView.commitActiveTextIfNeeded()
@@ -74,13 +111,30 @@ extension CaptureManager {
             if !success {
                 return "写入剪贴板失败，请重试。"
             }
+            triggerAutoSaveIfNeeded(cropped)
         case .pin:
             let hasBakedShadow = session.selectionView.activeExportStyle.shadowEnabled
             pinManager.addPin(image: cropped, frame: globalRect, hasBakedShadow: hasBakedShadow)
+            triggerAutoSaveIfNeeded(cropped)
         case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
             break
         }
         return nil
+    }
+
+    private func triggerAutoSaveIfNeeded(_ image: CGImage) {
+        let skip = NSEvent.modifierFlags.contains(.option)
+        guard !skip, imageSaveService.savePreferencesStore.load().autoSaveEnabled else { return }
+        Task { [weak self, imageSaveService] in
+            guard let result = await imageSaveService.autoSaveIfEnabledAsync(image, skip: skip),
+                  let self else { return }
+            switch result {
+            case let .saved(url):
+                onStatusMessage?("已自动保存 \(url.lastPathComponent)")
+            case let .needsDirectorySelection(message), let .failed(message):
+                onStatusMessage?(message)
+            }
+        }
     }
 
     func handleOCR(from session: CaptureSession) {

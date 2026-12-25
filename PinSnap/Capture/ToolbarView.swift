@@ -1,8 +1,14 @@
 import AppKit
 
+enum ToolbarMode: Equatable, Sendable {
+    case capture
+    case pinAnnotation
+}
+
 /// 截图选区下方的紧凑浮动工具栏（空间不足时置于上方，始终 clamp 在当前屏幕内）。
 @MainActor
 final class ToolbarView: NSView {
+    let mode: ToolbarMode
     var selectedTool: AnnotationTool = .select { didSet { updateControlStates() } }
     var inspectedAnnotationTool: AnnotationTool? { didSet { updateControlStates() } }
     var selectedColor: SRGBColor = .red { didSet { updateControlStates() } }
@@ -86,7 +92,8 @@ final class ToolbarView: NSView {
     let fontSizes: [CGFloat] = [14, 18, 26]
     let magnifierFactors: [CGFloat] = [2.0, 3.0, 4.0]
 
-    override init(frame frameRect: NSRect) {
+    init(frame frameRect: NSRect, mode: ToolbarMode = .capture) {
+        self.mode = mode
         let initialSize = frameRect.width >= 1 && frameRect.height >= 1
             ? frameRect.size
             : CGSize(width: 800, height: 60)
@@ -94,6 +101,10 @@ final class ToolbarView: NSView {
         loadCustomPalette()
         setupUI()
         updateControlStates()
+    }
+
+    override convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, mode: .capture)
     }
 
     @available(*, unavailable)
@@ -180,6 +191,7 @@ final class ToolbarView: NSView {
         redoButton.isEnabled = false
         stackView.addArrangedSubview(redoButton)
 
+        guard mode == .capture else { return }
         stackView.addArrangedSubview(makeSeparator())
 
         configureTextActionButton(aspectRatioButton, title: "自由", tooltip: "切换选区长宽比锁定")
@@ -199,17 +211,25 @@ final class ToolbarView: NSView {
     }
 
     private func addActionButtons() {
-        addActionIcon(symbol: "text.viewfinder", tooltip: "识别文字 (OCR)", action: #selector(ocrClicked))
-        addActionIcon(symbol: "qrcode.viewfinder", tooltip: "识别二维码 / 条形码", action: #selector(barcodeClicked))
-        configureIconButton(exportStyleButton, symbol: "square.on.square.dashed", tooltip: "导出样式：圆角与阴影")
-        exportStyleButton.target = self
-        exportStyleButton.action = #selector(exportStyleClicked)
-        stackView.addArrangedSubview(exportStyleButton)
-        addActionIcon(symbol: "rectangle.expand.vertical", tooltip: "滚动长截图", action: #selector(scrollCaptureClicked))
-        addActionIcon(symbol: "square.and.arrow.down", tooltip: "保存 PNG (⌘S)", action: #selector(saveClicked))
-        addActionIcon(symbol: "pin.fill", tooltip: "贴图 (F3)", action: #selector(pinClicked))
-        addActionIcon(symbol: "xmark", tooltip: "取消 (Esc)", action: #selector(cancelClicked))
-        let doneBtn = makeIconButton(symbol: "checkmark", tooltip: "复制并完成 (Enter)")
+        if mode == .capture {
+            addActionIcon(symbol: "text.viewfinder", tooltip: "识别文字 (OCR)", action: #selector(ocrClicked))
+            addActionIcon(symbol: "qrcode.viewfinder", tooltip: "识别二维码 / 条形码", action: #selector(barcodeClicked))
+            configureIconButton(exportStyleButton, symbol: "square.on.square.dashed", tooltip: "导出样式：圆角与阴影")
+            exportStyleButton.target = self
+            exportStyleButton.action = #selector(exportStyleClicked)
+            stackView.addArrangedSubview(exportStyleButton)
+            addActionIcon(
+                symbol: "rectangle.expand.vertical",
+                tooltip: "滚动长截图",
+                action: #selector(scrollCaptureClicked)
+            )
+            addActionIcon(symbol: "square.and.arrow.down", tooltip: "保存 PNG (⌘S)", action: #selector(saveClicked))
+            addActionIcon(symbol: "pin.fill", tooltip: "贴图 (F3)", action: #selector(pinClicked))
+        }
+        let cancelTip = mode == .pinAnnotation ? "取消标注 (Esc)" : "取消 (Esc)"
+        let doneTip = mode == .pinAnnotation ? "应用标注 (Enter / Space)" : "复制并完成 (Enter)"
+        addActionIcon(symbol: "xmark", tooltip: cancelTip, action: #selector(cancelClicked))
+        let doneBtn = makeIconButton(symbol: "checkmark", tooltip: doneTip)
         doneBtn.contentTintColor = .systemGreen
         doneBtn.target = self
         doneBtn.action = #selector(doneClicked)

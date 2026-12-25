@@ -2,9 +2,14 @@ import AppKit
 
 @MainActor
 final class ImagePinView: NSView {
-    private let cgImage: CGImage
+    private var cgImage: CGImage
     var orientation: PinOrientation = .identity {
         didSet { needsDisplay = true }
+    }
+
+    func updateImage(_ image: CGImage) {
+        cgImage = image
+        needsDisplay = true
     }
 
     var rotationQuarterTurns: Int {
@@ -118,9 +123,21 @@ private final class PinTextScrollView: NSScrollView {
 final class TextCardPinView: NSView {
     private let scrollView = PinTextScrollView()
     private let textView = NSTextView()
+    private let truncationBanner = NSTextField(labelWithString: "仅显示部分内容，右键可复制完整文本")
 
     init(text: String) {
         super.init(frame: .zero)
+        configureAppearanceAndScrollView(isTruncated: false)
+        textView.string = text
+    }
+
+    init(richText: PinRichTextPayload) {
+        super.init(frame: .zero)
+        configureAppearanceAndScrollView(isTruncated: richText.isTruncated)
+        textView.textStorage?.setAttributedString(RichTextSanitizer.makeAttributedString(from: richText))
+    }
+
+    private func configureAppearanceAndScrollView(isTruncated: Bool) {
         // 固定浅色纸张外观与高对比度深色正文，避免深色模式下动态 .labelColor 变白导致白底白字。
         appearance = NSAppearance(named: .aqua)
         wantsLayer = true
@@ -135,8 +152,7 @@ final class TextCardPinView: NSView {
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
-        scrollView.frame = bounds
-        scrollView.autoresizingMask = [.width, .height]
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         textView.isEditable = false
         textView.isSelectable = false
@@ -144,13 +160,34 @@ final class TextCardPinView: NSView {
         textView.textContainerInset = NSSize(width: 14, height: 12)
         textView.font = NSFont.systemFont(ofSize: 13)
         textView.textColor = NSColor(white: 0.12, alpha: 1.0)
-        textView.string = text
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.textContainer?.widthTracksTextView = true
 
         scrollView.documentView = textView
         addSubview(scrollView)
+
+        truncationBanner.font = .systemFont(ofSize: 10, weight: .medium)
+        truncationBanner.textColor = NSColor(white: 0.35, alpha: 1.0)
+        truncationBanner.alignment = .center
+        truncationBanner.drawsBackground = true
+        truncationBanner.backgroundColor = NSColor(white: 0.93, alpha: 1.0)
+        truncationBanner.isHidden = !isTruncated
+        truncationBanner.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(truncationBanner)
+
+        NSLayoutConstraint.activate([
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            scrollView.bottomAnchor.constraint(
+                equalTo: isTruncated ? truncationBanner.topAnchor : bottomAnchor
+            ),
+            truncationBanner.leadingAnchor.constraint(equalTo: leadingAnchor),
+            truncationBanner.trailingAnchor.constraint(equalTo: trailingAnchor),
+            truncationBanner.bottomAnchor.constraint(equalTo: bottomAnchor),
+            truncationBanner.heightAnchor.constraint(equalToConstant: isTruncated ? 20 : 0)
+        ])
     }
 
     @available(*, unavailable)
@@ -191,6 +228,13 @@ final class TextCardPinView: NSView {
         let width = min(max(ceil(bounding.width) + paddingX, minWidth), maxWidth)
         let height = min(max(ceil(bounding.height) + paddingY, 56), maxHeight)
         return CGSize(width: width, height: height)
+    }
+
+    static func preferredSize(for richText: PinRichTextPayload, visibleFrame: CGRect) -> CGSize {
+        let base = preferredSize(for: richText.plainText, visibleFrame: visibleFrame)
+        let maxHeight = max(visibleFrame.height * 0.7, 120)
+        let extraHeight: CGFloat = richText.isTruncated ? 28 : 12
+        return CGSize(width: base.width, height: min(base.height + extraHeight, maxHeight))
     }
 }
 

@@ -143,6 +143,7 @@ final class TempScreenshotFileStore {
 enum PasteboardPinPayload {
     case image(CGImage)
     case color(hex: String, color: SRGBColor)
+    case richText(PinRichTextPayload)
     case text(String)
 }
 
@@ -165,7 +166,7 @@ final class PasteboardService {
     nonisolated static let maxImageDataByteCount = 128 * 1024 * 1024
     nonisolated static let maxTextByteCount = 48 * 1024
 
-    private let pasteboard: NSPasteboard
+    let pasteboard: NSPasteboard
     private let changeCountProvider: (() -> Int)?
     let tempFileStore: TempScreenshotFileStore
     private(set) var lastReadErrorMessage: String?
@@ -239,13 +240,17 @@ final class PasteboardService {
         return pasteboard.setString(text, forType: .string)
     }
 
-    /// 按优先级读取剪贴板内容：图像 → 合法颜色 hex 文本 → 普通纯文本 → nil。
-    /// 依次按需获取图像表示（避免同时物化 PNG 与大 TIFF）；文本先检查原始字节数再解码字符串。
+    /// 按优先级读取剪贴板内容：图像 → 合法颜色 hex 文本 → 安全富文本 → 普通纯文本 → nil。
+    /// 依次按需获取图像表示（规避访达 file:// 图标 TIFF 误读）；文本先检查原始字节数再解码字符串。
     func readPinPayload() async -> PasteboardPinPayload? {
         lastReadErrorMessage = nil
         let imageResult = await readFirstValidImage()
         if let image = imageResult.image { return .image(image) }
         if Task.isCancelled { return nil }
+        if let fileFailure = imageResult.blockedByFileURLMessage {
+            lastReadErrorMessage = fileFailure
+            return nil
+        }
 
         if let textData = pasteboard.data(forType: .string) {
             guard textData.count <= Self.maxTextByteCount else {
@@ -261,39 +266,21 @@ final class PasteboardService {
                 if let parsed = ColorConversion.parseHex(trimmed) {
                     return .color(hex: parsed.hex, color: parsed.color)
                 }
+                if let richText = readRichTextPayloadIfPresent() {
+                    return .richText(richText)
+                }
                 return .text(string)
             }
+        }
+        if let richText = readRichTextPayloadIfPresent() {
+            return .richText(richText)
         }
         lastReadErrorMessage = imageResult.failureMessage
         return nil
     }
 
-    private func readFirstValidImage() async -> (image: CGImage?, failureMessage: String?) {
-        var lastFailure: String?
-        for type in [NSPasteboard.PasteboardType.png, .tiff] {
-            guard let data = pasteboard.data(forType: type) else { continue }
-            let result = await decodeImageRepresentation(data, isPNG: type == .png)
-            if Task.isCancelled { return (nil, nil) }
-            if let image = result.image { return (image, nil) }
-            lastFailure = result.failureMessage
-        }
-        if let fileData = readOwnTempPNGFileData() {
-            let result = await decodeImageRepresentation(fileData, isPNG: true)
-            if Task.isCancelled { return (nil, nil) }
-            if let image = result.image { return (image, nil) }
-            lastFailure = result.failureMessage
-        }
-        return (nil, lastFailure)
-    }
-
     /// 兼容“复制截图为文件对象”模式：仅允许读取本应用沙盒临时目录内未经过符号链接的 PNG 文件。
-    private func readOwnTempPNGFileData() -> Data? {
-        guard let urls = pasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], urls.count == 1, let candidate = urls.first else {
-            return nil
-        }
+    func readOwnTempPNGFileData(_ candidate: URL) -> Data? {
         let tempDir = tempFileStore.directoryURL.resolvingSymlinksInPath().standardizedFileURL
         let resolvedFile = candidate.resolvingSymlinksInPath().standardizedFileURL
         guard resolvedFile.deletingLastPathComponent().path == tempDir.path,
@@ -308,7 +295,7 @@ final class PasteboardService {
         return try? Data(contentsOf: resolvedFile, options: .mappedIfSafe)
     }
 
-    private func decodeImageRepresentation(
+    func decodeImageRepresentation(
         _ data: Data,
         isPNG: Bool
     ) async -> (image: CGImage?, failureMessage: String?) {

@@ -354,7 +354,7 @@ struct CaptureManagerTests {
         #expect(manager.activeSession === session)
         #expect(!session.isFinished)
         #expect(manager.pinManager.items.isEmpty)
-        #expect(statuses.contains { $0.contains("正在保存 PNG") })
+        #expect(statuses.contains { $0.contains("正在保存") })
 
         let saveTask = manager.savePNGTask
         manager.cancelActiveSession()
