@@ -25,6 +25,15 @@ settings:
     Release:
       # Release 产物不自动注入 get-task-allow（包括 ad hoc 与 CI 的 Release 构建）。
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+      # 关闭 Release 代码覆盖率插桩，避免将含源文件绝对路径的 ___profc_ 符号编入发布二进制。
+      ENABLE_CODE_COVERAGE: NO
+      CLANG_COVERAGE_MAPPING: NO
+      # 剥离调试符号，避免 Release 二进制通过 STABS SO/OSO 记录携带本机构建与源码绝对路径。
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      DEPLOYMENT_POSTPROCESSING: YES
+      COPY_PHASE_STRIP: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: debugging
 
 targets:
   PinSnap:

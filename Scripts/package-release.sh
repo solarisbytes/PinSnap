@@ -62,6 +62,32 @@ verify_app_policy() {
         echo "error: 包内 PinSnapReleaseChannel=$release_channel，应为 YES（否则客户端不会自动检查更新）" >&2
         return 1
     fi
+
+    local binary_path="$app_path/Contents/MacOS/PinSnap"
+    if [[ ! -f "$binary_path" ]]; then
+        echo "error: Release 缺少主二进制：$binary_path" >&2
+        return 1
+    fi
+
+    local has_leaked_path=0
+    if LC_ALL=C grep -a -q -E '/Users/|actions-runners' "$binary_path"; then
+        has_leaked_path=1
+    elif [[ -n "${HOME:-}" && "$HOME" != "/" ]] && LC_ALL=C grep -a -q -F "$HOME/" "$binary_path"; then
+        has_leaked_path=1
+    fi
+    if [[ "$has_leaked_path" -eq 0 ]]; then
+        local nm_output=""
+        nm_output="$(nm -a "$binary_path" 2>/dev/null || true)"
+        if [[ -n "$nm_output" ]] && LC_ALL=C grep -q -E '/Users/|actions-runners' <<< "$nm_output"; then
+            has_leaked_path=1
+        elif [[ -n "$nm_output" && -n "${HOME:-}" && "$HOME" != "/" ]] && LC_ALL=C grep -q -F "$HOME/" <<< "$nm_output"; then
+            has_leaked_path=1
+        fi
+    fi
+    if [[ "$has_leaked_path" -ne 0 ]]; then
+        echo "error: Release 二进制检测到本机路径残留（已阻止打包）" >&2
+        return 1
+    fi
 }
 
 # 内部策略自检入口：供单元测试用命令桩验证正负例，不执行构建。
@@ -172,8 +198,15 @@ with open(sys.argv[1], "w", encoding="utf-8") as handle:
     handle.write("\n")
 PY
 
+DISPLAY_ZIP_PATH="$ZIP_PATH"
+DISPLAY_MANIFEST_PATH="$MANIFEST_PATH"
+if [[ "$OUTPUT_DIR" == "$ROOT_DIR"/* ]]; then
+    DISPLAY_ZIP_PATH="${ZIP_PATH#"$ROOT_DIR"/}"
+    DISPLAY_MANIFEST_PATH="${MANIFEST_PATH#"$ROOT_DIR"/}"
+fi
+
 echo "已生成发布产物："
-echo "  ZIP:      $ZIP_PATH"
-echo "  Manifest: $MANIFEST_PATH"
+echo "  ZIP:      $DISPLAY_ZIP_PATH"
+echo "  Manifest: $DISPLAY_MANIFEST_PATH"
 echo "  SHA256:   $SHA256"
 lipo -archs "$APP_PATH/Contents/MacOS/PinSnap" || true

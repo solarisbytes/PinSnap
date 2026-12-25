@@ -155,6 +155,15 @@ struct ReleasePolicyScriptTests {
         #expect(try runPolicy(
             app: app, root: root, entitlements: valid, archs: "arm64"
         ).status != 0)
+
+        let leakedResult = try runPolicy(
+            app: app,
+            root: root,
+            entitlements: valid,
+            binaryContents: Data("stub /Users/example/project/PinSnap.swift".utf8)
+        )
+        #expect(leakedResult.status != 0)
+        #expect(leakedResult.stderr.contains("本机路径残留"))
     }
 
     private func runPolicy(
@@ -162,8 +171,12 @@ struct ReleasePolicyScriptTests {
         root: URL,
         entitlements: [String: Any],
         signatureFlags: String = "flags=0x2(adhoc)",
-        archs: String = "arm64 x86_64"
+        archs: String = "arm64 x86_64",
+        binaryContents: Data = Data("clean-binary".utf8)
     ) throws -> (status: Int32, stderr: String) {
+        let macOSDir = app.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: macOSDir, withIntermediateDirectories: true)
+        try binaryContents.write(to: macOSDir.appendingPathComponent("PinSnap"))
         let plistURL = root.appendingPathComponent("entitlements-\(UUID().uuidString).plist")
         try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
             .write(to: plistURL)
