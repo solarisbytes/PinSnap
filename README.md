@@ -32,7 +32,7 @@ Install to a custom directory or a specific release:
 curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- "$HOME/Applications"
 
 # Specific release URL
-curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- /Applications "https://github.com/solarisbytes/PinSnap/releases/download/v0.3.1/PinSnap.zip"
+curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- /Applications "https://github.com/solarisbytes/PinSnap/releases/download/v0.3.2/PinSnap.zip"
 ```
 
 You can inspect the installer script before running it: [`Scripts/install-latest.sh`](Scripts/install-latest.sh).
@@ -82,9 +82,9 @@ make help                # List all Make targets (make dev uses an isolated Deri
 
 ## Release & Updates
 
-- **Automated release:** Push a `v*` tag (e.g., `v0.3.1`) or manually trigger the `Release` workflow in GitHub Actions.
+- **Automated release:** Push a `v*` tag (e.g., `v0.3.2`) or manually trigger the `Release` workflow in GitHub Actions.
 - **Homebrew Tap:** Stable releases automatically update [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap) when the `HOMEBREW_TAP_TOKEN` secret is configured.
-- **Local package:** `./Scripts/package-release.sh v0.3.1` (outputs to `.build/ReleasePackage/`).
+- **Local package:** `./Scripts/package-release.sh v0.3.2` (outputs to `.build/ReleasePackage/`).
 - **Versioning:** `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` are the single source of truth; release tags must match, and CI does not override them with tag or run-number values. Debug builds keep `PinSnapReleaseChannel=NO` (manual check); Release builds (including `make install`) and official packages use `YES`.
 - **Update checks:** Release builds check `update.json` automatically; Debug builds only check manually via the menu bar. Click **Download and Install** in the prompt to let the app download the zip, verify the manifest SHA256 and app signature, request write access to the app's folder if needed, and replace and relaunch itself. Nothing is installed silently in the background; browser download remains available as a fallback.
 
