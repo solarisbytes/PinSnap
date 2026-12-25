@@ -80,13 +80,11 @@ make help                # 查看所有 Make 目标（make dev 使用独立的 D
 
 ## 发布与更新
 
-- **自动发布：** 推送 `v*` 标签（如 `v0.2.0`）或在 GitHub Actions 中手动触发 `Release` 工作流，详见 [ADR 0004](docs/adr/0004-github-release-and-periodic-update-check.md)。
+- **自动发布：** 推送 `v*` 标签（如 `v0.2.0`）或在 GitHub Actions 中手动触发 `Release` 工作流。
 - **Homebrew Tap：** 配置 `HOMEBREW_TAP_TOKEN` Secret 后，正式版发布会同步更新 [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap)。
 - **本地打包：** `./Scripts/package-release.sh v0.2.0`（输出到 `.build/ReleasePackage/`）。
 - **检查更新：** 正式版自动检查 `update.json`，本地开发构建仅在菜单栏手动检查。
 
 ## 文档
 
-- [工程规范](docs/ENGINEERING.md)
-- [架构决策记录（ADR）](docs/adr/README.md)
 - [协作指南（AGENTS.md）](AGENTS.md)

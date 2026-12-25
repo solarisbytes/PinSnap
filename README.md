@@ -82,13 +82,11 @@ make help                # List all Make targets (make dev uses an isolated Deri
 
 ## Release & Updates
 
-- **Automated release:** Push a `v*` tag (e.g., `v0.2.0`) or manually trigger the `Release` workflow in GitHub Actions. See [ADR 0004](docs/adr/0004-github-release-and-periodic-update-check.md).
+- **Automated release:** Push a `v*` tag (e.g., `v0.2.0`) or manually trigger the `Release` workflow in GitHub Actions.
 - **Homebrew Tap:** Stable releases automatically update [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap) when the `HOMEBREW_TAP_TOKEN` secret is configured.
 - **Local package:** `./Scripts/package-release.sh v0.2.0` (outputs to `.build/ReleasePackage/`).
 - **Update checks:** Release builds check `update.json` automatically; local dev builds only check manually via the menu bar.
 
 ## Documentation
 
-- [Engineering Guidelines](docs/ENGINEERING.md)
-- [Architecture Decision Records (ADRs)](docs/adr/README.md)
 - [Agent & Contributor Guide](AGENTS.md)

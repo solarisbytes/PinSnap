@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件只说明在本仓库中工作的执行约定。工程、并发与测试规范见 `docs/ENGINEERING.md`，难以逆转的架构决策见 `docs/adr/`。
+本文件说明在本仓库中工作的执行约定。
 
 ## 仓库概览
 
@@ -14,9 +14,8 @@
 ## 开始前
 
 1. 先运行 `git status --short`，保留并避免覆盖用户已有的未提交修改。
-2. 涉及功能行为、界面或交互时，先核对现有源码、测试与 `docs/adr/`；不要只凭历史对话猜测现状。
-3. 涉及目录结构、并发、测试或日志时，阅读 `docs/ENGINEERING.md`。
-4. 修改代码前先确认它属于用户当前要求；不要顺手实现暂缓项或做大范围重构。
+2. 涉及功能行为、界面或交互时，先核对现有源码与测试；不要只凭历史对话猜测现状。
+3. 修改代码前先确认它属于用户当前要求；不要顺手实现暂缓项或做大范围重构。
 
 ## 目录与文件入口
 
@@ -26,8 +25,6 @@
 - `Scripts/`：本地与 CI 共用的校验脚本。
 - `.agents/skills/`：项目本地 skills（同名时优先使用项目版本；含 `release`、`first-principles-audit`、`security-and-hardening`、`delete-comment`）。
 - `.github/workflows/`：CI 与 GitHub Releases 打包发布配置。
-- `docs/ENGINEERING.md`：工程、并发与测试规范。
-- `docs/adr/`：难以逆转的架构与工程决策记录。
 
 新增、移动或删除 Swift 文件，或修改 `project.yml` 后，必须重新生成工程。不要直接手改生成后的 `.pbxproj`。
 
@@ -70,7 +67,7 @@
 ## 测试要求
 
 - 新增纯逻辑必须补对应测试，重点覆盖边界、异常和确定性行为。
-- 新纯逻辑测试可使用 Swift Testing（`@Test`、`#expect`）；AppKit/XCTest 特性场景可使用 XCTest，遵循 `docs/ENGINEERING.md` 的选择原则。
+- 新纯逻辑测试可使用 Swift Testing（`@Test`、`#expect`）；AppKit/XCTest 特性场景可使用 XCTest。
 - 单元测试不得触发真实权限弹窗、污染用户剪贴板、依赖物理多屏布局或使用固定 `sleep` 等待竞态。
 - 测试应相互独立、顺序无关、可重复运行。
 - 当前没有业务 UI 自动化测试；凡无法自动覆盖的权限、窗口层级、多显示器和交互行为，在交付说明中列为“需真机手动验证”，不得宣称已验证通过。
@@ -96,9 +93,7 @@
 
 ## 文档维护边界
 
-- 编码、并发、测试、lint 或签名策略变化：更新 `docs/ENGINEERING.md` 及相关配置文件。
-- 常用脚本或环境准备方式变化：同步更新 `README.md` 和本文件。
-- 新增难以逆转的架构决策时在 `docs/adr/` 新建编号 ADR 并更新其 README 索引。
+- 常用脚本或环境准备方式变化：同步更新 `README.md`、`README.zh-CN.md` 和本文件。
 
 ## 安全与 Git 边界
 
