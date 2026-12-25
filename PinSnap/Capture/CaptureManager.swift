@@ -114,7 +114,6 @@ final class CaptureManager {
             return
         }
         guard permissionService.isGranted else {
-            permissionService.requestAccess()
             onPermissionDenied?()
             return
         }

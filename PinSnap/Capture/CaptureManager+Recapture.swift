@@ -5,7 +5,6 @@ extension CaptureManager {
     func recaptureLastRegion(action: LastRegionAction) {
         guard !hasActiveSession, !isCapturingTransition else { return }
         guard permissionService.isGranted else {
-            permissionService.requestAccess()
             onPermissionDenied?()
             return
         }

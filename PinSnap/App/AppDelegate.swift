@@ -146,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupCaptureCallbacks() {
         captureManager.onPermissionDenied = { [weak self] in
-            // 避免在 Carbon 热键回调栈内与系统权限弹窗叠加同步 runModal。
+            // 避免在 Carbon 热键回调栈内同步运行 NSAlert.runModal。
             DispatchQueue.main.async { [weak self] in
                 self?.showPermissionGuideAlert()
             }

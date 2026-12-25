@@ -143,7 +143,7 @@ struct CaptureManagerTests {
         return manager
     }
 
-    @Test("未授权时请求权限并回调拒绝引导，不启动截图")
+    @Test("未授权时先回调引导弹窗且不提前触发系统权限请求，不启动截图")
     func permissionDeniedStopsBeforeCapture() async {
         let permission = MockPermissionService(isGranted: false)
         let capture = ControlledCaptureService()
@@ -152,8 +152,14 @@ struct CaptureManagerTests {
         manager.onPermissionDenied = { deniedCount += 1 }
 
         manager.startCapture()
-        #expect(permission.requestAccessCallCount == 1)
+        #expect(permission.requestAccessCallCount == 0)
         #expect(deniedCount == 1)
+        #expect(!manager.isCapturingTransition)
+        #expect(await capture.captureCallCount == 0)
+
+        manager.recaptureLastRegion(action: .copy)
+        #expect(permission.requestAccessCallCount == 0)
+        #expect(deniedCount == 2)
         #expect(!manager.isCapturingTransition)
         #expect(await capture.captureCallCount == 0)
     }
