@@ -59,4 +59,41 @@ struct ColorConversionTests {
         #expect(transparentBlack.relativeLuminance > 0.9)
         #expect(ColorConversion.parseHex("#" + String(repeating: "A", count: 1000)) == nil)
     }
+
+    @Test("ColorFormat 支持 5 种格式循环切换及 HSL/HSV 边界与白底合成")
+    func colorFormatConversionsAndEdges() {
+        #expect(ColorFormat.hexUpper.next == .hexLower)
+        #expect(ColorFormat.hexLower.next == .rgb)
+        #expect(ColorFormat.rgb.next == .hsl)
+        #expect(ColorFormat.hsl.next == .hsv)
+        #expect(ColorFormat.hsv.next == .hexUpper)
+
+        #expect(SRGBColor.black.hslComponents == HSLComponents(hue: 0, saturation: 0, lightness: 0))
+        #expect(SRGBColor.black.hsvComponents == HSVComponents(hue: 0, saturation: 0, value: 0))
+        #expect(SRGBColor.white.hslComponents == HSLComponents(hue: 0, saturation: 0, lightness: 100))
+        #expect(SRGBColor.white.hsvComponents == HSVComponents(hue: 0, saturation: 0, value: 100))
+
+        let gray = SRGBColor(red: 0.5, green: 0.5, blue: 0.5)
+        #expect(gray.hslComponents == HSLComponents(hue: 0, saturation: 0, lightness: 50))
+        #expect(gray.hsvComponents == HSVComponents(hue: 0, saturation: 0, value: 50))
+
+        let pureRed = SRGBColor(red: 1, green: 0, blue: 0)
+        #expect(pureRed.formatted(as: .hexUpper) == "#FF0000")
+        #expect(pureRed.formatted(as: .hexLower) == "#ff0000")
+        #expect(pureRed.formatted(as: .rgb) == "RGB(255, 0, 0)")
+        #expect(pureRed.formatted(as: .hsl) == "HSL(0°, 100%, 50%)")
+        #expect(pureRed.formatted(as: .hsv) == "HSV(0°, 100%, 100%)")
+
+        let pureGreen = SRGBColor(red: 0, green: 1, blue: 0)
+        #expect(pureGreen.hslComponents.hue == 120)
+        #expect(pureGreen.hsvComponents.hue == 120)
+
+        let pureBlue = SRGBColor(red: 0, green: 0, blue: 1)
+        #expect(pureBlue.hslComponents.hue == 240)
+        #expect(pureBlue.hsvComponents.hue == 240)
+
+        let semiTransparentBlack = SRGBColor(red: 0, green: 0, blue: 0, alpha: 0)
+        #expect(semiTransparentBlack.formatted(as: .hexUpper, compositeAlphaOverWhite: true) == "#FFFFFF")
+        #expect(semiTransparentBlack.formatted(as: .hexUpper, compositeAlphaOverWhite: false) == "#000000")
+    }
 }

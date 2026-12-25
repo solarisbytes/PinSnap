@@ -3,8 +3,13 @@ import AppKit
 @MainActor
 final class ImagePinView: NSView {
     private let cgImage: CGImage
-    var rotationQuarterTurns: Int = 0 {
+    var orientation: PinOrientation = .identity {
         didSet { needsDisplay = true }
+    }
+
+    var rotationQuarterTurns: Int {
+        get { orientation.quarterTurns }
+        set { orientation.quarterTurns = PinGeometry.normalizedQuarterTurns(newValue) }
     }
 
     init(image: CGImage) {
@@ -27,25 +32,7 @@ final class ImagePinView: NSView {
         context.saveGState()
         defer { context.restoreGState() }
 
-        let turns = PinGeometry.normalizedQuarterTurns(rotationQuarterTurns)
-        let drawSize: CGSize
-        switch turns {
-        case 1:
-            context.translateBy(x: 0, y: bounds.height)
-            context.rotate(by: -.pi / 2)
-            drawSize = CGSize(width: bounds.height, height: bounds.width)
-        case 2:
-            context.translateBy(x: bounds.width, y: bounds.height)
-            context.rotate(by: .pi)
-            drawSize = bounds.size
-        case 3:
-            context.translateBy(x: bounds.width, y: 0)
-            context.rotate(by: .pi / 2)
-            drawSize = CGSize(width: bounds.height, height: bounds.width)
-        default:
-            drawSize = bounds.size
-        }
-
+        let drawSize = PinGeometry.applyOrientation(orientation, in: context, outputSize: bounds.size)
         context.interpolationQuality = .high
         context.draw(cgImage, in: CGRect(origin: .zero, size: drawSize))
     }

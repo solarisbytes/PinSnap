@@ -108,4 +108,35 @@ struct PinGeometryTests {
         #expect(abs(zoomedOut.scale - 0.05) < 0.0001)
         #expect(zoomedOut.frame == CGRect(x: 100, y: 100, width: 50, height: 25))
     }
+
+    @Test("PinOrientation 完整支持旋转与水平/垂直翻转组合交换律")
+    func orientationDihedralGroupComposition() {
+        var orientation = PinOrientation.identity
+        #expect(orientation.isIdentity)
+
+        orientation = orientation.flippedHorizontally()
+        #expect(orientation.isFlippedHorizontal && !orientation.isFlippedVertical)
+        orientation = orientation.flippedHorizontally()
+        #expect(orientation.isIdentity)
+
+        // R_1 ∘ H = V ∘ R_1
+        let flipThenRotate = PinOrientation.identity.flippedHorizontally().rotated(by: 1)
+        let rotateThenFlipV = PinOrientation.identity.rotated(by: 1).flippedVertically()
+        #expect(flipThenRotate == rotateThenFlipV)
+        #expect(flipThenRotate.swapsDimensions)
+
+        // R_3 ∘ V = H ∘ R_3
+        let flipVThenRotateCCW = PinOrientation.identity.flippedVertically().rotated(by: -1)
+        let rotateCCWThenFlipH = PinOrientation.identity.rotated(by: -1).flippedHorizontally()
+        #expect(flipVThenRotateCCW == rotateCCWThenFlipH)
+
+        // 连续旋转 4 次恢复原方向
+        let fullTurn = orientation
+            .flippedHorizontally()
+            .rotated(by: 1)
+            .rotated(by: 1)
+            .rotated(by: 1)
+            .rotated(by: 1)
+        #expect(fullTurn == PinOrientation.identity.flippedHorizontally())
+    }
 }

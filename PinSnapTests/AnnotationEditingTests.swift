@@ -247,6 +247,53 @@ struct AnnotationEditingTests {
         #expect(!panel.isVisible)
     }
 
+    @Test("直线与荧光笔支持命中测试、移动缩放，橡皮擦支持单步撤销/重做")
+    func lineHighlighterAndEraserEditing() {
+        let line = AnnotationItem(kind: .line(start: CGPoint(x: 20, y: 20), end: CGPoint(x: 120, y: 20)))
+        let highlighter = AnnotationItem(
+            kind: .highlighter(points: [CGPoint(x: 30, y: 80), CGPoint(x: 130, y: 80)]),
+            color: .yellow,
+            lineWidth: 4,
+            opacity: 0.4
+        )
+        let rect = AnnotationItem(
+            kind: .rectangle(rect: CGRect(x: 50, y: 120, width: 60, height: 40)),
+            isFilled: true
+        )
+
+        #expect(AnnotationEditing.hitTest(point: CGPoint(x: 70, y: 22), in: [line]) == line.id)
+        #expect(AnnotationEditing.hitTest(point: CGPoint(x: 80, y: 86), in: [highlighter]) == highlighter.id)
+        #expect(AnnotationEditing.hitTestHandle(at: CGPoint(x: 120, y: 20), for: line) == .lineEnd)
+
+        let resizedLine = AnnotationEditing.resized(line, handle: .lineEnd, to: CGPoint(x: 160, y: 40), in: bounds)
+        if case let .line(start, end) = resizedLine.kind {
+            #expect(start == CGPoint(x: 20, y: 20))
+            #expect(end == CGPoint(x: 160, y: 40))
+        } else {
+            Issue.record("期望保持 line 类型")
+        }
+
+        let movedRect = AnnotationEditing.moved(rect, by: CGPoint(x: 10, y: 10), in: bounds)
+        #expect(movedRect.isFilled)
+
+        // 橡皮擦单次拖拽移除多项 -> 仅产生 1 条撤销记录
+        var history = AnnotationHistory(initialAnnotations: [line, highlighter, rect])
+        let baseline = history.annotations
+        let removedLine = history.previewRemove(id: line.id)
+        let removedHighlighter = history.previewRemove(id: highlighter.id)
+        #expect(removedLine)
+        #expect(removedHighlighter)
+        history.commitChange(previousAnnotations: baseline)
+        #expect(history.annotations.count == 1)
+        #expect(history.undoCount == 1)
+        let didUndo = history.undo()
+        #expect(didUndo)
+        #expect(history.annotations.count == 3)
+        let didRedo = history.redo()
+        #expect(didRedo)
+        #expect(history.annotations.count == 1)
+    }
+
     private func makeTinyTestImage() -> CGImage? {
         CGContext(
             data: nil,

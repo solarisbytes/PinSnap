@@ -31,6 +31,8 @@ final class CaptureManager {
     let barcodeService: BarcodeService
     let scrollCaptureCoordinator: ScrollCaptureCoordinator
     let imageSaveService: ImageSaveService
+    let historyStore: CaptureHistoryStore
+    let preferencesStore: CapturePreferencesStore?
 
     private(set) var activeSession: CaptureSession?
     var isCapturingTransition = false
@@ -75,7 +77,9 @@ final class CaptureManager {
         pinManager: PinManager,
         ocrService: OCRService = OCRService(),
         barcodeService: BarcodeService = BarcodeService(),
-        imageSaveService: ImageSaveService = ImageSaveService()
+        imageSaveService: ImageSaveService = ImageSaveService(),
+        preferencesStore: CapturePreferencesStore? = nil,
+        historyStore: CaptureHistoryStore = CaptureHistoryStore()
     ) {
         self.permissionService = permissionService
         self.screenCaptureService = screenCaptureService
@@ -84,6 +88,8 @@ final class CaptureManager {
         self.ocrService = ocrService
         self.barcodeService = barcodeService
         self.imageSaveService = imageSaveService
+        self.preferencesStore = preferencesStore
+        self.historyStore = historyStore
         scrollCaptureCoordinator = ScrollCaptureCoordinator(
             screenCaptureService: screenCaptureService,
             pasteboardService: pasteboardService,
@@ -242,7 +248,9 @@ final class CaptureManager {
             screenFrame: screenFrame,
             image: image,
             magnifierEnabled: isMagnifierEnabled,
-            windowCandidates: windowCandidates
+            windowCandidates: windowCandidates,
+            preferencesStore: preferencesStore,
+            historyStore: historyStore
         )
         session.onFinish = { [weak self] finishedSession, reason in
             self?.handleSessionFinish(finishedSession, reason: reason)
@@ -299,9 +307,21 @@ final class CaptureManager {
     }
 
     func recordLastRegionIfValid(session: CaptureSession, displayID: CGDirectDisplayID) {
-        guard let local = session.selectionView.selectionRect, session.selectionView.hasValidSelection else { return }
+        guard !session.selectionView.isReplayingHistory,
+              let local = session.selectionView.selectionRect,
+              session.selectionView.hasValidSelection
+        else { return }
         let rawGlobal = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: session.screenFrame)
         lastRegion = LastCaptureRegion(displayID: displayID, globalAppKitRect: rawGlobal)
+    }
+
+    func recordHistoryIfValid(session: CaptureSession) {
+        guard let entry = session.makeHistoryEntry() else { return }
+        historyStore.record(entry)
+    }
+
+    func clearHistory() {
+        historyStore.clear()
     }
 
     private func restorePreviousAppFocus() {

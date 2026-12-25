@@ -8,6 +8,42 @@ struct RGBBytes: Equatable, Sendable {
     let blue: Int
 }
 
+struct HSLComponents: Equatable, Sendable {
+    let hue: Int
+    let saturation: Int
+    let lightness: Int
+}
+
+struct HSVComponents: Equatable, Sendable {
+    let hue: Int
+    let saturation: Int
+    let value: Int
+}
+
+enum ColorFormat: String, CaseIterable, Equatable, Sendable {
+    case hexUpper
+    case hexLower
+    case rgb
+    case hsl
+    case hsv
+
+    var next: ColorFormat {
+        let all = Self.allCases
+        let index = all.firstIndex(of: self) ?? 0
+        return all[(index + 1) % all.count]
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .hexUpper: "HEX"
+        case .hexLower: "hex"
+        case .rgb: "RGB"
+        case .hsl: "HSL"
+        case .hsv: "HSV"
+        }
+    }
+}
+
 /// sRGB 颜色值（各分量范围 0...1），作为取色、色卡与标注模型的统一颜色表示。
 struct SRGBColor: Equatable, Sendable {
     var red: CGFloat
@@ -58,24 +94,116 @@ struct SRGBColor: Equatable, Sendable {
         return String(format: "#%02X%02X%02X", bytes.red, bytes.green, bytes.blue)
     }
 
+    /// 格式化为小写 `#rrggbb`。
+    var lowercaseHexString: String {
+        let bytes = rgbBytes
+        return String(format: "#%02x%02x%02x", bytes.red, bytes.green, bytes.blue)
+    }
+
     /// 格式化为 `RGB(r, g, b)`。
     var rgbString: String {
         let bytes = rgbBytes
         return "RGB(\(bytes.red), \(bytes.green), \(bytes.blue))"
     }
 
+    /// 按白底合成后的不透明 sRGB 颜色。
+    var compositedOverWhite: SRGBColor {
+        SRGBColor(
+            red: red * alpha + (1 - alpha),
+            green: green * alpha + (1 - alpha),
+            blue: blue * alpha + (1 - alpha),
+            alpha: 1
+        )
+    }
+
+    /// 标准 sRGB → HSL 整数分量（H: 0...359, S/L: 0...100）。
+    var hslComponents: HSLComponents {
+        let maxC = max(red, green, blue)
+        let minC = min(red, green, blue)
+        let delta = maxC - minC
+        let lightness = (maxC + minC) / 2
+        guard delta > 1e-6 else {
+            return HSLComponents(hue: 0, saturation: 0, lightness: Int((lightness * 100).rounded()))
+        }
+        let saturation = lightness > 0.5 ? delta / (2 - maxC - minC) : delta / (maxC + minC)
+        let hue = Self.computeHueDegrees(red: red, green: green, blue: blue, maxC: maxC, delta: delta)
+        return HSLComponents(
+            hue: hue,
+            saturation: Int((saturation * 100).rounded()),
+            lightness: Int((lightness * 100).rounded())
+        )
+    }
+
+    /// 标准 sRGB → HSV 整数分量（H: 0...359, S/V: 0...100）。
+    var hsvComponents: HSVComponents {
+        let maxC = max(red, green, blue)
+        let minC = min(red, green, blue)
+        let delta = maxC - minC
+        let value = maxC
+        guard delta > 1e-6, maxC > 1e-6 else {
+            return HSVComponents(hue: 0, saturation: 0, value: Int((value * 100).rounded()))
+        }
+        let saturation = delta / maxC
+        let hue = Self.computeHueDegrees(red: red, green: green, blue: blue, maxC: maxC, delta: delta)
+        return HSVComponents(
+            hue: hue,
+            saturation: Int((saturation * 100).rounded()),
+            value: Int((value * 100).rounded())
+        )
+    }
+
+    /// 格式化为 `HSL(h°, s%, l%)`。
+    var hslString: String {
+        let hsl = hslComponents
+        return "HSL(\(hsl.hue)°, \(hsl.saturation)%, \(hsl.lightness)%)"
+    }
+
+    /// 格式化为 `HSV(h°, s%, v%)`。
+    var hsvString: String {
+        let hsv = hsvComponents
+        return "HSV(\(hsv.hue)°, \(hsv.saturation)%, \(hsv.value)%)"
+    }
+
+    func formatted(as format: ColorFormat, compositeAlphaOverWhite: Bool = false) -> String {
+        let target = compositeAlphaOverWhite && alpha < 0.999 ? compositedOverWhite : self
+        return switch format {
+        case .hexUpper: target.hexString
+        case .hexLower: target.lowercaseHexString
+        case .rgb: target.rgbString
+        case .hsl: target.hslString
+        case .hsv: target.hsvString
+        }
+    }
+
     /// 相对亮度（WCAG / ITU-R BT.709 线性化 sRGB），半透明颜色按白底合成后计算，用于决定色卡文字用黑还是白。
     var relativeLuminance: CGFloat {
-        let compositedRed = red * alpha + (1 - alpha)
-        let compositedGreen = green * alpha + (1 - alpha)
-        let compositedBlue = blue * alpha + (1 - alpha)
-        return 0.2126 * Self.linearize(compositedRed)
-            + 0.7152 * Self.linearize(compositedGreen)
-            + 0.0722 * Self.linearize(compositedBlue)
+        let composited = compositedOverWhite
+        return 0.2126 * Self.linearize(composited.red)
+            + 0.7152 * Self.linearize(composited.green)
+            + 0.0722 * Self.linearize(composited.blue)
     }
 
     var contrastingTextColor: NSColor {
         relativeLuminance > 0.179 ? .black : .white
+    }
+
+    private static func computeHueDegrees(
+        red: CGFloat,
+        green: CGFloat,
+        blue: CGFloat,
+        maxC: CGFloat,
+        delta: CGFloat
+    ) -> Int {
+        let rawHue: CGFloat = if maxC == red {
+            ((green - blue) / delta).truncatingRemainder(dividingBy: 6)
+        } else if maxC == green {
+            (blue - red) / delta + 2
+        } else {
+            (red - green) / delta + 4
+        }
+        var degrees = rawHue * 60
+        if degrees < 0 { degrees += 360 }
+        return Int(degrees.rounded()) % 360
     }
 
     private static func linearize(_ channel: CGFloat) -> CGFloat {

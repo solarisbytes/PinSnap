@@ -25,15 +25,26 @@ extension SelectionView {
     func syncToolbarSelectionState() {
         guard let item = selectedAnnotation else {
             toolbarView.inspectedAnnotationTool = nil
+            toolbarView.isShapeFilled = activeShapeFilled
             return
         }
         let tool = AnnotationEditing.tool(for: item)
         toolbarView.inspectedAnnotationTool = tool
+        applyBasicStyleToToolbar(item, tool: tool)
+        applySpecialStyleToToolbar(item, tool: tool)
+        if dragMode == nil { layoutToolbar() }
+    }
+
+    private func applyBasicStyleToToolbar(_ item: AnnotationItem, tool: AnnotationTool) {
         if tool.usesColor { toolbarView.selectedColor = item.color }
         if tool.usesLineWidth { toolbarView.selectedLineWidth = item.lineWidth }
         if tool.usesLineStyle { toolbarView.selectedLineStyle = item.lineStyle }
         if tool.usesArrowStyle { toolbarView.selectedArrowStyle = item.arrowStyle }
+        if tool.usesFillMode { toolbarView.isShapeFilled = item.isFilled }
         if tool.usesOpacity { toolbarView.selectedOpacity = item.opacity }
+    }
+
+    private func applySpecialStyleToToolbar(_ item: AnnotationItem, tool: AnnotationTool) {
         if tool.usesTextStyle {
             toolbarView.isTextBackgroundEnabled = item.textStyle.backgroundColor != nil
             toolbarView.isTextStrokeEnabled = item.textStyle.strokeWidth > 0
@@ -46,7 +57,6 @@ extension SelectionView {
             toolbarView.selectedMagnifierShape = shape
             toolbarView.isMagnifierConnectorEnabled = showConnector
         }
-        if dragMode == nil { layoutToolbar() }
     }
 
     func syncToolbarHistoryState() {
@@ -79,6 +89,7 @@ extension SelectionView {
             if tool != .select {
                 selectedAnnotationID = nil
             }
+            toolbarView.selectedOpacity = tool == .highlighter ? activeHighlighterOpacity : activeOpacity
             layoutToolbar()
             needsDisplay = true
         }
@@ -87,6 +98,8 @@ extension SelectionView {
         toolbarView.onSelectFontSize = { [weak self] fontSize in self?.applyFontSizeChange(fontSize) }
         toolbarView.onSelectLineStyle = { [weak self] style in self?.applyLineStyleChange(style) }
         toolbarView.onSelectArrowStyle = { [weak self] style in self?.applyArrowStyleChange(style) }
+        toolbarView.onToggleShapeFilled = { [weak self] filled in self?.applyShapeFilledChange(filled) }
+        toolbarView.onResetStyles = { [weak self] in self?.resetStylePreferences() }
         toolbarView.onToggleTextBackground = { [weak self] in self?.toggleTextBackground() }
         toolbarView.onToggleTextStroke = { [weak self] in self?.toggleTextStroke() }
         toolbarView.onSelectMagnifierShape = { [weak self] shape in self?.applyMagnifierShapeChange(shape) }
@@ -114,6 +127,7 @@ extension SelectionView {
         toolbarView.onToggleExportStyle = { [weak self] in
             guard let self else { return }
             activeExportStyle = toolbarView.isExportStyleEnabled ? .cardPreset : .none
+            persistCurrentPreferences()
             showHint(toolbarView.isExportStyleEnabled ? "已开启圆角与阴影导出" : "已关闭圆角与阴影导出", duration: 1.2)
         }
         toolbarView.onScrollCapture = { [weak self] in
@@ -138,28 +152,39 @@ extension SelectionView {
     private func applyColorChange(_ color: SRGBColor) {
         activeColor = color
         activeTextField?.textColor = color.nsColor
+        persistCurrentPreferences()
         applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, color: color) }
     }
 
     private func applyLineWidthChange(_ width: CGFloat) {
         activeLineWidth = width
+        persistCurrentPreferences()
         applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, lineWidth: width) }
     }
 
     private func applyFontSizeChange(_ fontSize: CGFloat) {
         activeFontSize = fontSize
         activeTextField?.font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+        persistCurrentPreferences()
         applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, fontSize: fontSize) }
     }
 
     private func applyLineStyleChange(_ style: AnnotationLineStyle) {
         activeLineStyle = style
+        persistCurrentPreferences()
         applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, lineStyle: style) }
     }
 
     private func applyArrowStyleChange(_ style: AnnotationArrowStyle) {
         activeArrowStyle = style
+        persistCurrentPreferences()
         applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, arrowStyle: style) }
+    }
+
+    private func applyShapeFilledChange(_ filled: Bool) {
+        activeShapeFilled = filled
+        persistCurrentPreferences()
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, isFilled: filled) }
     }
 
     private func toggleTextBackground() {
@@ -177,6 +202,7 @@ extension SelectionView {
             } else {
                 activeTextStrokeEnabled = enabled
             }
+            persistCurrentPreferences()
             return
         }
         let bgOn = isBackground ? enabled : (item.textStyle.backgroundColor != nil)
@@ -187,18 +213,25 @@ extension SelectionView {
 
     private func applyMagnifierShapeChange(_ shape: MagnifierShape) {
         activeMagnifierShape = shape
-        applyStyleToSelectedAnnotation { AnnotationEditing.updatedMagnifier($0, shape: shape, in: bounds) }
+        persistCurrentPreferences()
+        applyStyleToSelectedAnnotation { AnnotationEditing.updatedMagnifier($0, shape: shape, in: interactionBounds) }
     }
 
     private func applyMagnifierFactorChange(_ factor: CGFloat) {
         activeMagnifierFactor = factor
-        applyStyleToSelectedAnnotation { AnnotationEditing.updatedMagnifier($0, magnification: factor, in: bounds) }
+        persistCurrentPreferences()
+        applyStyleToSelectedAnnotation {
+            AnnotationEditing.updatedMagnifier($0, magnification: factor, in: interactionBounds)
+        }
     }
 
     private func toggleMagnifierConnector() {
         activeMagnifierConnectorEnabled = toolbarView.isMagnifierConnectorEnabled
+        persistCurrentPreferences()
         let show = activeMagnifierConnectorEnabled
-        applyStyleToSelectedAnnotation { AnnotationEditing.updatedMagnifier($0, showConnector: show, in: bounds) }
+        applyStyleToSelectedAnnotation {
+            AnnotationEditing.updatedMagnifier($0, showConnector: show, in: interactionBounds)
+        }
     }
 
     func cycleAspectRatio() {
@@ -212,6 +245,7 @@ extension SelectionView {
     func toggleSizeUnit() {
         sizeUnit = sizeUnit.toggled
         toolbarView.selectedSizeUnit = sizeUnit
+        persistCurrentPreferences()
         needsDisplay = true
         showHint("尺寸单位：\(sizeUnit.rawValue)", duration: 1.0)
     }

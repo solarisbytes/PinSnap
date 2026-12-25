@@ -92,12 +92,12 @@ extension SelectionView {
                 switch handle {
                 case let .rectHandle(rectHandle):
                     resizeCursor(for: rectHandle).set()
-                case .arrowStart, .arrowEnd:
+                case .lineStart, .lineEnd, .arrowStart, .arrowEnd:
                     NSCursor.crosshair.set()
                 case .magnifierSource:
                     NSCursor.closedHand.set()
                 }
-            case .newSelection, .drawAnnotation:
+            case .newSelection, .drawAnnotation, .eraseAnnotations:
                 NSCursor.crosshair.set()
             }
             return
@@ -196,68 +196,106 @@ extension SelectionView {
         tool: AnnotationTool,
         start: CGPoint,
         end: CGPoint,
-        points: [CGPoint]
+        points: [CGPoint],
+        isShiftPressed: Bool = false
     ) -> AnnotationItem? {
-        let rect = SelectionGeometry.makeRect(from: start, to: end, in: bounds)
-        let hasValidRect = rect.width >= 2 && rect.height >= 2
-        let kind: AnnotationKind?
-
-        switch tool {
-        case .select, .text, .stepCounter:
-            kind = nil
-        case .rectangle:
-            kind = hasValidRect ? .rectangle(rect: rect) : nil
-        case .roundedRectangle:
-            kind = hasValidRect
-                ? .roundedRectangle(rect: rect, cornerRadius: AnnotationEditing.defaultRoundedCornerRadius)
-                : nil
-        case .ellipse:
-            kind = hasValidRect ? .ellipse(rect: rect) : nil
-        case .mosaic:
-            kind = hasValidRect ? .mosaic(rect: rect) : nil
-        case .blur:
-            kind = hasValidRect ? .blur(rect: rect) : nil
-        case .arrow:
-            let clampedStart = SelectionGeometry.clamp(point: start, to: bounds)
-            let clampedEnd = SelectionGeometry.clamp(point: end, to: bounds)
-            kind = hypot(clampedEnd.x - clampedStart.x, clampedEnd.y - clampedStart.y) >= 4
-                ? .arrow(start: clampedStart, end: clampedEnd)
-                : nil
-        case .freehand:
-            let clampedPoints = points.map { SelectionGeometry.clamp(point: $0, to: bounds) }
-            kind = clampedPoints.count >= 2 ? .freehand(points: clampedPoints) : nil
-        case .magnifier:
-            kind = makeMagnifierKind(from: rect)
-        }
-
+        let kind = makeAnnotationKind(
+            tool: tool,
+            start: start,
+            end: end,
+            points: points,
+            isShiftPressed: isShiftPressed
+        )
         return kind.map {
-            AnnotationItem(
+            let itemOpacity = tool == .highlighter ? activeHighlighterOpacity : (tool.usesOpacity ? activeOpacity : 1.0)
+            return AnnotationItem(
                 kind: $0,
                 color: activeColor,
                 lineWidth: activeLineWidth,
-                opacity: tool.usesOpacity ? activeOpacity : 1.0,
+                opacity: itemOpacity,
                 lineStyle: activeLineStyle,
                 arrowStyle: activeArrowStyle,
-                textStyle: tool == .text ? currentTextStyle() : .none
+                textStyle: tool == .text ? currentTextStyle() : .none,
+                isFilled: tool.usesFillMode ? activeShapeFilled : false
             )
         }
     }
 
+    private func makeAnnotationKind(
+        tool: AnnotationTool,
+        start: CGPoint,
+        end: CGPoint,
+        points: [CGPoint],
+        isShiftPressed: Bool
+    ) -> AnnotationKind? {
+        let activeBounds = interactionBounds
+        let rect = SelectionGeometry.constrainedRect(
+            from: start,
+            to: end,
+            in: activeBounds,
+            lockSquare: isShiftPressed && tool.usesFillMode
+        )
+        let validRect = rect.width >= 2 && rect.height >= 2
+        switch tool {
+        case .select, .text, .stepCounter, .eraser: return nil
+        case .rectangle: return validRect ? .rectangle(rect: rect) : nil
+        case .roundedRectangle:
+            return validRect ? .roundedRectangle(
+                rect: rect,
+                cornerRadius: AnnotationEditing.defaultRoundedCornerRadius
+            ) : nil
+        case .ellipse: return validRect ? .ellipse(rect: rect) : nil
+        case .mosaic: return validRect ? .mosaic(rect: rect) : nil
+        case .blur: return validRect ? .blur(rect: rect) : nil
+        case .line, .arrow:
+            return makeLinearAnnotationKind(tool: tool, start: start, end: end, snapAngles: isShiftPressed)
+        case .freehand, .highlighter:
+            let clamped = points.map { SelectionGeometry.clamp(point: $0, to: activeBounds) }
+            guard clamped.count >= 2 else { return nil }
+            return tool == .highlighter ? .highlighter(points: clamped) : .freehand(points: clamped)
+        case .magnifier: return makeMagnifierKind(from: rect)
+        }
+    }
+
+    private func makeLinearAnnotationKind(
+        tool: AnnotationTool,
+        start: CGPoint,
+        end: CGPoint,
+        snapAngles: Bool
+    ) -> AnnotationKind? {
+        let clampedStart = SelectionGeometry.clamp(point: start, to: interactionBounds)
+        let clampedEnd = SelectionGeometry.constrainedLineEnd(
+            from: clampedStart,
+            to: end,
+            in: interactionBounds,
+            snapAngles: snapAngles
+        )
+        guard hypot(clampedEnd.x - clampedStart.x, clampedEnd.y - clampedStart.y) >= 4 else { return nil }
+        return tool == .line ? .line(start: clampedStart, end: clampedEnd) : .arrow(
+            start: clampedStart,
+            end: clampedEnd
+        )
+    }
+
     private func makeMagnifierKind(from rect: CGRect) -> AnnotationKind? {
+        let activeBounds = interactionBounds
         guard rect.width >= 10, rect.height >= 10 else { return nil }
         let requestedFactor = min(max(activeMagnifierFactor, 1.5), 4.0)
-        let maxW = min(260, bounds.width * 0.45)
-        let maxH = min(260, bounds.height * 0.45)
+        let maxW = min(260, activeBounds.width * 0.45)
+        let maxH = min(260, activeBounds.height * 0.45)
         let maxUniformFactor = min(maxW / rect.width, maxH / rect.height)
         let minUniformFactor = max(60 / rect.width, 60 / rect.height)
         let effectiveFactor = max(min(requestedFactor, maxUniformFactor), min(minUniformFactor, maxUniformFactor))
         let targetWidth = rect.width * effectiveFactor
         let targetHeight = rect.height * effectiveFactor
         let candidateX = rect.maxX + 16
-        let originX = candidateX + targetWidth <= bounds.maxX - 8
+        let originX = candidateX + targetWidth <= activeBounds.maxX - 8
             ? candidateX
-            : max(bounds.minX + 8, rect.minX - 16 - targetWidth)
-        let originY = min(max(rect.midY - targetHeight / 2, bounds.minY + 8), bounds.maxY - targetHeight - 8)
+            : max(activeBounds.minX + 8, rect.minX - 16 - targetWidth)
+        let originY = min(
+            max(rect.midY - targetHeight / 2, activeBounds.minY + 8),
+            activeBounds.maxY - targetHeight - 8
+        )
         let targetRect = CGRect(x: originX, y: originY, width: targetWidth, height: targetHeight)
         return .magnifier(
             sourceRect: rect,
@@ -270,43 +308,84 @@ extension SelectionView {
     }
 
     func handleColorPickKey() {
-        let point = convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+        let point = resolvedMagnifierCursorPoint()
+        let override = activeMagnifierSourceOverride()
+        let targetImage = override?.image ?? sourceImage
+        let targetRect = override?.originRect ?? CGRect(origin: .zero, size: screenSize)
+        let relativeCursor = CGPoint(x: point.x - targetRect.minX, y: point.y - targetRect.minY)
+        let sample = MagnifierSampling.resolveSample(
+            cursorLocalPoint: relativeCursor,
+            offsetX: magnifierPixelOffsetX,
+            offsetY: magnifierPixelOffsetY,
+            screenSize: targetRect.size,
+            imagePixelSize: CGSize(width: targetImage.width, height: targetImage.height)
+        )
+        magnifierPixelOffsetX = sample.effectiveOffsetX
+        magnifierPixelOffsetY = sample.effectiveOffsetY
         if isMagnifierEnabled {
-            magnifierView.update(forLocalPoint: point, in: bounds)
+            refreshMagnifier(at: point)
         }
-        let scaleX = imagePixelSize.width / max(screenSize.width, 1)
-        let scaleY = imagePixelSize.height / max(screenSize.height, 1)
-        let pixelX = Int((point.x * scaleX).rounded(.down))
-        let pixelY = Int(((screenSize.height - point.y) * scaleY).rounded(.down))
-        if let color = ColorConversion.sRGBPixelColor(in: sourceImage, x: pixelX, y: pixelY) {
-            onPickColor?(color.hexString)
+        if let color = ColorConversion.sRGBPixelColor(in: targetImage, x: sample.pixelX, y: sample.pixelY) {
+            onPickColor?(color.formatted(as: activeColorFormat))
         }
     }
 
     func moveSelectionWithArrow(keyCode: UInt16, isShiftPressed: Bool) {
         guard let selection = selectionRect else { return }
         let stepPixels: CGFloat = isShiftPressed ? 10 : 1
-        let dxPoints = CoordinateConverter.pointDelta(
-            forPixelDelta: stepPixels,
-            imagePixels: imagePixelSize.width,
-            screenPoints: screenSize.width
-        )
-        let dyPoints = CoordinateConverter.pointDelta(
-            forPixelDelta: stepPixels,
-            imagePixels: imagePixelSize.height,
-            screenPoints: screenSize.height
-        )
+        let step = singlePixelStep(multiplier: stepPixels)
         let delta: CGPoint = switch Int(keyCode) {
-        case kVK_LeftArrow: CGPoint(x: -dxPoints, y: 0)
-        case kVK_RightArrow: CGPoint(x: dxPoints, y: 0)
-        case kVK_UpArrow: CGPoint(x: 0, y: dyPoints)
-        case kVK_DownArrow: CGPoint(x: 0, y: -dyPoints)
+        case kVK_LeftArrow: CGPoint(x: -step.width, y: 0)
+        case kVK_RightArrow: CGPoint(x: step.width, y: 0)
+        case kVK_UpArrow: CGPoint(x: 0, y: step.height)
+        case kVK_DownArrow: CGPoint(x: 0, y: -step.height)
         default: .zero
         }
         guard delta != .zero else { return }
         let proposed = CGPoint(x: selection.origin.x + delta.x, y: selection.origin.y + delta.y)
-        selectionRect = SelectionGeometry.move(rect: selection, proposedOrigin: proposed, in: bounds)
+        selectionRect = SelectionGeometry.move(rect: selection, proposedOrigin: proposed, in: interactionBounds)
         layoutToolbar()
         needsDisplay = true
+    }
+
+    func adjustSelectionEdge(keyCode: UInt16, shrink: Bool) {
+        guard let selection = selectionRect else { return }
+        let direction: SelectionEdgeDirection? = switch Int(keyCode) {
+        case kVK_LeftArrow: .left
+        case kVK_RightArrow: .right
+        case kVK_UpArrow: .up
+        case kVK_DownArrow: .down
+        default: nil
+        }
+        guard let direction else { return }
+        selectionRect = SelectionGeometry.adjustEdge(
+            rect: selection,
+            direction: direction,
+            shrink: shrink,
+            step: singlePixelStep(multiplier: 1),
+            in: interactionBounds,
+            minSize: minSelectionPointSize()
+        )
+        layoutToolbar()
+        needsDisplay = true
+    }
+
+    private func singlePixelStep(multiplier: CGFloat) -> CGSize {
+        let activeScreen = replayState?.baseRect.size ?? screenSize
+        let activePixels = replayState.map {
+            CGSize(width: $0.entry.croppedBaseImage.width, height: $0.entry.croppedBaseImage.height)
+        } ?? imagePixelSize
+        return CGSize(
+            width: CoordinateConverter.pointDelta(
+                forPixelDelta: multiplier,
+                imagePixels: activePixels.width,
+                screenPoints: activeScreen.width
+            ),
+            height: CoordinateConverter.pointDelta(
+                forPixelDelta: multiplier,
+                imagePixels: activePixels.height,
+                screenPoints: activeScreen.height
+            )
+        )
     }
 }

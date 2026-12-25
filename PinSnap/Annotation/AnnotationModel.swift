@@ -6,32 +6,50 @@ enum AnnotationTool: CaseIterable, Sendable {
     case rectangle
     case roundedRectangle
     case ellipse
+    case line
     case arrow
     case freehand
+    case highlighter
     case text
     case stepCounter
     case magnifier
     case mosaic
     case blur
+    case eraser
 
     var usesColor: Bool {
         switch self {
-        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand, .text, .stepCounter, .magnifier: true
-        case .select, .mosaic, .blur: false
+        case .rectangle, .roundedRectangle, .ellipse, .line, .arrow, .freehand,
+             .highlighter, .text, .stepCounter, .magnifier:
+            true
+        case .select, .mosaic, .blur, .eraser:
+            false
         }
     }
 
     var usesLineWidth: Bool {
         switch self {
-        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand: true
-        case .select, .text, .stepCounter, .magnifier, .mosaic, .blur: false
+        case .rectangle, .roundedRectangle, .ellipse, .line, .arrow, .freehand, .highlighter:
+            true
+        case .select, .text, .stepCounter, .magnifier, .mosaic, .blur, .eraser:
+            false
         }
     }
 
     var usesLineStyle: Bool {
         switch self {
-        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand: true
-        case .select, .text, .stepCounter, .magnifier, .mosaic, .blur: false
+        case .rectangle, .roundedRectangle, .ellipse, .line, .arrow, .freehand:
+            true
+        case .select, .highlighter, .text, .stepCounter, .magnifier, .mosaic, .blur, .eraser:
+            false
+        }
+    }
+
+    var usesFillMode: Bool {
+        switch self {
+        case .rectangle, .roundedRectangle, .ellipse: true
+        case .select, .line, .arrow, .freehand, .highlighter, .text, .stepCounter, .magnifier, .mosaic, .blur, .eraser:
+            false
         }
     }
 
@@ -49,8 +67,10 @@ enum AnnotationTool: CaseIterable, Sendable {
 
     var usesOpacity: Bool {
         switch self {
-        case .rectangle, .roundedRectangle, .ellipse, .arrow, .freehand, .text, .stepCounter: true
-        case .select, .magnifier, .mosaic, .blur: false
+        case .rectangle, .roundedRectangle, .ellipse, .line, .arrow, .freehand, .highlighter, .text, .stepCounter:
+            true
+        case .select, .magnifier, .mosaic, .blur, .eraser:
+            false
         }
     }
 
@@ -93,8 +113,10 @@ enum AnnotationKind: Equatable, Sendable {
     case rectangle(rect: CGRect)
     case roundedRectangle(rect: CGRect, cornerRadius: CGFloat)
     case ellipse(rect: CGRect)
+    case line(start: CGPoint, end: CGPoint)
     case arrow(start: CGPoint, end: CGPoint)
     case freehand(points: [CGPoint])
+    case highlighter(points: [CGPoint])
     case text(origin: CGPoint, content: String, fontSize: CGFloat)
     case stepCounter(center: CGPoint, number: Int, radius: CGFloat)
     case magnifier(
@@ -119,6 +141,7 @@ struct AnnotationItem: Equatable, Sendable, Identifiable {
     let lineStyle: AnnotationLineStyle
     let arrowStyle: AnnotationArrowStyle
     let textStyle: AnnotationTextStyle
+    let isFilled: Bool
 
     init(
         id: UUID = UUID(),
@@ -128,7 +151,8 @@ struct AnnotationItem: Equatable, Sendable, Identifiable {
         opacity: CGFloat = 1.0,
         lineStyle: AnnotationLineStyle = .solid,
         arrowStyle: AnnotationArrowStyle = .single,
-        textStyle: AnnotationTextStyle = .none
+        textStyle: AnnotationTextStyle = .none,
+        isFilled: Bool = false
     ) {
         self.id = id
         self.kind = kind
@@ -138,6 +162,7 @@ struct AnnotationItem: Equatable, Sendable, Identifiable {
         self.lineStyle = lineStyle
         self.arrowStyle = arrowStyle
         self.textStyle = textStyle
+        self.isFilled = isFilled
     }
 }
 
@@ -148,6 +173,10 @@ struct AnnotationHistory: Sendable {
     private(set) var annotations: [AnnotationItem] = []
     private var undoStack: [[AnnotationItem]] = []
     private var redoStack: [[AnnotationItem]] = []
+
+    init(initialAnnotations: [AnnotationItem] = []) {
+        annotations = initialAnnotations
+    }
 
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
@@ -194,6 +223,13 @@ struct AnnotationHistory: Sendable {
         pushUndoSnapshot()
         redoStack.removeAll()
         annotations[index] = updated
+        return true
+    }
+
+    @discardableResult
+    mutating func previewRemove(id: UUID) -> Bool {
+        guard let index = annotations.firstIndex(where: { $0.id == id }) else { return false }
+        annotations.remove(at: index)
         return true
     }
 

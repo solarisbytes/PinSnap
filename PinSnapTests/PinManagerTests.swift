@@ -74,6 +74,65 @@ struct PinManagerTests {
         manager.closeAll()
     }
 
+    @Test("贴图水平/垂直翻转仅作用于图像贴图，并同步到复制/保存/OCR/扫码导出")
+    func flipOnlyAppliesToImagePinsAndExportsMatchOrientation() throws {
+        let manager = makeHeadlessPinManager()
+        var pixels: [UInt8] = [
+            255, 0, 0, 255, 0, 0, 255, 255,
+            0, 255, 0, 255, 255, 255, 0, 255
+        ]
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let ctx = try #require(CGContext(
+            data: &pixels,
+            width: 2,
+            height: 2,
+            bitsPerComponent: 8,
+            bytesPerRow: 8,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ))
+        let image = try #require(ctx.makeImage())
+
+        let imagePin = manager.addPin(image: image, frame: CGRect(x: 100, y: 100, width: 40, height: 40))
+        let colorPin = manager.addPin(
+            content: .color(hex: "#FF0000", color: .red),
+            frame: CGRect(x: 200, y: 100, width: 100, height: 80),
+            baseSize: CGSize(width: 100, height: 80)
+        )
+
+        manager.pinWindowDidFlipHorizontal(colorPin.window)
+        manager.pinWindowDidFlipVertical(colorPin.window)
+        #expect(colorPin.orientation == .identity)
+
+        manager.pinWindowDidFlipHorizontal(imagePin.window)
+        #expect(imagePin.isFlippedHorizontal)
+        #expect(imagePin.window.orientation.isFlippedHorizontal)
+
+        var copied: CGImage?
+        var saved: CGImage?
+        var ocrImage: CGImage?
+        var barcodeImage: CGImage?
+        manager.onCopyImage = { img, _ in copied = img }
+        manager.onSavePNG = { saved = $0 }
+        manager.onOCR = { ocrImage = $0 }
+        manager.onBarcode = { barcodeImage = $0 }
+
+        manager.pinWindowDidRequestCopy(imagePin.window)
+        manager.pinWindowDidRequestSavePNG(imagePin.window)
+        manager.pinWindowDidRequestOCR(imagePin.window)
+        manager.pinWindowDidRequestBarcode(imagePin.window)
+
+        let expected = try #require(RenderEngine.renderTransformed(image: image, orientation: imagePin.orientation))
+        let expectedBytes = try #require(expected.dataProvider?.data as Data?)
+        for exported in [copied, saved, ocrImage, barcodeImage] {
+            let unwrapped = try #require(exported)
+            #expect(try #require(unwrapped.dataProvider?.data as Data?) == expectedBytes)
+        }
+        // top-left 应变为原 top-right 蓝色
+        #expect(expectedBytes[0] < 10 && expectedBytes[2] > 240)
+        manager.closeAll()
+    }
+
     @Test("PasteboardService 隔离剪贴板优先级与无效写入保护")
     func pasteboardPriorityAndValidation() async {
         let name = NSPasteboard.Name("io.github.solarisbytes.PinSnap.test.\(UUID().uuidString)")

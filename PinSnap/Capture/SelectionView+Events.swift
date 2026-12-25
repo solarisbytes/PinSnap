@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 
 extension SelectionView {
     override func mouseDown(with event: NSEvent) {
@@ -23,13 +22,12 @@ extension SelectionView {
         window?.makeFirstResponder(self)
         mouseDownPoint = point
         didDragSinceMouseDown = false
-        handleMouseDown(at: point, clickCount: event.clickCount)
+        handleMouseDown(at: point, clickCount: event.clickCount, isShiftPressed: event.modifierFlags.contains(.shift))
     }
 
-    func handleMouseDown(at point: CGPoint, clickCount: Int = 1) {
-        if let current = selectionRect, handleActiveToolMouseDown(at: point, in: current) {
-            return
-        }
+    func handleMouseDown(at point: CGPoint, clickCount: Int = 1, isShiftPressed: Bool = false) {
+        if let current = selectionRect,
+           handleActiveToolMouseDown(at: point, in: current, isShiftPressed: isShiftPressed) { return }
         guard let current = selectionRect else {
             beginNewSelection(at: point)
             return
@@ -41,15 +39,28 @@ extension SelectionView {
         handleSelectionRectMouseDown(at: point, current: current, clickCount: clickCount)
     }
 
-    private func handleActiveToolMouseDown(at point: CGPoint, in current: CGRect) -> Bool {
+    private func handleActiveToolMouseDown(
+        at point: CGPoint,
+        in current: CGRect,
+        isShiftPressed: Bool
+    ) -> Bool {
         guard current.contains(point), activeTool != .select else { return false }
+        if activeTool == .eraser {
+            selectedAnnotationID = nil
+            let baseline = history.annotations
+            if let hitID = AnnotationEditing.hitTest(point: point, in: history.annotations) {
+                history.previewRemove(id: hitID)
+            }
+            beginDragInteraction(.eraseAnnotations(baseline: baseline, lastPoint: point))
+            return true
+        }
         if activeTool == .text {
             selectedAnnotationID = nil
             beginTextInput(at: point)
             return true
         }
         if activeTool == .stepCounter {
-            let clamped = SelectionGeometry.clamp(point: point, to: bounds)
+            let clamped = SelectionGeometry.clamp(point: point, to: interactionBounds)
             history.append(AnnotationItem(
                 kind: .stepCounter(
                     center: clamped,
@@ -65,7 +76,15 @@ extension SelectionView {
             return true
         }
         selectedAnnotationID = nil
-        beginDragInteraction(.drawAnnotation(tool: activeTool, start: point, current: point, points: [point]))
+        beginDragInteraction(
+            .drawAnnotation(
+                tool: activeTool,
+                start: point,
+                current: point,
+                points: [point],
+                isShiftPressed: isShiftPressed
+            )
+        )
         return true
     }
 
@@ -129,59 +148,112 @@ extension SelectionView {
         if let start = mouseDownPoint, hypot(point.x - start.x, point.y - start.y) >= 3 {
             didDragSinceMouseDown = true
         }
-        applyDrag(mode, at: point)
+        applyDrag(mode, at: point, isShiftPressed: event.modifierFlags.contains(.shift))
         updateCursor(for: point)
         needsDisplay = true
     }
 
-    private func applyDrag(_ mode: DragMode, at point: CGPoint) {
+    override func flagsChanged(with event: NSEvent) {
+        if case let .drawAnnotation(tool, start, current, points, _) = dragMode {
+            dragMode = .drawAnnotation(
+                tool: tool,
+                start: start,
+                current: current,
+                points: points,
+                isShiftPressed: event.modifierFlags.contains(.shift)
+            )
+            needsDisplay = true
+        }
+        super.flagsChanged(with: event)
+    }
+
+    private func applyDrag(_ mode: DragMode, at point: CGPoint, isShiftPressed: Bool) {
+        let activeBounds = interactionBounds
+        if applySelectionDrag(mode, at: point, in: activeBounds) { return }
+        switch mode {
+        case let .drawAnnotation(tool, start, _, points, _):
+            var updated = points
+            if tool == .freehand || tool == .highlighter { updated.append(point) }
+            dragMode = .drawAnnotation(
+                tool: tool,
+                start: start,
+                current: point,
+                points: updated,
+                isShiftPressed: isShiftPressed
+            )
+        case let .eraseAnnotations(baseline, lastPoint):
+            eraseAlongSegment(from: lastPoint, to: point)
+            dragMode = .eraseAnnotations(baseline: baseline, lastPoint: point)
+        case let .moveAnnotation(id, startMouse, original, _):
+            let delta = CGPoint(x: point.x - startMouse.x, y: point.y - startMouse.y)
+            history.previewReplace(id: id, with: AnnotationEditing.moved(original, by: delta, in: activeBounds))
+        case let .resizeAnnotation(id, handle, original, _):
+            history.previewReplace(
+                id: id,
+                with: AnnotationEditing.resized(original, handle: handle, to: point, in: activeBounds)
+            )
+        default:
+            break
+        }
+    }
+
+    private func applySelectionDrag(_ mode: DragMode, at point: CGPoint, in activeBounds: CGRect) -> Bool {
         switch mode {
         case let .newSelection(start):
             if didDragSinceMouseDown {
                 hoveredSnapRect = nil
-                selectionRect = SelectionGeometry.makeRect(from: start, to: point, in: bounds)
+                selectionRect = SelectionGeometry.makeRect(from: start, to: point, in: activeBounds)
             }
+            return true
         case let .move(startMouse, originalRect):
             let proposed = CGPoint(
                 x: originalRect.origin.x + (point.x - startMouse.x),
                 y: originalRect.origin.y + (point.y - startMouse.y)
             )
-            selectionRect = SelectionGeometry.move(rect: originalRect, proposedOrigin: proposed, in: bounds)
+            selectionRect = SelectionGeometry.move(rect: originalRect, proposedOrigin: proposed, in: activeBounds)
+            return true
         case let .resize(handle, originalRect):
             selectionRect = SelectionGeometry.resize(
                 rect: originalRect,
                 handle: handle,
                 to: point,
-                in: bounds,
+                in: activeBounds,
                 minSize: minSelectionPointSize(),
                 aspectRatio: aspectRatio
             )
-        case let .drawAnnotation(tool, start, _, points):
-            var updated = points
-            if tool == .freehand { updated.append(point) }
-            dragMode = .drawAnnotation(tool: tool, start: start, current: point, points: updated)
-        case let .moveAnnotation(id, startMouse, original, _):
-            let delta = CGPoint(x: point.x - startMouse.x, y: point.y - startMouse.y)
-            history.previewReplace(id: id, with: AnnotationEditing.moved(original, by: delta, in: bounds))
-        case let .resizeAnnotation(id, handle, original, _):
-            history.previewReplace(
-                id: id,
-                with: AnnotationEditing.resized(original, handle: handle, to: point, in: bounds)
-            )
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func eraseAlongSegment(from start: CGPoint, to end: CGPoint) {
+        let distance = hypot(end.x - start.x, end.y - start.y)
+        let steps = max(1, Int(ceil(distance / 4)))
+        for step in 0 ... steps {
+            let ratio = CGFloat(step) / CGFloat(steps)
+            let sample = CGPoint(x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio)
+            if let hitID = AnnotationEditing.hitTest(point: sample, in: history.annotations) {
+                history.previewRemove(id: hitID)
+            }
         }
     }
 
     func minSelectionPointSize() -> CGSize {
-        CGSize(
+        let activeScreen = replayState?.baseRect.size ?? screenSize
+        let activePixels = replayState.map {
+            CGSize(width: $0.entry.croppedBaseImage.width, height: $0.entry.croppedBaseImage.height)
+        } ?? imagePixelSize
+        return CGSize(
             width: CoordinateConverter.pointDelta(
                 forPixelDelta: 2,
-                imagePixels: imagePixelSize.width,
-                screenPoints: screenSize.width
+                imagePixels: activePixels.width,
+                screenPoints: activeScreen.width
             ),
             height: CoordinateConverter.pointDelta(
                 forPixelDelta: 2,
-                imagePixels: imagePixelSize.height,
-                screenPoints: screenSize.height
+                imagePixels: activePixels.height,
+                screenPoints: activeScreen.height
             )
         )
     }
@@ -191,33 +263,8 @@ extension SelectionView {
             mouseDownPoint = nil
             didDragSinceMouseDown = false
         }
-        if case let .drawAnnotation(tool, start, current, points) = dragMode {
-            if let item = makeAnnotationItem(tool: tool, start: start, end: current, points: points) {
-                history.append(item)
-                syncToolbarHistoryState()
-            }
-            dragMode = nil
-            layoutToolbar()
-            needsDisplay = true
-            return
-        }
-        if case let .moveAnnotation(_, _, _, baseline) = dragMode {
-            history.commitChange(previousAnnotations: baseline)
-            syncToolbarHistoryState()
-            dragMode = nil
-            layoutToolbar()
-            needsDisplay = true
-            return
-        }
-        if case let .resizeAnnotation(_, _, _, baseline) = dragMode {
-            history.commitChange(previousAnnotations: baseline)
-            syncToolbarHistoryState()
-            dragMode = nil
-            layoutToolbar()
-            needsDisplay = true
-            return
-        }
-        if case .newSelection = dragMode, !didDragSinceMouseDown {
+        if finishAnnotationDragIfNeeded() { return }
+        if case .newSelection = dragMode, !didDragSinceMouseDown, !isReplayingHistory {
             let releasePoint = convert(event.locationInWindow, from: nil)
             let snap = hoveredSnapRect
                 ?? WindowSnappingService.hitTestCandidate(at: releasePoint, in: windowCandidates)
@@ -231,6 +278,33 @@ extension SelectionView {
         updateCursor(for: convert(event.locationInWindow, from: nil))
         layoutToolbar()
         needsDisplay = true
+    }
+
+    private func finishAnnotationDragIfNeeded() -> Bool {
+        switch dragMode {
+        case let .drawAnnotation(tool, start, current, points, isShiftPressed):
+            if let item = makeAnnotationItem(
+                tool: tool,
+                start: start,
+                end: current,
+                points: points,
+                isShiftPressed: isShiftPressed
+            ) {
+                history.append(item)
+                syncToolbarHistoryState()
+            }
+        case let .eraseAnnotations(baseline, _),
+             let .moveAnnotation(_, _, _, baseline),
+             let .resizeAnnotation(_, _, _, baseline):
+            history.commitChange(previousAnnotations: baseline)
+            syncToolbarHistoryState()
+        default:
+            return false
+        }
+        dragMode = nil
+        layoutToolbar()
+        needsDisplay = true
+        return true
     }
 
     override func rightMouseDown(with _: NSEvent) {
@@ -251,10 +325,15 @@ extension SelectionView {
 
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if let prev = lastMagnifierCursorPoint, hypot(point.x - prev.x, point.y - prev.y) > 0.01 {
+            magnifierPixelOffsetX = 0
+            magnifierPixelOffsetY = 0
+        }
+        lastMagnifierCursorPoint = point
         updateCursor(for: point)
         let overToolbar = !toolbarView.isHidden && toolbarView.frame.contains(point)
         if isMagnifierEnabled, !overToolbar, activeTextField == nil, !isInlineBarActive, dragMode == nil {
-            magnifierView.update(forLocalPoint: point, in: bounds)
+            refreshMagnifier(at: point)
         } else {
             magnifierView.isHidden = true
         }
@@ -281,91 +360,5 @@ extension SelectionView {
             return true
         }
         return super.performKeyEquivalent(with: event)
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        guard activeTextField == nil else {
-            super.scrollWheel(with: event)
-            return
-        }
-        let targetTool = selectedAnnotation.map { AnnotationEditing.tool(for: $0) } ?? activeTool
-        guard targetTool.usesOpacity else {
-            super.scrollWheel(with: event)
-            return
-        }
-        let rawDelta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.008 : event.scrollingDeltaY * 0.05
-        let hasDelta = abs(rawDelta) > 0.001
-        guard let selected = selectedAnnotation else {
-            guard hasDelta else { return }
-            activeOpacity = clampedOpacity(activeOpacity + rawDelta)
-            toolbarView.selectedOpacity = activeOpacity
-            showOpacityHint(activeOpacity)
-            return
-        }
-        guard hasDelta || event.phase == .ended || event.phase == .cancelled else { return }
-        if opacityScrollBaseline == nil {
-            opacityScrollBaseline = history.annotations
-        }
-        if hasDelta {
-            let nextOpacity = clampedOpacity(selected.opacity + rawDelta)
-            toolbarView.selectedOpacity = nextOpacity
-            history.previewReplace(
-                id: selected.id,
-                with: AnnotationEditing.updatedStyle(selected, opacity: nextOpacity)
-            )
-            showOpacityHint(nextOpacity)
-            needsDisplay = true
-        }
-        scheduleOpacityScrollCommit(for: event)
-    }
-
-    private func clampedOpacity(_ value: CGFloat) -> CGFloat {
-        min(max(value, 0.1), 1.0)
-    }
-
-    private func showOpacityHint(_ opacity: CGFloat) {
-        showHint("标注透明度：\(Int((opacity * 100).rounded()))%", duration: 0.9)
-    }
-
-    private func scheduleOpacityScrollCommit(for event: NSEvent) {
-        opacityScrollCommitWorkItem?.cancel()
-        opacityScrollCommitWorkItem = nil
-        if event.phase == .ended || event.phase == .cancelled {
-            commitPendingOpacityChangeIfNeeded()
-            return
-        }
-        let workItem = DispatchWorkItem { [weak self] in
-            self?.commitPendingOpacityChangeIfNeeded()
-        }
-        opacityScrollCommitWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: workItem)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        let hasAnyColorModifier = !event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
-        switch Int(event.keyCode) {
-        case kVK_Escape:
-            handleEscapeKey()
-        case kVK_Return, kVK_ANSI_KeypadEnter:
-            handleReturnKey()
-        case kVK_ANSI_C where !hasAnyColorModifier && activeTextField == nil && !isInlineBarActive:
-            handleColorPickKey()
-        case kVK_ANSI_U where !hasAnyColorModifier && activeTextField == nil && !isInlineBarActive:
-            toggleSizeUnit()
-        case kVK_Delete, kVK_ForwardDelete:
-            if activeTextField == nil, !isInlineBarActive, selectedAnnotationID != nil {
-                deleteSelectedAnnotation()
-            } else {
-                super.keyDown(with: event)
-            }
-        case kVK_LeftArrow, kVK_RightArrow, kVK_DownArrow, kVK_UpArrow:
-            guard !isInlineBarActive else {
-                super.keyDown(with: event)
-                return
-            }
-            moveSelectionWithArrow(keyCode: event.keyCode, isShiftPressed: event.modifierFlags.contains(.shift))
-        default:
-            super.keyDown(with: event)
-        }
     }
 }

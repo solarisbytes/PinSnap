@@ -22,6 +22,28 @@ enum AnnotationVectorDrawer {
     }
 
     // swiftlint:disable:next function_parameter_count
+    static func drawLine(
+        from start: CGPoint,
+        to end: CGPoint,
+        color: CGColor,
+        lineWidth: CGFloat,
+        lineStyle: AnnotationLineStyle,
+        scale: CGFloat = 1,
+        in context: CGContext
+    ) {
+        guard hypot(end.x - start.x, end.y - start.y) >= 1 else { return }
+        context.saveGState()
+        context.setStrokeColor(color)
+        context.setLineWidth(lineWidth)
+        context.setLineCap(.round)
+        applyLineDash(lineStyle, lineWidth: lineWidth, scale: scale, in: context)
+        context.move(to: start)
+        context.addLine(to: end)
+        context.strokePath()
+        context.restoreGState()
+    }
+
+    // swiftlint:disable:next function_parameter_count
     static func drawArrow(
         from start: CGPoint,
         to end: CGPoint,
@@ -115,6 +137,34 @@ enum AnnotationVectorDrawer {
             }
         }
         context.strokePath()
+        context.restoreGState()
+    }
+
+    static func drawHighlighter(
+        points: [CGPoint],
+        color: CGColor,
+        lineWidth: CGFloat,
+        opacity: CGFloat,
+        in context: CGContext
+    ) {
+        guard let first = points.first else { return }
+        context.saveGState()
+        context.setAlpha(min(max(opacity, 0.1), 1.0))
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        context.setStrokeColor(color)
+        context.setLineWidth(lineWidth)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.move(to: first)
+        if points.count == 1 {
+            context.addLine(to: first)
+        } else {
+            for point in points.dropFirst() {
+                context.addLine(to: point)
+            }
+        }
+        context.strokePath()
+        context.endTransparencyLayer()
         context.restoreGState()
     }
 

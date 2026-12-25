@@ -169,7 +169,7 @@ final class PinManager: PinWindowActionDelegate {
               case let .image(cgImage) = item.content
         else { return }
         let rendered = RenderEngine
-            .renderRotated(image: cgImage, quarterTurns: item.rotationQuarterTurns) ?? cgImage
+            .renderTransformed(image: cgImage, orientation: item.orientation) ?? cgImage
         onOCR?(rendered)
     }
 
@@ -178,14 +178,14 @@ final class PinManager: PinWindowActionDelegate {
               case let .image(cgImage) = item.content
         else { return }
         let rendered = RenderEngine
-            .renderRotated(image: cgImage, quarterTurns: item.rotationQuarterTurns) ?? cgImage
+            .renderTransformed(image: cgImage, orientation: item.orientation) ?? cgImage
         onBarcode?(rendered)
     }
 
     private func exportableImage(for item: PinItem) -> CGImage? {
         switch item.content {
         case let .image(cgImage):
-            RenderEngine.renderRotated(image: cgImage, quarterTurns: item.rotationQuarterTurns) ?? cgImage
+            RenderEngine.renderTransformed(image: cgImage, orientation: item.orientation) ?? cgImage
         case .color, .text:
             item.window.snapshotImage()
         }
@@ -208,15 +208,35 @@ final class PinManager: PinWindowActionDelegate {
         guard let item = items.first(where: { $0.window === window }),
               case .image = item.content
         else { return }
-        let nextTurns = PinGeometry.normalizedQuarterTurns(item.rotationQuarterTurns + quarterTurnDelta)
+        let nextOrientation = item.orientation.rotated(by: quarterTurnDelta)
         let shouldSwap = abs(quarterTurnDelta) % 2 == 1
-        item.rotationQuarterTurns = nextTurns
-        window.rotationQuarterTurns = nextTurns
+        item.orientation = nextOrientation
+        window.orientation = nextOrientation
         if shouldSwap {
             let rotated = PinGeometry.rotatedFrame(currentFrame: window.frame)
             window.setFrame(rotated, display: true)
         }
-        window.showHUD("\(nextTurns * 90)°")
+        window.showHUD("\(nextOrientation.quarterTurns * 90)°")
+    }
+
+    func pinWindowDidFlipHorizontal(_ window: PinWindow) {
+        guard let item = items.first(where: { $0.window === window }),
+              case .image = item.content
+        else { return }
+        let nextOrientation = item.orientation.flippedHorizontally()
+        item.orientation = nextOrientation
+        window.orientation = nextOrientation
+        window.showHUD(nextOrientation.isFlippedHorizontal ? "水平翻转" : "恢复水平方向")
+    }
+
+    func pinWindowDidFlipVertical(_ window: PinWindow) {
+        guard let item = items.first(where: { $0.window === window }),
+              case .image = item.content
+        else { return }
+        let nextOrientation = item.orientation.flippedVertically()
+        item.orientation = nextOrientation
+        window.orientation = nextOrientation
+        window.showHUD(nextOrientation.isFlippedVertical ? "垂直翻转" : "恢复垂直方向")
     }
 
     func pinWindow(_ window: PinWindow, didZoomToScale scale: CGFloat, anchorInGlobal: CGPoint) {

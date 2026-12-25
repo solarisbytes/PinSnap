@@ -1,0 +1,79 @@
+import AppKit
+
+extension SelectionView {
+    func drawScene(in context: CGContext) {
+        var previewAnnotations = history.annotations
+        if let draft = pendingDraftAnnotation() {
+            previewAnnotations.append(draft)
+        }
+        if let replay = replayState {
+            NSColor(white: 0, alpha: 0.55).setFill()
+            NSBezierPath(rect: bounds).fill()
+            replay.baseImageNS.draw(in: replay.baseRect, from: .zero, operation: .sourceOver, fraction: 1)
+            let shifted = previewAnnotations.map {
+                AnnotationEditing.translated(
+                    $0,
+                    by: CGPoint(x: -replay.baseRect.minX, y: -replay.baseRect.minY)
+                )
+            }
+            context.saveGState()
+            context.translateBy(x: replay.baseRect.minX, y: replay.baseRect.minY)
+            AnnotationRenderer.drawAnnotationsForPreview(
+                shifted,
+                in: context,
+                baseImage: replay.entry.croppedBaseImage,
+                screenSize: replay.baseRect.size,
+                patchCache: replay.patchCache
+            )
+            context.restoreGState()
+        } else {
+            backgroundImage.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+            AnnotationRenderer.drawAnnotationsForPreview(
+                previewAnnotations,
+                in: context,
+                baseImage: sourceImage,
+                screenSize: screenSize,
+                patchCache: effectPatchCache
+            )
+        }
+        if let selection = selectionRect, selection.width > 0, selection.height > 0 {
+            drawSelectionMask(for: selection)
+        } else {
+            drawIdleMask()
+        }
+        if let hintText { drawHintBanner(hintText) }
+    }
+
+    private func drawSelectionMask(for selection: CGRect) {
+        let maskPath = NSBezierPath()
+        maskPath.appendRect(bounds)
+        maskPath.appendRect(selection)
+        maskPath.windingRule = .evenOdd
+        NSColor(white: 0, alpha: 0.45).setFill()
+        maskPath.fill()
+        let border = NSBezierPath(rect: selection)
+        border.lineWidth = 1
+        NSColor.white.setStroke()
+        border.stroke()
+        drawHandles(in: selection)
+        drawSizeLabel(for: selection)
+        if let selectedItem = selectedAnnotation { drawAnnotationSelection(for: selectedItem) }
+    }
+
+    private func pendingDraftAnnotation() -> AnnotationItem? {
+        guard case let .drawAnnotation(tool, start, current, points, isShift) = dragMode else { return nil }
+        return makeAnnotationItem(tool: tool, start: start, end: current, points: points, isShiftPressed: isShift)
+    }
+
+    private func drawIdleMask() {
+        NSColor(white: 0, alpha: 0.45).setFill()
+        NSBezierPath(rect: bounds).fill()
+        guard let snap = hoveredSnapRect else { return }
+        let highlight = NSBezierPath(rect: snap)
+        NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
+        highlight.fill()
+        NSColor.controlAccentColor.setStroke()
+        highlight.lineWidth = 2
+        highlight.stroke()
+    }
+}

@@ -222,36 +222,29 @@ enum RenderEngine {
         context.restoreGState()
     }
 
-    /// 按 90° 倍数无损旋转原始图像，用于贴图复制、保存与 OCR。
-    static func renderRotated(image: CGImage, quarterTurns: Int) -> CGImage? {
-        let turns = PinGeometry.normalizedQuarterTurns(quarterTurns)
-        guard turns != 0 else { return image }
+    /// 按旋转与镜像组合无损变换图像，用于贴图复制、保存、OCR 与条码识别。
+    static func renderTransformed(image: CGImage, orientation: PinOrientation) -> CGImage? {
+        guard !orientation.isIdentity else { return image }
 
-        let swapSize = (turns == 1 || turns == 3)
+        let swapSize = orientation.swapsDimensions
         let outWidth = swapSize ? image.height : image.width
         let outHeight = swapSize ? image.width : image.height
         guard let context = makeRGBContext(width: outWidth, height: outHeight, for: image) else {
             return nil
         }
 
-        switch turns {
-        case 1:
-            // 顺时针 90°
-            context.translateBy(x: 0, y: CGFloat(outHeight))
-            context.rotate(by: -.pi / 2)
-        case 2:
-            context.translateBy(x: CGFloat(outWidth), y: CGFloat(outHeight))
-            context.rotate(by: .pi)
-        case 3:
-            // 顺时针 270°（逆时针 90°）
-            context.translateBy(x: CGFloat(outWidth), y: 0)
-            context.rotate(by: .pi / 2)
-        default:
-            break
-        }
-
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let drawSize = PinGeometry.applyOrientation(
+            orientation,
+            in: context,
+            outputSize: CGSize(width: outWidth, height: outHeight)
+        )
+        context.draw(image, in: CGRect(origin: .zero, size: drawSize))
         return context.makeImage()
+    }
+
+    /// 按 90° 倍数无损旋转原始图像，用于贴图复制、保存与 OCR。
+    static func renderRotated(image: CGImage, quarterTurns: Int) -> CGImage? {
+        renderTransformed(image: image, orientation: PinOrientation(quarterTurns: quarterTurns))
     }
 
     /// 保留兼容的 RGB 色彩空间（如 Display P3 / sRGB）；非 RGB 色彩空间回退到 sRGB，避免 CGContext 创建失败。

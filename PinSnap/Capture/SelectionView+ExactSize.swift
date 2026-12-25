@@ -72,9 +72,13 @@ extension SelectionView {
     }
 
     private var exactSizePixelScale: CGSize {
-        CGSize(
-            width: imagePixelSize.width / max(screenSize.width, 1),
-            height: imagePixelSize.height / max(screenSize.height, 1)
+        let activeScreen = replayState?.baseRect.size ?? screenSize
+        let activePixels = replayState.map {
+            CGSize(width: $0.entry.croppedBaseImage.width, height: $0.entry.croppedBaseImage.height)
+        } ?? imagePixelSize
+        return CGSize(
+            width: activePixels.width / max(activeScreen.width, 1),
+            height: activePixels.height / max(activeScreen.height, 1)
         )
     }
 
@@ -122,7 +126,7 @@ extension SelectionView {
         selectionRect = SelectionGeometry.resizedToSize(
             rect: current,
             targetSize: targetPointSize,
-            in: bounds,
+            in: interactionBounds,
             minSize: minSelectionPointSize(),
             pixelScale: sizeUnit == .px ? scale : nil
         )

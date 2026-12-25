@@ -140,7 +140,9 @@ enum AnnotationRenderer {
 
         context.saveGState()
         defer { context.restoreGState() }
-        if AnnotationEditing.tool(for: item).usesOpacity, item.opacity < 0.999 {
+        if case .highlighter = item.kind {
+            // 荧光笔在 transparency layer 内统一应用 opacity，避免双重相乘变淡。
+        } else if AnnotationEditing.tool(for: item).usesOpacity, item.opacity < 0.999 {
             context.setAlpha(min(max(item.opacity, 0.1), 1.0))
         }
 
@@ -179,27 +181,10 @@ enum AnnotationRenderer {
     private static func drawVectorItem(_ item: AnnotationItem, in context: CGContext, scale: CGSize) {
         let avgScale = (scale.width + scale.height) / 2
         let mapPoint = { (point: CGPoint) in CGPoint(x: point.x * scale.width, y: point.y * scale.height) }
+        if drawStrokeVectorItem(item, mapPoint: mapPoint, avgScale: avgScale, in: context) {
+            return
+        }
         switch item.kind {
-        case let .arrow(start, end):
-            AnnotationVectorDrawer.drawArrow(
-                from: mapPoint(start),
-                to: mapPoint(end),
-                color: item.color.cgColor,
-                lineWidth: item.lineWidth * avgScale,
-                lineStyle: item.lineStyle,
-                doubleHeaded: item.arrowStyle == .double,
-                scale: avgScale,
-                in: context
-            )
-        case let .freehand(points):
-            AnnotationVectorDrawer.drawFreehand(
-                points: points.map(mapPoint),
-                color: item.color.cgColor,
-                lineWidth: item.lineWidth * avgScale,
-                lineStyle: item.lineStyle,
-                scale: avgScale,
-                in: context
-            )
         case let .text(origin, content, fontSize):
             AnnotationVectorDrawer.drawText(
                 content,
@@ -224,6 +209,57 @@ enum AnnotationRenderer {
         }
     }
 
+    private static func drawStrokeVectorItem(
+        _ item: AnnotationItem,
+        mapPoint: (CGPoint) -> CGPoint,
+        avgScale: CGFloat,
+        in context: CGContext
+    ) -> Bool {
+        switch item.kind {
+        case let .line(start, end):
+            AnnotationVectorDrawer.drawLine(
+                from: mapPoint(start),
+                to: mapPoint(end),
+                color: item.color.cgColor,
+                lineWidth: item.lineWidth * avgScale,
+                lineStyle: item.lineStyle,
+                scale: avgScale,
+                in: context
+            )
+        case let .arrow(start, end):
+            AnnotationVectorDrawer.drawArrow(
+                from: mapPoint(start),
+                to: mapPoint(end),
+                color: item.color.cgColor,
+                lineWidth: item.lineWidth * avgScale,
+                lineStyle: item.lineStyle,
+                doubleHeaded: item.arrowStyle == .double,
+                scale: avgScale,
+                in: context
+            )
+        case let .freehand(points):
+            AnnotationVectorDrawer.drawFreehand(
+                points: points.map(mapPoint),
+                color: item.color.cgColor,
+                lineWidth: item.lineWidth * avgScale,
+                lineStyle: item.lineStyle,
+                scale: avgScale,
+                in: context
+            )
+        case let .highlighter(points):
+            AnnotationVectorDrawer.drawHighlighter(
+                points: points.map(mapPoint),
+                color: item.color.cgColor,
+                lineWidth: AnnotationEditing.highlighterWidth(for: item.lineWidth) * avgScale,
+                opacity: item.opacity,
+                in: context
+            )
+        default:
+            return false
+        }
+        return true
+    }
+
     // swiftlint:disable:next function_parameter_count
     private static func drawShape(
         _ rect: CGRect,
@@ -234,28 +270,41 @@ enum AnnotationRenderer {
         scale: CGSize
     ) {
         let avgScale = (scale.width + scale.height) / 2
-        let scaledWidth = item.lineWidth * avgScale
-        context.saveGState()
-        context.setStrokeColor(item.color.cgColor)
-        context.setLineWidth(scaledWidth)
-        AnnotationVectorDrawer.applyLineDash(item.lineStyle, lineWidth: scaledWidth, scale: avgScale, in: context)
         let scaled = scaleRect(rect, scaleX: scale.width, scaleY: scale.height)
-        if isEllipse {
-            context.strokeEllipse(in: scaled)
-        } else if let cornerRadius, cornerRadius > 0 {
-            let maxRadius = min(scaled.width, scaled.height) / 2
-            let radius = min(cornerRadius * avgScale, maxRadius)
-            let path = CGPath(roundedRect: scaled, cornerWidth: radius, cornerHeight: radius, transform: nil)
-            context.addPath(path)
-            context.strokePath()
+        context.saveGState()
+        if item.isFilled {
+            context.setFillColor(item.color.cgColor)
+            if isEllipse {
+                context.fillEllipse(in: scaled)
+            } else if let cornerRadius, cornerRadius > 0 {
+                let maxRadius = min(scaled.width, scaled.height) / 2
+                let radius = min(cornerRadius * avgScale, maxRadius)
+                context.addPath(CGPath(roundedRect: scaled, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                context.fillPath()
+            } else {
+                context.fill(scaled)
+            }
         } else {
-            context.setLineJoin(.round)
-            context.stroke(scaled)
+            let scaledWidth = item.lineWidth * avgScale
+            context.setStrokeColor(item.color.cgColor)
+            context.setLineWidth(scaledWidth)
+            AnnotationVectorDrawer.applyLineDash(item.lineStyle, lineWidth: scaledWidth, scale: avgScale, in: context)
+            if isEllipse {
+                context.strokeEllipse(in: scaled)
+            } else if let cornerRadius, cornerRadius > 0 {
+                let maxRadius = min(scaled.width, scaled.height) / 2
+                let radius = min(cornerRadius * avgScale, maxRadius)
+                context.addPath(CGPath(roundedRect: scaled, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                context.strokePath()
+            } else {
+                context.setLineJoin(.round)
+                context.stroke(scaled)
+            }
         }
         context.restoreGState()
     }
 
-    private struct MagnifierDrawSpec {
+    struct MagnifierDrawSpec {
         let sourceRect: CGRect
         let targetRect: CGRect
         let shape: MagnifierShape
@@ -264,91 +313,7 @@ enum AnnotationRenderer {
         let borderColor: CGColor
     }
 
-    private static func drawMagnifier(
-        _ spec: MagnifierDrawSpec,
-        in context: CGContext,
-        effectContext: AnnotationEffectContext,
-        priorRedactions: [(AnnotationEffectMode, CGRect)],
-        forPreview: Bool
-    ) {
-        let stdSource = spec.sourceRect.standardized
-        let stdTarget = spec.targetRect.standardized
-        guard stdSource.width >= 1, stdSource.height >= 1, stdTarget.width >= 4, stdTarget.height >= 4 else { return }
-
-        let sx = forPreview ? 1 : effectContext.scaleX
-        let sy = forPreview ? 1 : effectContext.scaleY
-        let avgScale = (sx + sy) / 2
-        let scaledSource = scaleRect(stdSource, scaleX: sx, scaleY: sy)
-        let scaledTarget = scaleRect(stdTarget, scaleX: sx, scaleY: sy)
-        let corner = min(10 * avgScale, min(scaledTarget.width, scaledTarget.height) * 0.2)
-        let targetPath: CGPath = spec.shape == .circle
-            ? CGPath(ellipseIn: scaledTarget, transform: nil)
-            : CGPath(roundedRect: scaledTarget, cornerWidth: corner, cornerHeight: corner, transform: nil)
-
-        if spec.showConnector {
-            drawMagnifierConnector(
-                from: scaledSource,
-                to: scaledTarget,
-                color: spec.borderColor,
-                scale: avgScale,
-                in: context
-            )
-        }
-        if let cropped = croppedMagnifierImage(
-            stdSource: stdSource,
-            effectContext: effectContext,
-            priorRedactions: priorRedactions
-        ) {
-            context.saveGState()
-            context.addPath(targetPath)
-            context.clip()
-            context.interpolationQuality = .none
-            context.draw(cropped, in: scaledTarget)
-            context.restoreGState()
-        }
-        if spec.showBorder {
-            drawMagnifierBorder(
-                targetPath: targetPath, sourceRect: scaledSource, color: spec.borderColor, scale: avgScale, in: context
-            )
-        }
-    }
-
-    private static func drawMagnifierConnector(
-        from sourceRect: CGRect,
-        to targetRect: CGRect,
-        color: CGColor,
-        scale: CGFloat,
-        in context: CGContext
-    ) {
-        context.saveGState()
-        context.setStrokeColor(color)
-        context.setLineWidth(max(1.5, 1.8 * scale))
-        context.setLineDash(phase: 0, lengths: [5 * scale, 4 * scale])
-        context.move(to: CGPoint(x: sourceRect.midX, y: sourceRect.midY))
-        context.addLine(to: CGPoint(x: targetRect.midX, y: targetRect.midY))
-        context.strokePath()
-        context.restoreGState()
-    }
-
-    private static func drawMagnifierBorder(
-        targetPath: CGPath,
-        sourceRect: CGRect,
-        color: CGColor,
-        scale: CGFloat,
-        in context: CGContext
-    ) {
-        context.saveGState()
-        context.setStrokeColor(color)
-        context.setLineWidth(max(1.5, 2.2 * scale))
-        context.addPath(targetPath)
-        context.strokePath()
-        context.setLineWidth(max(1, 1.2 * scale))
-        context.setLineDash(phase: 0, lengths: [3 * scale, 3 * scale])
-        context.stroke(sourceRect)
-        context.restoreGState()
-    }
-
-    private static func scaleRect(_ rect: CGRect, scaleX: CGFloat, scaleY: CGFloat) -> CGRect {
+    static func scaleRect(_ rect: CGRect, scaleX: CGFloat, scaleY: CGFloat) -> CGRect {
         let standardized = rect.standardized
         return CGRect(
             x: standardized.minX * scaleX,

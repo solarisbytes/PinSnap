@@ -11,6 +11,7 @@ final class ToolbarView: NSView {
     var selectedOpacity: CGFloat = 1.0 { didSet { updateControlStates() } }
     var selectedLineStyle: AnnotationLineStyle = .solid { didSet { updateControlStates() } }
     var selectedArrowStyle: AnnotationArrowStyle = .single { didSet { updateControlStates() } }
+    var isShapeFilled = false { didSet { updateControlStates() } }
     var isTextBackgroundEnabled = false { didSet { updateControlStates() } }
     var isTextStrokeEnabled = false { didSet { updateControlStates() } }
     var selectedMagnifierShape: MagnifierShape = .circle { didSet { updateControlStates() } }
@@ -28,6 +29,8 @@ final class ToolbarView: NSView {
     var onSelectFontSize: ((CGFloat) -> Void)?
     var onSelectLineStyle: ((AnnotationLineStyle) -> Void)?
     var onSelectArrowStyle: ((AnnotationArrowStyle) -> Void)?
+    var onToggleShapeFilled: ((Bool) -> Void)?
+    var onResetStyles: (() -> Void)?
     var onToggleTextBackground: (() -> Void)?
     var onToggleTextStroke: (() -> Void)?
     var onSelectMagnifierShape: ((MagnifierShape) -> Void)?
@@ -65,6 +68,8 @@ final class ToolbarView: NSView {
     let widthSegment = NSSegmentedControl()
     let lineStyleSegment = NSSegmentedControl()
     let arrowStyleSegment = NSSegmentedControl()
+    let fillModeSegment = NSSegmentedControl()
+    let resetStyleButton = NSButton()
     let fontSegment = NSSegmentedControl()
     let textBackgroundButton = NSButton()
     let textStrokeButton = NSButton()
@@ -134,16 +139,19 @@ final class ToolbarView: NSView {
 
         let toolSpecs: [ToolSpec] = [
             .init(tool: .select, symbol: "cursorarrow", tooltip: "选择 / 移动选区"),
-            .init(tool: .rectangle, symbol: "rectangle", tooltip: "矩形"),
-            .init(tool: .roundedRectangle, symbol: "rectangle.roundedtop", tooltip: "圆角矩形"),
-            .init(tool: .ellipse, symbol: "circle", tooltip: "椭圆"),
-            .init(tool: .arrow, symbol: "arrow.up.right", tooltip: "箭头"),
+            .init(tool: .rectangle, symbol: "rectangle", tooltip: "矩形（按住 Shift 绘制正方形）"),
+            .init(tool: .roundedRectangle, symbol: "rectangle.roundedtop", tooltip: "圆角矩形（Shift 正方形）"),
+            .init(tool: .ellipse, symbol: "circle", tooltip: "椭圆（Shift 正圆）"),
+            .init(tool: .line, symbol: "line.diagonal", tooltip: "直线（Shift 吸附 45°）"),
+            .init(tool: .arrow, symbol: "arrow.up.right", tooltip: "箭头（Shift 吸附 45°）"),
             .init(tool: .freehand, symbol: "pencil", tooltip: "画笔"),
+            .init(tool: .highlighter, symbol: "highlighter", tooltip: "荧光笔 / 高亮"),
             .init(tool: .text, symbol: "textformat", tooltip: "文字"),
             .init(tool: .stepCounter, symbol: "1.circle", tooltip: "序号标注"),
             .init(tool: .magnifier, symbol: "magnifyingglass.circle", tooltip: "放大镜标注"),
             .init(tool: .mosaic, symbol: "checkerboard.rectangle", tooltip: "马赛克"),
-            .init(tool: .blur, symbol: "aqi.medium", tooltip: "高斯模糊")
+            .init(tool: .blur, symbol: "aqi.medium", tooltip: "高斯模糊"),
+            .init(tool: .eraser, symbol: "eraser", tooltip: "橡皮擦（点击/划过删除标注）")
         ]
         for spec in toolSpecs {
             let button = makeIconButton(symbol: spec.symbol, tooltip: spec.tooltip)

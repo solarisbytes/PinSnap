@@ -12,6 +12,8 @@ protocol PinWindowActionDelegate: AnyObject {
     func pinWindow(_ window: PinWindow, didChangeOpacity opacity: CGFloat)
     func pinWindow(_ window: PinWindow, didToggleMouseTransparent enabled: Bool)
     func pinWindow(_ window: PinWindow, didRotateBy quarterTurnDelta: Int)
+    func pinWindowDidFlipHorizontal(_ window: PinWindow)
+    func pinWindowDidFlipVertical(_ window: PinWindow)
     func pinWindow(_ window: PinWindow, didZoomToScale scale: CGFloat, anchorInGlobal: CGPoint)
 }
 
@@ -24,12 +26,17 @@ final class PinWindow: NSPanel {
         didSet { alphaValue = currentOpacity }
     }
 
-    var rotationQuarterTurns: Int = 0 {
+    var orientation: PinOrientation = .identity {
         didSet {
             if let imageView = pinContentView as? ImagePinView {
-                imageView.rotationQuarterTurns = rotationQuarterTurns
+                imageView.orientation = orientation
             }
         }
+    }
+
+    var rotationQuarterTurns: Int {
+        get { orientation.quarterTurns }
+        set { orientation.quarterTurns = PinGeometry.normalizedQuarterTurns(newValue) }
     }
 
     private let pinContentView: NSView
@@ -118,6 +125,8 @@ final class PinWindow: NSPanel {
         if case .image = contentKind {
             menu.addItem(makeMenuItem("逆时针旋转 90° (1)", action: #selector(rotateCCWClicked)))
             menu.addItem(makeMenuItem("顺时针旋转 90° (2)", action: #selector(rotateCWClicked)))
+            menu.addItem(makeMenuItem("水平翻转 (3)", action: #selector(flipHorizontalClicked)))
+            menu.addItem(makeMenuItem("垂直翻转 (4)", action: #selector(flipVerticalClicked)))
         }
         menu.addItem(.separator())
         menu.addItem(makeMenuItem("开启鼠标穿透", action: #selector(enableMouseThrough)))
@@ -180,20 +189,25 @@ final class PinWindow: NSPanel {
         switch Int(event.keyCode) {
         case kVK_Escape:
             actionDelegate?.pinWindowDidRequestClose(self)
-        case kVK_ANSI_1:
-            if case .image = contentKind {
-                actionDelegate?.pinWindow(self, didRotateBy: -1)
-            }
-        case kVK_ANSI_2:
-            if case .image = contentKind {
-                actionDelegate?.pinWindow(self, didRotateBy: 1)
-            }
+        case kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4:
+            handleImageTransformKey(Int(event.keyCode))
         case kVK_ANSI_Minus:
             decreaseOpacity()
         case kVK_ANSI_Equal:
             increaseOpacity()
         default:
             super.keyDown(with: event)
+        }
+    }
+
+    private func handleImageTransformKey(_ keyCode: Int) {
+        guard case .image = contentKind else { return }
+        switch keyCode {
+        case kVK_ANSI_1: actionDelegate?.pinWindow(self, didRotateBy: -1)
+        case kVK_ANSI_2: actionDelegate?.pinWindow(self, didRotateBy: 1)
+        case kVK_ANSI_3: actionDelegate?.pinWindowDidFlipHorizontal(self)
+        case kVK_ANSI_4: actionDelegate?.pinWindowDidFlipVertical(self)
+        default: break
         }
     }
 
@@ -230,6 +244,10 @@ final class PinWindow: NSPanel {
     private func rotateCCWClicked() { actionDelegate?.pinWindow(self, didRotateBy: -1) }
     @objc
     private func rotateCWClicked() { actionDelegate?.pinWindow(self, didRotateBy: 1) }
+    @objc
+    private func flipHorizontalClicked() { actionDelegate?.pinWindowDidFlipHorizontal(self) }
+    @objc
+    private func flipVerticalClicked() { actionDelegate?.pinWindowDidFlipVertical(self) }
 
     @objc
     private func enableMouseThrough() {

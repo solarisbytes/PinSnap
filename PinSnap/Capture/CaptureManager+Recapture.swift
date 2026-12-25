@@ -88,6 +88,11 @@ extension CaptureManager {
             onCaptureError?("无法裁剪上次选区。")
             return
         }
+        historyStore.record(CaptureHistoryEntry(
+            croppedBaseImage: cropped,
+            localSelectionRect: localRect,
+            globalSelectionRect: region.globalAppKitRect
+        ))
         switch action {
         case .copy:
             if isCopyAsFileEnabled {
@@ -185,6 +190,9 @@ extension CaptureManager {
         case .cancel, .colorPick:
             break
         case .copy, .pin, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
+            if reason != .scrollCapture {
+                recordHistoryIfValid(session: session)
+            }
             if let displayID { recordLastRegionIfValid(session: session, displayID: displayID) }
         }
         return outcome

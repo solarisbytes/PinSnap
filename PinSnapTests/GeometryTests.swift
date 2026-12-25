@@ -192,4 +192,90 @@ struct GeometryTests {
         #expect(tinyClamped.width == 2)
         #expect(tinyClamped.height == 2)
     }
+
+    @Test("adjustEdge 支持四方向扩缩并严格钳制在屏幕边界与最小尺寸内")
+    func adjustEdgeBoundsAndMinSize() {
+        let initial = CGRect(x: 100, y: 100, width: 200, height: 150)
+        let step = CGSize(width: 10, height: 5)
+        let minSize = CGSize(width: 20, height: 20)
+
+        let expandLeft = SelectionGeometry.adjustEdge(
+            rect: initial,
+            direction: .left,
+            shrink: false,
+            step: step,
+            in: bounds,
+            minSize: minSize
+        )
+        #expect(expandLeft == CGRect(x: 90, y: 100, width: 210, height: 150))
+
+        let shrinkRight = SelectionGeometry.adjustEdge(
+            rect: initial,
+            direction: .right,
+            shrink: true,
+            step: step,
+            in: bounds,
+            minSize: minSize
+        )
+        #expect(shrinkRight == CGRect(x: 100, y: 100, width: 190, height: 150))
+
+        let expandUpClamped = SelectionGeometry.adjustEdge(
+            rect: CGRect(x: 100, y: 700, width: 200, height: 98),
+            direction: .up,
+            shrink: false,
+            step: step,
+            in: bounds,
+            minSize: minSize
+        )
+        #expect(expandUpClamped.maxY == bounds.maxY)
+
+        let shrinkDownClamped = SelectionGeometry.adjustEdge(
+            rect: CGRect(x: 100, y: 100, width: 200, height: 22),
+            direction: .down,
+            shrink: true,
+            step: step,
+            in: bounds,
+            minSize: minSize
+        )
+        #expect(shrinkDownClamped.height == minSize.height)
+        #expect(shrinkDownClamped.maxY == 122)
+    }
+
+    @Test("Shift 约束支持正方形四象限与直线/箭头 45° 吸附及边界截断")
+    func shiftConstraintsForShapesAndLines() {
+        let start = CGPoint(x: 200, y: 200)
+        let sqNE = SelectionGeometry.constrainedRect(
+            from: start,
+            to: CGPoint(x: 340, y: 260),
+            in: bounds,
+            lockSquare: true
+        )
+        #expect(sqNE == CGRect(x: 200, y: 200, width: 140, height: 140))
+
+        let sqSW = SelectionGeometry.constrainedRect(
+            from: start,
+            to: CGPoint(x: 120, y: 50),
+            in: bounds,
+            lockSquare: true
+        )
+        #expect(sqSW == CGRect(x: 50, y: 50, width: 150, height: 150))
+
+        let snappedH = SelectionGeometry.constrainedLineEnd(
+            from: start,
+            to: CGPoint(x: 320, y: 210),
+            in: bounds,
+            snapAngles: true
+        )
+        #expect(abs(snappedH.y - start.y) < 0.001)
+        #expect(snappedH.x > start.x)
+
+        let snappedDiag = SelectionGeometry.constrainedLineEnd(
+            from: CGPoint(x: 950, y: 750),
+            to: CGPoint(x: 1100, y: 920),
+            in: bounds,
+            snapAngles: true
+        )
+        #expect(snappedDiag.x <= bounds.maxX && snappedDiag.y <= bounds.maxY)
+        #expect(abs((snappedDiag.x - 950) - (snappedDiag.y - 750)) < 0.01)
+    }
 }

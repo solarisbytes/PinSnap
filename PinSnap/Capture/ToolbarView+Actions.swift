@@ -78,6 +78,17 @@ extension ToolbarView {
     }
 
     @objc
+    func fillModeChanged(_ sender: NSSegmentedControl) {
+        isShapeFilled = sender.selectedSegment == 1
+        onToggleShapeFilled?(isShapeFilled)
+    }
+
+    @objc
+    func resetStylesClicked() {
+        onResetStyles?()
+    }
+
+    @objc
     func fontChanged(_ sender: NSSegmentedControl) {
         let idx = sender.selectedSegment
         guard idx >= 0, idx < fontSizes.count else { return }

@@ -1,7 +1,57 @@
 import CoreGraphics
 import Foundation
 
-/// 贴图窗口缩放、旋转、透明度与跨屏位置约束的纯几何计算模块。
+/// 贴图视觉方向（先按顺时针 90° 旋转 quarterTurns 次，再在输出视觉空间施加水平/垂直翻转）。
+struct PinOrientation: Equatable, Sendable {
+    var quarterTurns: Int
+    var isFlippedHorizontal: Bool
+    var isFlippedVertical: Bool
+
+    static let identity = PinOrientation(quarterTurns: 0, isFlippedHorizontal: false, isFlippedVertical: false)
+
+    init(quarterTurns: Int = 0, isFlippedHorizontal: Bool = false, isFlippedVertical: Bool = false) {
+        self.quarterTurns = PinGeometry.normalizedQuarterTurns(quarterTurns)
+        self.isFlippedHorizontal = isFlippedHorizontal
+        self.isFlippedVertical = isFlippedVertical
+    }
+
+    var isIdentity: Bool {
+        quarterTurns == 0 && !isFlippedHorizontal && !isFlippedVertical
+    }
+
+    var swapsDimensions: Bool {
+        quarterTurns == 1 || quarterTurns == 3
+    }
+
+    func flippedHorizontally() -> PinOrientation {
+        PinOrientation(
+            quarterTurns: quarterTurns,
+            isFlippedHorizontal: !isFlippedHorizontal,
+            isFlippedVertical: isFlippedVertical
+        )
+    }
+
+    func flippedVertically() -> PinOrientation {
+        PinOrientation(
+            quarterTurns: quarterTurns,
+            isFlippedHorizontal: isFlippedHorizontal,
+            isFlippedVertical: !isFlippedVertical
+        )
+    }
+
+    /// 旋转时同步交换翻转轴（R±90° ∘ H = V ∘ R±90°），保证用户视角下的叠加方向一致。
+    func rotated(by quarterTurnDelta: Int) -> PinOrientation {
+        let nextTurns = PinGeometry.normalizedQuarterTurns(quarterTurns + quarterTurnDelta)
+        let shouldSwapFlips = abs(quarterTurnDelta) % 2 == 1
+        return PinOrientation(
+            quarterTurns: nextTurns,
+            isFlippedHorizontal: shouldSwapFlips ? isFlippedVertical : isFlippedHorizontal,
+            isFlippedVertical: shouldSwapFlips ? isFlippedHorizontal : isFlippedVertical
+        )
+    }
+}
+
+/// 贴图窗口缩放、旋转、镜像、透明度与跨屏位置约束的纯几何计算模块。
 enum PinGeometry {
     static let minScale: CGFloat = 0.1
     static let maxScale: CGFloat = 10.0
@@ -77,6 +127,41 @@ enum PinGeometry {
             return CGSize(width: baseSize.height, height: baseSize.width)
         }
         return baseSize
+    }
+
+    /// 预览与导出共用的方向变换（在输出矩形内先施加视觉水平/垂直镜像，再施加旋转），返回源图绘制尺寸。
+    static func applyOrientation(
+        _ orientation: PinOrientation,
+        in context: CGContext,
+        outputSize: CGSize
+    ) -> CGSize {
+        if orientation.isFlippedHorizontal {
+            context.translateBy(x: outputSize.width, y: 0)
+            context.scaleBy(x: -1, y: 1)
+        }
+        if orientation.isFlippedVertical {
+            context.translateBy(x: 0, y: outputSize.height)
+            context.scaleBy(x: 1, y: -1)
+        }
+        let turns = normalizedQuarterTurns(orientation.quarterTurns)
+        switch turns {
+        case 1:
+            // 顺时针 90°
+            context.translateBy(x: 0, y: outputSize.height)
+            context.rotate(by: -.pi / 2)
+            return CGSize(width: outputSize.height, height: outputSize.width)
+        case 2:
+            context.translateBy(x: outputSize.width, y: outputSize.height)
+            context.rotate(by: .pi)
+            return outputSize
+        case 3:
+            // 顺时针 270°（逆时针 90°）
+            context.translateBy(x: outputSize.width, y: 0)
+            context.rotate(by: .pi / 2)
+            return CGSize(width: outputSize.height, height: outputSize.width)
+        default:
+            return outputSize
+        }
     }
 
     /// 剪贴板图像的初始 point 尺寸：按屏幕 scale 换算，并限制在可视区域 80% 以内，保持宽高比。

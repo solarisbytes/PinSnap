@@ -30,7 +30,9 @@ final class CaptureSession {
         screenFrame: CGRect,
         image: CGImage,
         magnifierEnabled: Bool = true,
-        windowCandidates: [CGRect] = []
+        windowCandidates: [CGRect] = [],
+        preferencesStore: CapturePreferencesStore? = nil,
+        historyStore: CaptureHistoryStore? = nil
     ) {
         self.screenFrame = screenFrame
         self.image = image
@@ -38,51 +40,46 @@ final class CaptureSession {
             image: image,
             screenSize: screenFrame.size,
             magnifierEnabled: magnifierEnabled,
-            windowCandidates: windowCandidates
+            windowCandidates: windowCandidates,
+            preferencesStore: preferencesStore,
+            historyStore: historyStore
         )
         selectionView = view
         overlayWindow = OverlayWindow(screenFrame: screenFrame, contentView: view)
+        bindSelectionViewCallbacks()
+    }
 
+    private func bindSelectionViewCallbacks() {
+        let view = selectionView
         view.onCancel = { [weak self] in self?.finish(reason: .cancel) }
         view.onConfirmCopy = { [weak self] in self?.finish(reason: .copy) }
         view.onPinSelection = { [weak self] in self?.finish(reason: .pin) }
         view.onPickColor = { [weak self] hex in self?.finish(reason: .colorPick(hex)) }
-        view.onSavePNG = { [weak self] in
-            guard let self else { return }
-            guard selectionView.hasValidSelection else {
-                selectionView.showHint("请先选择截图区域")
-                return
-            }
-            onRequestSavePNG?(self)
-        }
-        view.onOCR = { [weak self] in
-            guard let self else { return }
-            guard selectionView.hasValidSelection else {
-                selectionView.showHint("请先选择截图区域")
-                return
-            }
-            onRequestOCR?(self)
-        }
-        view.onBarcode = { [weak self] in
-            guard let self else { return }
-            guard selectionView.hasValidSelection else {
-                selectionView.showHint("请先选择截图区域")
-                return
-            }
-            onRequestBarcode?(self)
-        }
+        view.onSavePNG = { [weak self] in self?.triggerSelectionAction { self?.onRequestSavePNG?($0) } }
+        view.onOCR = { [weak self] in self?.triggerSelectionAction { self?.onRequestOCR?($0) } }
+        view.onBarcode = { [weak self] in self?.triggerSelectionAction { self?.onRequestBarcode?($0) } }
         view.onScrollCapture = { [weak self] in
             guard let self else { return }
-            guard selectionView.hasValidSelection else {
-                selectionView.showHint("请先选择截图区域")
+            guard !selectionView.isReplayingHistory else {
+                selectionView.showHint("历史回放不支持滚动长截图，请按 . 返回当前截图")
                 return
             }
-            if let onRequestScrollCapture {
-                onRequestScrollCapture(self)
-            } else {
-                finish(reason: .scrollCapture)
+            triggerSelectionAction { session in
+                if let onRequestScrollCapture = session.onRequestScrollCapture {
+                    onRequestScrollCapture(session)
+                } else {
+                    session.finish(reason: .scrollCapture)
+                }
             }
         }
+    }
+
+    private func triggerSelectionAction(_ action: (CaptureSession) -> Void) {
+        guard selectionView.hasValidSelection else {
+            selectionView.showHint("请先选择截图区域")
+            return
+        }
+        action(self)
     }
 
     func start(ordersFront: Bool = true) {
@@ -95,6 +92,7 @@ final class CaptureSession {
             x: mouseLocation.x - screenFrame.minX,
             y: mouseLocation.y - screenFrame.minY
         )
+        selectionView.lastMagnifierCursorPoint = localPoint
         selectionView.updateHoveredSnap(at: localPoint)
         selectionView.updateCursor(for: localPoint)
         if ordersFront {
@@ -118,6 +116,30 @@ final class CaptureSession {
 
     func croppedImage() -> CGImage? {
         guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
+        if let replay = selectionView.replayState {
+            let relativeSelection = CGRect(
+                x: local.minX - replay.baseRect.minX,
+                y: local.minY - replay.baseRect.minY,
+                width: local.width,
+                height: local.height
+            )
+            let baseImage = replay.entry.croppedBaseImage
+            let pixelRect = CoordinateConverter.pixelCropRect(
+                forLocalAppKit: relativeSelection,
+                screenSize: replay.baseRect.size,
+                imagePixelSize: CGSize(width: baseImage.width, height: baseImage.height)
+            )
+            let relativeAnnotations = selectionView.annotations.map {
+                AnnotationEditing.translated($0, by: CGPoint(x: -replay.baseRect.minX, y: -replay.baseRect.minY))
+            }
+            return RenderEngine.render(
+                image: baseImage,
+                pixelRect: pixelRect,
+                screenSize: replay.baseRect.size,
+                annotations: relativeAnnotations,
+                exportStyle: selectionView.activeExportStyle
+            )
+        }
         let pixelRect = CoordinateConverter.pixelCropRect(
             forLocalAppKit: local,
             screenSize: screenFrame.size,
@@ -128,6 +150,58 @@ final class CaptureSession {
             pixelRect: pixelRect,
             screenSize: screenFrame.size,
             annotations: selectionView.annotations,
+            exportStyle: selectionView.activeExportStyle
+        )
+    }
+
+    /// 生成可入栈的内存历史条目（仅保存无标注独立裁剪底图与相对选区坐标的标注列表）。
+    func makeHistoryEntry() -> CaptureHistoryEntry? {
+        guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
+        if let replay = selectionView.replayState {
+            let relativeSelection = CGRect(
+                x: local.minX - replay.baseRect.minX,
+                y: local.minY - replay.baseRect.minY,
+                width: local.width,
+                height: local.height
+            )
+            let baseImage = replay.entry.croppedBaseImage
+            let pixelRect = CoordinateConverter.pixelCropRect(
+                forLocalAppKit: relativeSelection,
+                screenSize: replay.baseRect.size,
+                imagePixelSize: CGSize(width: baseImage.width, height: baseImage.height)
+            )
+            guard let croppedBase = RenderEngine.renderCrop(image: baseImage, pixelRect: pixelRect) else {
+                return nil
+            }
+            let relativeAnnotations = selectionView.annotations.map {
+                AnnotationEditing.translated($0, by: CGPoint(x: -local.minX, y: -local.minY))
+            }
+            let globalRect = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: screenFrame)
+            return CaptureHistoryEntry(
+                croppedBaseImage: croppedBase,
+                localSelectionRect: CGRect(origin: local.origin, size: local.size),
+                globalSelectionRect: globalRect,
+                relativeAnnotations: relativeAnnotations,
+                exportStyle: selectionView.activeExportStyle
+            )
+        }
+        let pixelRect = CoordinateConverter.pixelCropRect(
+            forLocalAppKit: local,
+            screenSize: screenFrame.size,
+            imagePixelSize: CGSize(width: image.width, height: image.height)
+        )
+        guard let croppedBase = RenderEngine.renderCrop(image: image, pixelRect: pixelRect) else {
+            return nil
+        }
+        let relativeAnnotations = selectionView.annotations.map {
+            AnnotationEditing.translated($0, by: CGPoint(x: -local.minX, y: -local.minY))
+        }
+        let globalRect = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: screenFrame)
+        return CaptureHistoryEntry(
+            croppedBaseImage: croppedBase,
+            localSelectionRect: local,
+            globalSelectionRect: globalRect,
+            relativeAnnotations: relativeAnnotations,
             exportStyle: selectionView.activeExportStyle
         )
     }

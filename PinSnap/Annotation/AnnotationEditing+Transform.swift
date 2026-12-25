@@ -15,6 +15,10 @@ extension AnnotationEditing {
             return clone(item, kind: rectKind)
         }
         let newKind: AnnotationKind = switch (item.kind, handle) {
+        case let (.line(_, end), .lineStart):
+            .line(start: clamped, end: end)
+        case let (.line(start, _), .lineEnd):
+            .line(start: start, end: clamped)
         case let (.arrow(_, end), .arrowStart):
             .arrow(start: clamped, end: end)
         case let (.arrow(start, _), .arrowEnd):
@@ -159,7 +163,8 @@ extension AnnotationEditing {
         opacity: CGFloat? = nil,
         lineStyle: AnnotationLineStyle? = nil,
         arrowStyle: AnnotationArrowStyle? = nil,
-        textStyle: AnnotationTextStyle? = nil
+        textStyle: AnnotationTextStyle? = nil,
+        isFilled: Bool? = nil
     ) -> AnnotationItem {
         let updatedKind: AnnotationKind = if case let .text(origin, content, _) = item.kind, let fontSize {
             .text(origin: origin, content: content, fontSize: fontSize)
@@ -174,13 +179,91 @@ extension AnnotationEditing {
             opacity: opacity ?? item.opacity,
             lineStyle: lineStyle ?? item.lineStyle,
             arrowStyle: arrowStyle ?? item.arrowStyle,
-            textStyle: textStyle ?? item.textStyle
+            textStyle: textStyle ?? item.textStyle,
+            isFilled: isFilled ?? item.isFilled
         )
     }
 
     static func updatedText(_ item: AnnotationItem, content: String) -> AnnotationItem {
         guard case let .text(origin, _, fontSize) = item.kind else { return item }
         return clone(item, kind: .text(origin: origin, content: content, fontSize: fontSize))
+    }
+
+    /// 无边界截断地平移标注（供历史记录相对坐标归一化与回放映射使用）。
+    static func translated(_ item: AnnotationItem, by delta: CGPoint) -> AnnotationItem {
+        scaledAndTranslated(item, scaleX: 1, scaleY: 1, offset: delta)
+    }
+
+    /// 按比例缩放并平移标注（用于跨分辨率/缩小容器回放历史标注）。
+    static func scaledAndTranslated(
+        _ item: AnnotationItem,
+        scaleX: CGFloat,
+        scaleY: CGFloat,
+        offset: CGPoint
+    ) -> AnnotationItem {
+        let mapPoint = { (point: CGPoint) in
+            CGPoint(x: point.x * scaleX + offset.x, y: point.y * scaleY + offset.y)
+        }
+        let mapRect = { (rect: CGRect) in
+            CGRect(
+                x: rect.minX * scaleX + offset.x,
+                y: rect.minY * scaleY + offset.y,
+                width: rect.width * scaleX,
+                height: rect.height * scaleY
+            )
+        }
+        let avgScale = (scaleX + scaleY) / 2
+        if let rectKind = scaledRectKind(item.kind, mapRect: mapRect, avgScale: avgScale) {
+            return clone(item, kind: rectKind)
+        }
+        return clone(item, kind: scaledVectorKind(item.kind, mapPoint: mapPoint, mapRect: mapRect, avgScale: avgScale))
+    }
+
+    private static func scaledRectKind(
+        _ kind: AnnotationKind,
+        mapRect: (CGRect) -> CGRect,
+        avgScale: CGFloat
+    ) -> AnnotationKind? {
+        switch kind {
+        case let .rectangle(rect): .rectangle(rect: mapRect(rect))
+        case let .roundedRectangle(rect, radius): .roundedRectangle(
+                rect: mapRect(rect),
+                cornerRadius: radius * avgScale
+            )
+        case let .ellipse(rect): .ellipse(rect: mapRect(rect))
+        case let .mosaic(rect): .mosaic(rect: mapRect(rect))
+        case let .blur(rect): .blur(rect: mapRect(rect))
+        default: nil
+        }
+    }
+
+    private static func scaledVectorKind(
+        _ kind: AnnotationKind,
+        mapPoint: (CGPoint) -> CGPoint,
+        mapRect: (CGRect) -> CGRect,
+        avgScale: CGFloat
+    ) -> AnnotationKind {
+        switch kind {
+        case let .line(start, end): .line(start: mapPoint(start), end: mapPoint(end))
+        case let .arrow(start, end): .arrow(start: mapPoint(start), end: mapPoint(end))
+        case let .freehand(points): .freehand(points: points.map(mapPoint))
+        case let .highlighter(points): .highlighter(points: points.map(mapPoint))
+        case let .text(origin, content, fontSize):
+            .text(origin: mapPoint(origin), content: content, fontSize: fontSize * avgScale)
+        case let .stepCounter(center, number, radius):
+            .stepCounter(center: mapPoint(center), number: number, radius: radius * avgScale)
+        case let .magnifier(src, target, mag, shape, border, connector):
+            .magnifier(
+                sourceRect: mapRect(src),
+                targetRect: mapRect(target),
+                magnification: mag,
+                shape: shape,
+                showBorder: border,
+                showConnector: connector
+            )
+        default:
+            kind
+        }
     }
 
     static func clone(_ item: AnnotationItem, kind: AnnotationKind) -> AnnotationItem {
@@ -192,7 +275,8 @@ extension AnnotationEditing {
             opacity: item.opacity,
             lineStyle: item.lineStyle,
             arrowStyle: item.arrowStyle,
-            textStyle: item.textStyle
+            textStyle: item.textStyle,
+            isFilled: item.isFilled
         )
     }
 }

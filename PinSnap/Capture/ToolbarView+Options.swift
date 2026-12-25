@@ -22,6 +22,24 @@ extension ToolbarView {
         opacityLabel.textColor = NSColor(white: 0.9, alpha: 0.9)
         opacityLabel.toolTip = "标注透明度（滚轮调节 10%～100%）"
         optionsStack.addArrangedSubview(opacityLabel)
+
+        resetStyleButton.bezelStyle = .regularSquare
+        resetStyleButton.isBordered = false
+        resetStyleButton.image = NSImage(
+            systemSymbolName: "arrow.counterclockwise",
+            accessibilityDescription: "恢复默认标注样式与单位"
+        )
+        resetStyleButton.imagePosition = .imageOnly
+        resetStyleButton.contentTintColor = NSColor(white: 0.85, alpha: 1)
+        resetStyleButton.toolTip = "恢复默认标注样式与单位"
+        resetStyleButton.target = self
+        resetStyleButton.action = #selector(resetStylesClicked)
+        resetStyleButton.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            resetStyleButton.widthAnchor.constraint(equalToConstant: 20),
+            resetStyleButton.heightAnchor.constraint(equalToConstant: 20)
+        ])
+        optionsStack.addArrangedSubview(resetStyleButton)
     }
 
     private func setupCustomColorButton() {
@@ -57,6 +75,13 @@ extension ToolbarView {
             action: #selector(arrowStyleChanged(_:))
         )
         arrowStyleSegment.toolTip = "箭头样式：单向 / 双向"
+        configureSegment(
+            fillModeSegment,
+            labels: ["描边", "填充"],
+            selected: 0,
+            action: #selector(fillModeChanged(_:))
+        )
+        fillModeSegment.toolTip = "形状模式：描边 / 填充"
         configureSegment(fontSegment, labels: ["小", "中", "大"], selected: 1, action: #selector(fontChanged(_:)))
     }
 
@@ -149,14 +174,15 @@ extension ToolbarView {
 
     private func updateOptionVisibility(for styleTool: AnnotationTool) {
         let showOptions = styleTool.usesColor || styleTool.usesLineWidth || styleTool.usesFontSize
-            || styleTool.usesLineStyle || styleTool.usesArrowStyle || styleTool.usesTextStyle
-            || styleTool.usesOpacity || styleTool.usesMagnifierStyle
+            || styleTool.usesLineStyle || styleTool.usesArrowStyle || styleTool.usesFillMode
+            || styleTool.usesTextStyle || styleTool.usesOpacity || styleTool.usesMagnifierStyle
         optionsStack.isHidden = !showOptions
         paletteStack.isHidden = !styleTool.usesColor
         customColorButton.isHidden = !styleTool.usesColor
         widthSegment.isHidden = !styleTool.usesLineWidth
-        lineStyleSegment.isHidden = !styleTool.usesLineStyle
+        lineStyleSegment.isHidden = !styleTool.usesLineStyle || (styleTool.usesFillMode && isShapeFilled)
         arrowStyleSegment.isHidden = !styleTool.usesArrowStyle
+        fillModeSegment.isHidden = !styleTool.usesFillMode
         fontSegment.isHidden = !styleTool.usesFontSize
         textBackgroundButton.isHidden = !styleTool.usesTextStyle
         textStrokeButton.isHidden = !styleTool.usesTextStyle
@@ -164,6 +190,7 @@ extension ToolbarView {
         magnifierFactorSegment.isHidden = !styleTool.usesMagnifierStyle
         magnifierConnectorButton.isHidden = !styleTool.usesMagnifierStyle
         opacityLabel.isHidden = !styleTool.usesOpacity
+        resetStyleButton.isHidden = !showOptions
     }
 
     private func syncOptionValues() {
@@ -181,6 +208,7 @@ extension ToolbarView {
             lineStyleSegment.selectedSegment = index
         }
         arrowStyleSegment.selectedSegment = selectedArrowStyle == .double ? 1 : 0
+        fillModeSegment.selectedSegment = isShapeFilled ? 1 : 0
         if let index = fontSizes.firstIndex(where: { abs($0 - selectedFontSize) < 0.5 }) {
             fontSegment.selectedSegment = index
         }

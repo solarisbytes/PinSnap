@@ -17,7 +17,15 @@ final class PinItem {
     let baseSize: CGSize
     var scale: CGFloat = 1.0
     var opacity: CGFloat = 1.0
-    var rotationQuarterTurns: Int = 0
+    var orientation: PinOrientation = .identity
+
+    var rotationQuarterTurns: Int {
+        get { orientation.quarterTurns }
+        set { orientation.quarterTurns = PinGeometry.normalizedQuarterTurns(newValue) }
+    }
+
+    var isFlippedHorizontal: Bool { orientation.isFlippedHorizontal }
+    var isFlippedVertical: Bool { orientation.isFlippedVertical }
 
     var isMouseTransparent: Bool {
         get { window.ignoresMouseEvents }

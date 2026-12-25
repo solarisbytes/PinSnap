@@ -6,7 +6,14 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         case newSelection(start: CGPoint)
         case move(startMouse: CGPoint, originalRect: CGRect)
         case resize(handle: SelectionHandle, originalRect: CGRect)
-        case drawAnnotation(tool: AnnotationTool, start: CGPoint, current: CGPoint, points: [CGPoint])
+        case drawAnnotation(
+            tool: AnnotationTool,
+            start: CGPoint,
+            current: CGPoint,
+            points: [CGPoint],
+            isShiftPressed: Bool
+        )
+        case eraseAnnotations(baseline: [AnnotationItem], lastPoint: CGPoint)
         case moveAnnotation(id: UUID, startMouse: CGPoint, original: AnnotationItem, baseline: [AnnotationItem])
         case resizeAnnotation(
             id: UUID,
@@ -23,17 +30,20 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     var selectionRect: CGRect?
     var dragMode: DragMode?
-    private var hintText: String?
+    var hintText: String?
     private var hintGeneration = 0
 
     // 标注状态（绑定原始截图局部 AppKit point 坐标系）
     var history = AnnotationHistory()
     var activeTool: AnnotationTool = .select
     var activeColor: SRGBColor = .red
+    var activeColorFormat: ColorFormat = .hexUpper
     var activeLineWidth: CGFloat = 4
     var activeOpacity: CGFloat = 1.0
+    var activeHighlighterOpacity: CGFloat = 0.4
     var activeLineStyle: AnnotationLineStyle = .solid
     var activeArrowStyle: AnnotationArrowStyle = .single
+    var activeShapeFilled = false
     var activeTextBackgroundEnabled = false
     var activeTextStrokeEnabled = false
     var activeMagnifierShape: MagnifierShape = .circle
@@ -63,7 +73,13 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     let toolbarView = ToolbarView(frame: .zero)
     let magnifierView: MagnifierView
+    let preferencesStore: CapturePreferencesStore?
+    let historyStore: CaptureHistoryStore?
+    var replayState: CaptureHistoryReplayState?
     var isMagnifierEnabled: Bool
+    var lastMagnifierCursorPoint: CGPoint?
+    var magnifierPixelOffsetX = 0
+    var magnifierPixelOffsetY = 0
 
     var windowCandidates: [CGRect] = []
     var hoveredSnapRect: CGRect?
@@ -89,7 +105,9 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         image: CGImage,
         screenSize: CGSize,
         magnifierEnabled: Bool = true,
-        windowCandidates: [CGRect] = []
+        windowCandidates: [CGRect] = [],
+        preferencesStore: CapturePreferencesStore? = nil,
+        historyStore: CaptureHistoryStore? = nil
     ) {
         sourceImage = image
         imagePixelSize = CGSize(width: image.width, height: image.height)
@@ -97,9 +115,12 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         backgroundImage = NSImage(cgImage: image, size: screenSize)
         isMagnifierEnabled = magnifierEnabled
         self.windowCandidates = windowCandidates
+        self.preferencesStore = preferencesStore
+        self.historyStore = historyStore
         magnifierView = MagnifierView(image: image, screenSize: screenSize)
         super.init(frame: CGRect(origin: .zero, size: screenSize))
         setupSubviews()
+        loadInitialPreferences()
     }
 
     @available(*, unavailable)
@@ -112,12 +133,27 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     var pixelCropSize: CGSize {
         guard let selectionRect else { return .zero }
-        let crop = CoordinateConverter.pixelCropRect(
+        if let replay = replayState {
+            let relative = CGRect(
+                x: selectionRect.minX - replay.baseRect.minX,
+                y: selectionRect.minY - replay.baseRect.minY,
+                width: selectionRect.width,
+                height: selectionRect.height
+            )
+            return CoordinateConverter.pixelCropRect(
+                forLocalAppKit: relative,
+                screenSize: replay.baseRect.size,
+                imagePixelSize: CGSize(
+                    width: replay.entry.croppedBaseImage.width,
+                    height: replay.entry.croppedBaseImage.height
+                )
+            ).size
+        }
+        return CoordinateConverter.pixelCropRect(
             forLocalAppKit: selectionRect,
             screenSize: screenSize,
             imagePixelSize: imagePixelSize
-        )
-        return crop.size
+        ).size
     }
 
     var hasValidSelection: Bool {
@@ -176,6 +212,10 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     }
 
     func beginNewSelection(at point: CGPoint) {
+        if isReplayingHistory, !interactionBounds.contains(point) {
+            showHint("历史回放仅支持在裁剪区域内编辑", duration: 1.2)
+            return
+        }
         dragMode = .newSelection(start: point)
         toolbarView.isHidden = true
         if hoveredSnapRect == nil { selectionRect = .zero }
@@ -233,7 +273,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     }
 
     func updateHoveredSnap(at point: CGPoint) {
-        guard selectionRect == nil, !windowCandidates.isEmpty else {
+        guard !isReplayingHistory, selectionRect == nil, !windowCandidates.isEmpty else {
             if hoveredSnapRect != nil {
                 hoveredSnapRect = nil
                 needsDisplay = true
@@ -262,64 +302,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         defer { context.restoreGState() }
-
-        backgroundImage.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
-
-        var previewAnnotations = history.annotations
-        if case let .drawAnnotation(tool, start, current, points) = dragMode, let draft = makeAnnotationItem(
-            tool: tool,
-            start: start,
-            end: current,
-            points: points
-        ) {
-            previewAnnotations.append(draft)
-        }
-        AnnotationRenderer.drawAnnotationsForPreview(
-            previewAnnotations,
-            in: context,
-            baseImage: sourceImage,
-            screenSize: screenSize,
-            patchCache: effectPatchCache
-        )
-
-        if let selection = selectionRect, selection.width > 0, selection.height > 0 {
-            drawSelectionMask(for: selection)
-        } else {
-            drawIdleMask()
-        }
-        if let hintText {
-            drawHintBanner(hintText)
-        }
-    }
-
-    private func drawSelectionMask(for selection: CGRect) {
-        let maskPath = NSBezierPath()
-        maskPath.appendRect(bounds)
-        maskPath.appendRect(selection)
-        maskPath.windingRule = .evenOdd
-        NSColor(white: 0, alpha: 0.45).setFill()
-        maskPath.fill()
-
-        let border = NSBezierPath(rect: selection)
-        border.lineWidth = 1
-        NSColor.white.setStroke()
-        border.stroke()
-        drawHandles(in: selection)
-        drawSizeLabel(for: selection)
-        if let selectedItem = selectedAnnotation {
-            drawAnnotationSelection(for: selectedItem)
-        }
-    }
-
-    private func drawIdleMask() {
-        NSColor(white: 0, alpha: 0.45).setFill()
-        NSBezierPath(rect: bounds).fill()
-        guard let snap = hoveredSnapRect else { return }
-        let highlight = NSBezierPath(rect: snap)
-        NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
-        highlight.fill()
-        NSColor.controlAccentColor.setStroke()
-        highlight.lineWidth = 2
-        highlight.stroke()
+        drawScene(in: context)
     }
 }

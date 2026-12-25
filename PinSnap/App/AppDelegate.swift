@@ -31,7 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pinManager: pinManager,
         ocrService: ocrService,
         barcodeService: barcodeService,
-        imageSaveService: imageSaveService
+        imageSaveService: imageSaveService,
+        preferencesStore: CapturePreferencesStore()
     )
 
     let updateService = UpdateService()
@@ -98,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyManager.stop()
         captureManager.cancelActiveSession()
         captureManager.cancelPendingFileCopies()
+        captureManager.clearHistory()
         pinManager.closeAll()
         if !isRelaunching {
             pasteboardService.tempFileStore.cleanupAll()
@@ -151,26 +153,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupCaptureCallbacks() {
-        captureManager.onPermissionDenied = { [weak self] in
-            // 避免在 Carbon 热键回调栈内同步运行 NSAlert.runModal。
-            DispatchQueue.main.async { [weak self] in
-                self?.handlePermissionDenied()
+        captureManager
+            .onPermissionDenied = { [weak self] in DispatchQueue.main.async { self?.handlePermissionDenied() } }
+        captureManager.onCaptureError = { [weak self] msg in DispatchQueue.main.async { self?.showAlert(
+            title: "截图未完成",
+            message: msg
+        ) } }
+        captureManager
+            .onStatusMessage = { [weak self] msg in self?.statusBarController?.showTransientStatusTooltip(msg) }
+        captureManager
+            .onBarcodeWebURLDetected = { [weak self] url in
+                DispatchQueue.main.async { self?.promptToOpenBarcodeURL(url) }
             }
-        }
-        captureManager.onCaptureError = { [weak self] message in
-            // 避免在 Carbon 热键回调栈内同步运行 NSAlert.runModal。
-            DispatchQueue.main.async { [weak self] in
-                self?.showAlert(title: "截图未完成", message: message)
-            }
-        }
-        captureManager.onStatusMessage = { [weak self] message in
-            self?.statusBarController?.showTransientStatusTooltip(message)
-        }
-        captureManager.onBarcodeWebURLDetected = { [weak self] url in
-            DispatchQueue.main.async { [weak self] in
-                self?.promptToOpenBarcodeURL(url)
-            }
-        }
         let excludedToastWindowNumbers: () -> [Int] = { [weak self] in
             guard let number = self?.statusBarController?.toastWindowNumber else { return [] }
             return [number]

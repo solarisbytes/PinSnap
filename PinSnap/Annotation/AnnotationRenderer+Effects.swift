@@ -2,6 +2,90 @@ import CoreGraphics
 import CoreImage
 
 extension AnnotationRenderer {
+    static func drawMagnifier(
+        _ spec: MagnifierDrawSpec,
+        in context: CGContext,
+        effectContext: AnnotationEffectContext,
+        priorRedactions: [(AnnotationEffectMode, CGRect)],
+        forPreview: Bool
+    ) {
+        let stdSource = spec.sourceRect.standardized
+        let stdTarget = spec.targetRect.standardized
+        guard stdSource.width >= 1, stdSource.height >= 1, stdTarget.width >= 4, stdTarget.height >= 4 else { return }
+
+        let sx = forPreview ? 1 : effectContext.scaleX
+        let sy = forPreview ? 1 : effectContext.scaleY
+        let avgScale = (sx + sy) / 2
+        let scaledSource = scaleRect(stdSource, scaleX: sx, scaleY: sy)
+        let scaledTarget = scaleRect(stdTarget, scaleX: sx, scaleY: sy)
+        let corner = min(10 * avgScale, min(scaledTarget.width, scaledTarget.height) * 0.2)
+        let targetPath: CGPath = spec.shape == .circle
+            ? CGPath(ellipseIn: scaledTarget, transform: nil)
+            : CGPath(roundedRect: scaledTarget, cornerWidth: corner, cornerHeight: corner, transform: nil)
+
+        if spec.showConnector {
+            drawMagnifierConnector(
+                from: scaledSource,
+                to: scaledTarget,
+                color: spec.borderColor,
+                scale: avgScale,
+                in: context
+            )
+        }
+        if let cropped = croppedMagnifierImage(
+            stdSource: stdSource,
+            effectContext: effectContext,
+            priorRedactions: priorRedactions
+        ) {
+            context.saveGState()
+            context.addPath(targetPath)
+            context.clip()
+            context.interpolationQuality = .none
+            context.draw(cropped, in: scaledTarget)
+            context.restoreGState()
+        }
+        if spec.showBorder {
+            drawMagnifierBorder(
+                targetPath: targetPath, sourceRect: scaledSource, color: spec.borderColor, scale: avgScale, in: context
+            )
+        }
+    }
+
+    private static func drawMagnifierConnector(
+        from sourceRect: CGRect,
+        to targetRect: CGRect,
+        color: CGColor,
+        scale: CGFloat,
+        in context: CGContext
+    ) {
+        context.saveGState()
+        context.setStrokeColor(color)
+        context.setLineWidth(max(1.5, 1.8 * scale))
+        context.setLineDash(phase: 0, lengths: [5 * scale, 4 * scale])
+        context.move(to: CGPoint(x: sourceRect.midX, y: sourceRect.midY))
+        context.addLine(to: CGPoint(x: targetRect.midX, y: targetRect.midY))
+        context.strokePath()
+        context.restoreGState()
+    }
+
+    private static func drawMagnifierBorder(
+        targetPath: CGPath,
+        sourceRect: CGRect,
+        color: CGColor,
+        scale: CGFloat,
+        in context: CGContext
+    ) {
+        context.saveGState()
+        context.setStrokeColor(color)
+        context.setLineWidth(max(1.5, 2.2 * scale))
+        context.addPath(targetPath)
+        context.strokePath()
+        context.setLineWidth(max(1, 1.2 * scale))
+        context.setLineDash(phase: 0, lengths: [3 * scale, 3 * scale])
+        context.stroke(sourceRect)
+        context.restoreGState()
+    }
+
     static func croppedMagnifierImage(
         stdSource: CGRect,
         effectContext: AnnotationEffectContext,
