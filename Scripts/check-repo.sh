@@ -26,6 +26,7 @@ plutil -lint PinSnap/Info.plist PinSnap/PinSnap.entitlements
 
 python3 - <<'PY'
 from pathlib import Path
+import plistlib
 import re
 import sys
 
@@ -34,6 +35,47 @@ ignored_dirs = {'.git', '.build', 'DerivedData', 'build', 'xcuserdata'}
 text_suffixes = {'.swift', '.md', '.sh', '.yml', '.yaml', '.json', '.plist', '.entitlements', '.gitignore'}
 explicit_files = {'.editorconfig', '.gitignore', '.swiftformat', '.swiftlint.yml', 'Brewfile', 'Makefile'}
 errors = []
+
+project_yml = (root / 'project.yml').read_text(encoding='utf-8')
+project_values = {}
+for raw_line in project_yml.splitlines():
+    line = raw_line.strip()
+    for key in ('MARKETING_VERSION', 'CURRENT_PROJECT_VERSION'):
+        if line.startswith(key + ':') and key not in project_values:
+            value = line.split(':', 1)[1].strip().strip('"\'')
+            project_values[key] = value
+marketing_version = project_values.get('MARKETING_VERSION', '')
+build_version = project_values.get('CURRENT_PROJECT_VERSION', '')
+if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?', marketing_version):
+    errors.append(f'project.yml: MARKETING_VERSION 非法：{marketing_version!r}')
+if not re.fullmatch(r'[0-9]+', build_version):
+    errors.append(f'project.yml: CURRENT_PROJECT_VERSION 必须是非负整数：{build_version!r}')
+if '    PINSNAP_RELEASE_CHANNEL: "NO"' not in project_yml:
+    errors.append('project.yml: base 必须保持 PINSNAP_RELEASE_CHANNEL="NO"（Debug 手动检查）')
+if '      PINSNAP_RELEASE_CHANNEL: "YES"' not in project_yml:
+    errors.append('project.yml: Release 必须设置 PINSNAP_RELEASE_CHANNEL="YES"')
+
+with open(root / 'PinSnap/Info.plist', 'rb') as info_file:
+    info_plist = plistlib.load(info_file)
+expected_info_values = {
+    'CFBundleShortVersionString': '$(MARKETING_VERSION)',
+    'CFBundleVersion': '$(CURRENT_PROJECT_VERSION)',
+    'PinSnapReleaseChannel': '$(PINSNAP_RELEASE_CHANNEL)',
+}
+for key, expected in expected_info_values.items():
+    if info_plist.get(key) != expected:
+        errors.append(f'PinSnap/Info.plist: {key} 必须绑定 {expected}')
+
+release_workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
+if 'github.run_number' in release_workflow:
+    errors.append('release.yml: 构建号必须来自 project.yml CURRENT_PROJECT_VERSION，不能改用 run_number 漂移')
+
+expected_tag = f'v{marketing_version}'
+for readme_name in ('README.md', 'README.zh-CN.md'):
+    readme_text = (root / readme_name).read_text(encoding='utf-8')
+    for example_tag in re.findall(r'releases/download/(v[^/]+)/', readme_text):
+        if example_tag != expected_tag:
+            errors.append(f'{readme_name}: 固定下载示例 {example_tag} 应与 project.yml {expected_tag} 一致')
 
 files = []
 for path in root.rglob('*'):

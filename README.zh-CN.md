@@ -37,11 +37,11 @@ curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/inst
 
 安装前可审查脚本：[`Scripts/install-latest.sh`](Scripts/install-latest.sh)。一键安装会校验 Bundle ID、ad hoc 签名和官方 `update.json` 中的 SHA256；自定义下载地址不会自动移除 macOS 隔离属性，可通过 `PINSNAP_SHA256` 指定必须匹配的压缩包哈希。
 
-或从源码编译安装：
+或从源码编译安装（版本号取自 `project.yml` 的 `MARKETING_VERSION`，安装后会替换并启动应用）：
 
 ```bash
-make install                            # 安装到 /Applications/PinSnap.app
-make install INSTALL_DIR=~/Applications # 安装到用户目录
+make install                            # 安装并启动到 /Applications/PinSnap.app
+make install INSTALL_DIR=~/Applications # 安装并启动到用户目录
 ```
 
 > **提示：** 当前产物为 ad hoc 签名、未公证。
@@ -83,7 +83,8 @@ make help                # 查看所有 Make 目标（make dev 使用独立的 D
 - **自动发布：** 推送 `v*` 标签（如 `v0.2.0`）或在 GitHub Actions 中手动触发 `Release` 工作流。
 - **Homebrew Tap：** 配置 `HOMEBREW_TAP_TOKEN` Secret 后，正式版发布会同步更新 [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap)。
 - **本地打包：** `./Scripts/package-release.sh v0.2.0`（输出到 `.build/ReleasePackage/`）。
-- **检查更新：** 正式版自动检查 `update.json`，本地开发构建仅在菜单栏手动检查。提示新版本时可点击「下载并自动安装」，App 会下载 zip、校验官方清单 SHA256 与应用签名，在必要时请求授权应用所在文件夹后替换并重启；失败会自动恢复原版本或保留未改动的原应用，也可改用浏览器下载。更新只在你确认点击后执行，不会在后台静默安装。
+- **版本与构建：** `project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 是营销版本与构建号单一事实源；发布 tag 必须与之相同，CI 与本地打包都直接使用这两个值。Debug 构建使用 `PinSnapReleaseChannel=NO` 仅手动检查，`Release`（含 `make install`）与官方发布包使用 `YES` 自动检查更新。
+- **检查更新：** Release 构建自动检查 `update.json`；Debug 本地开发构建仅在菜单栏手动检查。提示新版本时可点击「下载并自动安装」，App 会下载 zip、校验官方清单 SHA256 与应用签名，在必要时请求授权应用所在文件夹后替换并重启；失败会自动恢复原版本或保留未改动的原应用，也可改用浏览器下载。更新只在你确认点击后执行，不会在后台静默安装。
 
 ## 文档
 

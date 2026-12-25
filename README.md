@@ -39,11 +39,11 @@ You can inspect the installer script before running it: [`Scripts/install-latest
 
 The one-line installer verifies the expected bundle ID, ad hoc signature, and official release `update.json` SHA256 before replacing an existing app. Custom download URLs retain macOS quarantine unless you approve them manually; set `PINSNAP_SHA256` to require a specific archive hash for custom URLs.
 
-Or build and install from source:
+Or build and install from source (uses `MARKETING_VERSION` from `project.yml`, then replaces and launches the app):
 
 ```bash
-make install                            # /Applications/PinSnap.app
-make install INSTALL_DIR=~/Applications # user directory
+make install                            # install and launch /Applications/PinSnap.app
+make install INSTALL_DIR=~/Applications # install and launch in a user directory
 ```
 
 > **Note:** Builds are currently ad hoc signed and not notarized.
@@ -85,7 +85,8 @@ make help                # List all Make targets (make dev uses an isolated Deri
 - **Automated release:** Push a `v*` tag (e.g., `v0.2.0`) or manually trigger the `Release` workflow in GitHub Actions.
 - **Homebrew Tap:** Stable releases automatically update [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap) when the `HOMEBREW_TAP_TOKEN` secret is configured.
 - **Local package:** `./Scripts/package-release.sh v0.2.0` (outputs to `.build/ReleasePackage/`).
-- **Update checks:** Release builds check `update.json` automatically; local dev builds only check manually via the menu bar. Click **Download and Install** in the prompt to let the app download the zip, verify the manifest SHA256 and app signature, request write access to the app's folder if needed, and replace and relaunch itself. Nothing is installed silently in the background; browser download remains available as a fallback.
+- **Versioning:** `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` are the single source of truth; release tags must match, and CI does not override them with tag or run-number values. Debug builds keep `PinSnapReleaseChannel=NO` (manual check); Release builds (including `make install`) and official packages use `YES`.
+- **Update checks:** Release builds check `update.json` automatically; Debug builds only check manually via the menu bar. Click **Download and Install** in the prompt to let the app download the zip, verify the manifest SHA256 and app signature, request write access to the app's folder if needed, and replace and relaunch itself. Nothing is installed silently in the background; browser download remains available as a fallback.
 
 ## Documentation
 

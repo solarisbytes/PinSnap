@@ -3,8 +3,7 @@
 # 用法：
 #   curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash
 #   curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- "$HOME/Applications"
-#   # 第 1 个参数为安装目录，第 2 个可选参数为指定下载地址（优先级高于 PINSNAP_DOWNLOAD_URL 环境变量）：
-#   curl -fsSL .../install-latest.sh | bash -s -- /Applications "https://github.com/solarisbytes/PinSnap/releases/download/v0.2.0/PinSnap.zip"
+#   # 第 1 个参数为安装目录，第 2 个可选参数为指定版本 zip URL（优先级高于 PINSNAP_DOWNLOAD_URL 环境变量）。
 # 自定义包可通过 PINSNAP_SHA256 提供预期 SHA256 做完整性校验；非官方 URL 不会自动清除 quarantine。
 # 仅使用 macOS 自带工具，不依赖 python3 或 Homebrew。
 set -euo pipefail

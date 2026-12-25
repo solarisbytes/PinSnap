@@ -15,7 +15,7 @@ if [[ -z "$DEST_DIR" || "$DEST_DIR" == "/" ]]; then
 fi
 
 echo "构建 Release 版本..."
-DERIVED_DATA_PATH="$DERIVED_DATA_PATH" ./Scripts/build.sh Release
+DERIVED_DATA_PATH="$DERIVED_DATA_PATH" /bin/bash "$ROOT_DIR/Scripts/build.sh" Release
 
 if [[ ! -d "$SOURCE_APP" ]]; then
     echo "error: 未找到构建产物 $SOURCE_APP" >&2
@@ -66,7 +66,7 @@ trap cleanup EXIT
 
 STAGING_DIR="$(mktemp -d "$DEST_DIR/.PinSnap.app.staging.XXXXXX")"
 STAGE_APP="$STAGING_DIR/PinSnap.app"
-ditto "$SOURCE_APP" "$STAGE_APP"
+cp -R "$SOURCE_APP" "$STAGE_APP"
 
 if [[ -e "$TARGET_APP" || -L "$TARGET_APP" ]]; then
     BACKUP_DIR="$(mktemp -d "$DEST_DIR/.PinSnap.app.backup.XXXXXX")"
@@ -89,5 +89,10 @@ if [[ -x "$LSREGISTER" ]]; then
     "$LSREGISTER" -f "$TARGET_APP" >/dev/null 2>&1 || true
 fi
 
+INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$TARGET_APP/Contents/Info.plist")"
 echo "已安装到：$TARGET_APP"
-echo "启动命令：open \"$TARGET_APP\""
+if open "$TARGET_APP"; then
+    echo "已启动 PinSnap $INSTALLED_VERSION"
+else
+    echo "警告：应用已替换，但自动启动失败，请手动打开：$TARGET_APP" >&2
+fi

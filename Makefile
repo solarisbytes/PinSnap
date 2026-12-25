@@ -34,7 +34,7 @@ run: build ## 编译 Debug 并重启 PinSnap
 dev: ## 监听源码变化，自动重编译并重启 PinSnap（Ctrl+C 停止）
 	./Scripts/dev.sh
 
-install: ## 编译 Release 并安装到 INSTALL_DIR（默认 /Applications）
+install: ## 按 project.yml 版本编译 Release、安装并重启到 INSTALL_DIR（默认 /Applications）
 	./Scripts/install.sh "$(INSTALL_DIR)"
 
 uninstall: ## 从 INSTALL_DIR 卸载 PinSnap.app 并清理本地偏好设置
@@ -46,7 +46,7 @@ analyze: ## 运行 Xcode 静态分析
 test: ## 运行单元测试
 	./Scripts/test.sh
 
-release: ## 编译 Release 版本
+release: ## 编译本地 Release 版本（官方 zip 打包用 Scripts/package-release.sh）
 	./Scripts/build.sh Release
 
 verify: ## 执行提交前完整验证

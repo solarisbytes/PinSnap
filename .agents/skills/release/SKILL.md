@@ -33,6 +33,8 @@ gh release list --limit 10 2>/dev/null || true
 | 仓库 slug | `PinSnap/Update/UpdateService.swift` 的 `defaultRepositorySlug` 与 `defaultManifestURLString` | `Scripts/package-release.sh` 的 `REPOSITORY_SLUG` 默认值（CI 传入 `${{ github.repository }}`） | `solarisbytes/PinSnap` |
 | 清单文件名 | `defaultManifestURLString` 结尾 `.../latest/download/update.json` | `package-release.sh` 输出 `update.json`；`release.yml` 上传 `MANIFEST_PATH` | 固定文件名 `update.json`（不可带版本号） |
 | zip 命名 | 清单里的 `downloadURL` 末尾 | `package-release.sh` 的 `PinSnap-$VERSION.zip` 与 `release.yml` 里的 `PinSnap-${VERSION}.zip` | 完全一致 |
+| 营销版本 | `project.yml` 的 `MARKETING_VERSION`（`Info.plist` 绑定 `$(MARKETING_VERSION)`） | tag 去 `v` 后必须等于该值；`package-release.sh` 不一致即拒绝打包 | 同一字符串 |
+| 构建号 | `project.yml` 的 `CURRENT_PROJECT_VERSION`（`Info.plist` 绑定 `$(CURRENT_PROJECT_VERSION)`） | `release.yml` 不传 `BUILD_NUMBER` / `github.run_number` 覆盖；脚本校验包内值一致 | 同一非负整数字符串 |
 
 其他核对项：
 - 工作区是否干净：有未提交改动时，先问清用户是“先提交再发版”还是“取消”；不要把未确认改动夹带进 tag。
@@ -45,7 +47,7 @@ gh release list --limit 10 2>/dev/null || true
 - **正式版 vs 预发布**：
   - 正式版（无 `-` 后缀）：发布后会成为 GitHub `/releases/latest`，**所有带更新模块的旧客户端在下次自动/手动检查时会收到提示**。发布前必须明确告知这一点。
   - 预发布（带 `-`，如 `0.3.0-beta.1`）：流水线会加 `--prerelease`，不进入 `/releases/latest`，不会打扰 stable 用户。想验证端到端自动检查链路时，优先用预发布验证流水线 + `releases/download/<tag>/update.json` 检查清单，或明确告知用户它会进入 stable。
-- **版本号来源**：由 tag 覆盖构建参数 `MARKETING_VERSION`，`package-release.sh` 内会断言包内 `CFBundleShortVersionString` 与版本一致。不要求先手改 `project.yml` 的 `MARKETING_VERSION`（它只影响本地默认构建）。
+- **版本号与构建号单一事实源**：`project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 是唯一事实源，`package-release.sh` 要求发布 tag 的版本与 `MARKETING_VERSION` 完全一致，CI 不再用 `github.run_number` 覆盖构建号，打包后同时断言包内 `CFBundleShortVersionString` 和 `CFBundleVersion` 与目标一致。发版前必须先把 `project.yml` 的 `MARKETING_VERSION` 改为目标版本、`CURRENT_PROJECT_VERSION` 递增为新的整数构建号（当前已发布 `v0.2.0` 对应 build `7`），并同步 `README.md` / `README.zh-CN.md` 中固定下载 URL 示例的 tag（`check-repo.sh` 会校验示例与项目版本一致），本地试打包通过后提交 `chore(release): bump version to v<version>` 并推送，tag 必须指向这个版本同步 commit；发布分支中的 `make install` 也由此自动获得与官方包一致的版本和 build 号（`Release` 配置同时启用 `PINSNAP_RELEASE_CHANNEL=YES`，Debug 保持 `NO`）。
 - 若用户没给版本号：根据 `git tag --sort=-version:refname` 最高版本建议一个（默认 patch +1；含新功能可建议 minor +1），向用户展示后**等确认再执行**。
 
 ## 阶段 2：本地预验证门禁（不推远端）
@@ -75,7 +77,7 @@ xcodebuild test -project PinSnap.xcodeproj -scheme PinSnap -configuration Debug 
 可选但强烈推荐的**本地试打包**（只写 `.build/`，不触网发布）：
 
 ```bash
-./Scripts/package-release.sh "v<version>" .build/ReleasePackageTest "$(git rev-list --count HEAD)"
+./Scripts/package-release.sh "v<version>" .build/ReleasePackageTest
 python3 -m json.tool .build/ReleasePackageTest/update.json
 unzip -l ".build/ReleasePackageTest/PinSnap-<version>.zip" | grep -E "PinSnap.app/|__MACOSX" | head -5
 ```
@@ -154,7 +156,7 @@ shasum -a 256 ".build/release-verify/PinSnap-<version>.zip"
 rm -rf .build/release-verify
 ```
 
-4. **客户端能力前提（务必向用户讲清楚）**：只有包含 `PinSnap/Update/` 的版本才内置检查更新功能。在此之前发布/安装的 `0.1.0` 老包没有更新模块，不会自动发现新版本——首次发布含更新功能的版本时，需要用户**手动安装一次**该版本（或从后续版本起才能自动发现再下一个版本）。本地安装当前构建可运行 `./Scripts/install.sh`（默认 `/Applications`）。安装含更新模块的版本后，可在菜单栏点“检查更新…”验证（当前版本已是最新时应显示非模态“已是最新版本”窗口）。
+4. **客户端能力前提（务必向用户讲清楚）**：已发布的 `v0.1.0–v0.1.2` 正式包都包含更新检查模块且默认开启自动检查，但只有「浏览器下载更新包」提示，**首次升级到 `v0.2.0` 仍需用户手动 zip、一键脚本或 Homebrew 安装一次**；`v0.2.0` 才首次内置应用内自动下载、校验、替换并重启。只有本地 Debug 构建默认关闭自动检查（仍可手动点“检查更新…”），本地 Release（`make install`）使用 `project.yml` 的版本与 build 号并自动检查更新。
 
 ## 出错与回滚处理
 

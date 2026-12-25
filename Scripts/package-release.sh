@@ -98,15 +98,61 @@ verify_app_policy() {
     fi
 }
 
+resolve_project_versions() {
+    local expected_version="$1" project_file="$2"
+    local line value marketing="" build=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line#"${line%%[![:space:]]*}"}"
+        case "$line" in
+            MARKETING_VERSION:*)
+                if [[ -z "$marketing" ]]; then
+                    value="${line#MARKETING_VERSION:}"
+                    value="${value#"${value%%[![:space:]]*}"}"
+                    value="${value%"${value##*[![:space:]]}"}"
+                    marketing="${value%\"}"
+                    marketing="${marketing#\"}"
+                fi
+                ;;
+            CURRENT_PROJECT_VERSION:*)
+                if [[ -z "$build" ]]; then
+                    value="${line#CURRENT_PROJECT_VERSION:}"
+                    value="${value#"${value%%[![:space:]]*}"}"
+                    value="${value%"${value##*[![:space:]]}"}"
+                    build="${value%\"}"
+                    build="${build#\"}"
+                fi
+                ;;
+        esac
+    done < "$project_file"
+
+    local version_regex='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+    if [[ ! "$marketing" =~ $version_regex ]]; then
+        echo "error: project.yml MARKETING_VERSION 非法：$marketing" >&2
+        return 1
+    fi
+    if [[ ! "$build" =~ ^[0-9]+$ ]]; then
+        echo "error: project.yml CURRENT_PROJECT_VERSION 必须是非负整数：$build" >&2
+        return 1
+    fi
+    if [[ "$marketing" != "$expected_version" ]]; then
+        echo "error: project.yml MARKETING_VERSION ($marketing) 与发布版本 ($expected_version) 不一致，请先同步版本号并提交后再打包/打 tag" >&2
+        return 1
+    fi
+    printf '%s\t%s\n' "$marketing" "$build"
+}
+
 # 内部策略自检入口：供单元测试用命令桩验证正负例，不执行构建。
 if [[ "${1:-}" == "--verify-app-policy" ]]; then
     verify_app_policy "${2:?缺少待检查的 .app 路径}"
     exit 0
 fi
+if [[ "${1:-}" == "--verify-project-version" ]]; then
+    resolve_project_versions "${2:?缺少预期版本号}" "${3:-$ROOT_DIR/project.yml}" >/dev/null
+    exit 0
+fi
 
 RAW_VERSION="${1:-}"
 OUTPUT_DIR="${2:-$ROOT_DIR/.build/ReleasePackage}"
-BUILD_NUMBER="${3:-${BUILD_NUMBER:-$(git rev-list --count HEAD)}}"
 REPOSITORY_SLUG="${REPOSITORY_SLUG:-solarisbytes/PinSnap}"
 CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY:--}"
 
@@ -122,6 +168,9 @@ if [[ ! "$VERSION" =~ $VERSION_REGEX ]]; then
     exit 1
 fi
 
+PROJECT_VERSIONS="$(resolve_project_versions "$VERSION" "$ROOT_DIR/project.yml")"
+IFS=$'\t' read -r _ PROJECT_BUILD_NUMBER <<< "$PROJECT_VERSIONS"
+BUILD_NUMBER="${3:-${BUILD_NUMBER:-$PROJECT_BUILD_NUMBER}}"
 if [[ ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
     echo "error: 构建号必须是非负整数：$BUILD_NUMBER" >&2
     exit 1
@@ -160,6 +209,11 @@ verify_app_policy "$APP_PATH"
 BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
 if [[ "$BUNDLE_VERSION" != "$VERSION" ]]; then
     echo "error: 包内版本 $BUNDLE_VERSION 与目标版本 $VERSION 不一致" >&2
+    exit 1
+fi
+BUNDLE_BUILD_NUMBER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Contents/Info.plist")"
+if [[ "$BUNDLE_BUILD_NUMBER" != "$BUILD_NUMBER" ]]; then
+    echo "error: 包内构建号 $BUNDLE_BUILD_NUMBER 与目标构建号 $BUILD_NUMBER 不一致" >&2
     exit 1
 fi
 
