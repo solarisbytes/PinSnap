@@ -96,7 +96,7 @@ struct UpdateInstallerTests {
             )
         }
 
-        let oversized = UpdateInstaller(downloadHandler: { request, destination in
+        let oversized = UpdateInstaller(downloadHandler: { request, destination, _ in
             guard let url = request.url else { throw UpdateInstallError.invalidDownloadURL }
             let headers = ["Content-Length": String(UpdateInstaller.maxPackageByteCount + 1)]
             guard let response = HTTPURLResponse(
@@ -132,7 +132,10 @@ struct UpdateInstallerTests {
             bundleID: "com.attacker.other"
         )
         let wrongIDZip = try makeZip(from: wrongIDApp, in: root.appendingPathComponent("WrongIDZip"))
-        await expectError(.invalidAppBundle) {
+        await expectError(.appBundleIdentifierMismatch(
+            expected: bundleID,
+            actual: "com.attacker.other"
+        )) {
             _ = try await makeInstaller(zipURL: wrongIDZip).downloadAndExtract(
                 update: makeUpdate(sha256: sha256Hex(Data(contentsOf: wrongIDZip))),
                 workDirectory: root.appendingPathComponent("WorkID")
@@ -141,7 +144,7 @@ struct UpdateInstallerTests {
 
         let wrongVersionApp = try makeSignedApp(in: root.appendingPathComponent("WrongVer"), version: "0.3.0")
         let wrongVersionZip = try makeZip(from: wrongVersionApp, in: root.appendingPathComponent("WrongVerZip"))
-        await expectError(.invalidAppBundle) {
+        await expectError(.appBundleVersionMismatch(expected: "0.2.0", actual: "0.3.0")) {
             _ = try await makeInstaller(zipURL: wrongVersionZip).downloadAndExtract(
                 update: makeUpdate(sha256: sha256Hex(Data(contentsOf: wrongVersionZip))),
                 workDirectory: root.appendingPathComponent("WorkVer")
@@ -164,10 +167,47 @@ struct UpdateInstallerTests {
             extraSymlink: true
         )
         let symlinkZip = try makeZip(from: symlinkApp, in: root.appendingPathComponent("LinkZip"))
-        await expectError(.invalidAppBundle) {
+        await expectError(.appBundleUnsafeSymlink) {
             _ = try await makeInstaller(zipURL: symlinkZip).downloadAndExtract(
                 update: makeUpdate(sha256: sha256Hex(Data(contentsOf: symlinkZip))),
                 workDirectory: root.appendingPathComponent("WorkLink")
+            )
+        }
+    }
+
+    @Test("Broken bundle structure, missing executable, and non-executable binary report distinct errors")
+    func bundleStructureAndExecutableErrors() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let nonExecutableApp = try makeSignedApp(in: root.appendingPathComponent("NonExec"), version: "0.2.0")
+        let nonExecutable = nonExecutableApp.appendingPathComponent("Contents/MacOS/PinSnap")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: nonExecutable.path)
+        let nonExecutableZip = try makeZip(from: nonExecutableApp, in: root.appendingPathComponent("NonExecZip"))
+        await expectError(.appBundleExecutableNotExecutable("PinSnap")) {
+            _ = try await makeInstaller(zipURL: nonExecutableZip).downloadAndExtract(
+                update: makeUpdate(sha256: sha256Hex(Data(contentsOf: nonExecutableZip))),
+                workDirectory: root.appendingPathComponent("WorkNonExec")
+            )
+        }
+
+        try FileManager.default.removeItem(at: nonExecutable)
+        let missingExecutableZip = try makeZip(
+            from: nonExecutableApp,
+            in: root.appendingPathComponent("MissingExecZip")
+        )
+        await expectError(.appBundleExecutableMissing("PinSnap")) {
+            _ = try await makeInstaller(zipURL: missingExecutableZip).downloadAndExtract(
+                update: makeUpdate(sha256: sha256Hex(Data(contentsOf: missingExecutableZip))),
+                workDirectory: root.appendingPathComponent("WorkMissingExec")
+            )
+        }
+        let brokenPlistApp = try makeSignedApp(in: root.appendingPathComponent("BrokenPlist"), version: "0.2.0")
+        try FileManager.default.removeItem(at: brokenPlistApp.appendingPathComponent("Contents/Info.plist"))
+        let brokenPlistZip = try makeZip(from: brokenPlistApp, in: root.appendingPathComponent("BrokenPlistZip"))
+        await expectError(.appBundleStructureInvalid) {
+            _ = try await makeInstaller(zipURL: brokenPlistZip).downloadAndExtract(
+                update: makeUpdate(sha256: sha256Hex(Data(contentsOf: brokenPlistZip))),
+                workDirectory: root.appendingPathComponent("WorkBrokenPlist")
             )
         }
     }
@@ -226,7 +266,9 @@ struct UpdateInstallerTests {
             )
         }
     }
+}
 
+private extension UpdateInstallerTests {
     private func expectError(
         _ expected: UpdateInstallError,
         operation: () async throws -> Void
@@ -242,7 +284,7 @@ struct UpdateInstallerTests {
     }
 
     private func makeInstaller(zipURL: URL, status: Int = 200) -> UpdateInstaller {
-        UpdateInstaller(downloadHandler: { _, destination in
+        UpdateInstaller(downloadHandler: { _, destination, _ in
             try FileManager.default.createDirectory(
                 at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true
@@ -325,9 +367,7 @@ struct UpdateInstallerTests {
     private func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
-}
 
-private extension UpdateInstallerTests {
     func runTool(_ path: String, _ arguments: [String]) -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)

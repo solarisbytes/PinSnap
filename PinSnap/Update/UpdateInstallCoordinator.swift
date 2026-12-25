@@ -18,12 +18,22 @@ enum UpdateInstallCoordinatorState: Equatable {
     var isBusy: Bool { self != .idle }
 }
 
+struct UpdateInstallStatus: Equatable {
+    let message: String
+    let downloadProgress: UpdateDownloadProgress?
+
+    init(message: String, downloadProgress: UpdateDownloadProgress? = nil) {
+        self.message = message
+        self.downloadProgress = downloadProgress
+    }
+}
+
 @MainActor
 protocol UpdateInstallDriving: AnyObject {
     func downloadAndExtract(
         update: ValidatedReleaseUpdate,
         workDirectory: URL,
-        onProgress: @escaping @MainActor (String) -> Void
+        onProgress: @escaping @MainActor (UpdateInstallProgress) -> Void
     ) async throws -> URL
 
     func prepareReplacement(
@@ -46,7 +56,7 @@ private final class LiveUpdateInstallDriver: UpdateInstallDriving {
     func downloadAndExtract(
         update: ValidatedReleaseUpdate,
         workDirectory: URL,
-        onProgress: @escaping @MainActor (String) -> Void
+        onProgress: @escaping @MainActor (UpdateInstallProgress) -> Void
     ) async throws -> URL {
         try await installer.downloadAndExtract(update: update, workDirectory: workDirectory, onProgress: onProgress)
     }
@@ -111,10 +121,11 @@ final class UpdateInstallCoordinator {
     private var activeTask: Task<Void, Never>?
     private var activeUpdate: ValidatedReleaseUpdate?
     private var restorePromptOnCancellation = true
+    private var acceptsDownloadProgress = false
 
     private(set) var state: UpdateInstallCoordinatorState = .idle
     var onStateChanged: (() -> Void)?
-    var onStatus: ((ValidatedReleaseUpdate, String, Bool) -> Void)?
+    var onStatus: ((ValidatedReleaseUpdate, UpdateInstallStatus, Bool) -> Void)?
     var onRestarting: ((ValidatedReleaseUpdate) -> Void)?
     var onFailure: ((ValidatedReleaseUpdate, String) -> Void)?
     var onCancelled: ((ValidatedReleaseUpdate, Bool) -> Void)?
@@ -143,7 +154,11 @@ final class UpdateInstallCoordinator {
         activeUpdate = update
         state = .installing(sessionID)
         onStateChanged?()
-        onStatus?(update, L10n.tr("update.status.preparingDownload"), true)
+        onStatus?(
+            update,
+            UpdateInstallStatus(message: L10n.tr("update.status.preparingDownload")),
+            true
+        )
         activeTask = Task { [weak self] in
             await self?.run(sessionID: sessionID, update: update, workDirectory: workDirectory)
         }
@@ -155,7 +170,11 @@ final class UpdateInstallCoordinator {
         restorePromptOnCancellation = restorePrompt
         state = .cancelling(sessionID)
         if let activeUpdate {
-            onStatus?(activeUpdate, L10n.tr("update.status.stopping"), false)
+            onStatus?(
+                activeUpdate,
+                UpdateInstallStatus(message: L10n.tr("update.status.stopping")),
+                false
+            )
         }
         onStateChanged?()
         activeTask?.cancel()
@@ -181,6 +200,7 @@ final class UpdateInstallCoordinator {
                 workDirectory: workDirectory
             )
         } catch {
+            acceptsDownloadProgress = false
             await Self.removeTemporaryDirectory(workDirectory)
             guard state.sessionID == sessionID else { return }
             let wasCancelled = Task.isCancelled || error is CancellationError
@@ -193,28 +213,60 @@ final class UpdateInstallCoordinator {
         }
     }
 
+    private func progressHandler(
+        sessionID: UUID,
+        update: ValidatedReleaseUpdate
+    ) -> @MainActor (UpdateInstallProgress) -> Void {
+        { [weak self] progress in
+            guard let self, state == .installing(sessionID) else { return }
+            switch progress {
+            case let .status(phase, message):
+                acceptsDownloadProgress = phase == .downloading
+                onStatus?(update, UpdateInstallStatus(message: message), true)
+            case let .download(downloadProgress):
+                guard acceptsDownloadProgress else { return }
+                onStatus?(
+                    update,
+                    UpdateInstallStatus(
+                        message: downloadProgress.statusMessage,
+                        downloadProgress: downloadProgress
+                    ),
+                    true
+                )
+            }
+        }
+    }
+
     private func executePreCommit(
         sessionID: UUID,
         update: ValidatedReleaseUpdate,
         workDirectory: URL
     ) async throws -> (StagedAppUpdate, InstallationScopeLease) {
-        let onProgress: @MainActor (String) -> Void = { [weak self] status in
-            guard let self, state == .installing(sessionID) else { return }
-            onStatus?(update, status, true)
-        }
+        let onProgress = progressHandler(sessionID: sessionID, update: update)
+        acceptsDownloadProgress = true
+        defer { acceptsDownloadProgress = false }
         let extractedApp = try await driver.downloadAndExtract(
             update: update,
             workDirectory: workDirectory,
             onProgress: onProgress
         )
+        acceptsDownloadProgress = false
         try Task.checkCancellation()
 
-        onStatus?(update, L10n.tr("update.status.preparingLocation"), true)
+        onStatus?(
+            update,
+            UpdateInstallStatus(message: L10n.tr("update.status.preparingLocation")),
+            true
+        )
         let targetAppURL = targetAppURLProvider()
         let lease = try await accessProvider.acquireAccess(for: targetAppURL)
         do {
             try Task.checkCancellation()
-            onStatus?(update, L10n.tr("update.status.staging"), true)
+            onStatus?(
+                update,
+                UpdateInstallStatus(message: L10n.tr("update.status.staging")),
+                true
+            )
             let staged = try await driver.prepareReplacement(
                 update: update,
                 extractedAppURL: extractedApp,
@@ -284,7 +336,11 @@ final class UpdateInstallCoordinator {
     ) async {
         state = .rollingBack(sessionID)
         onStateChanged?()
-        onStatus?(update, L10n.tr("update.status.rollingBack"), false)
+        onStatus?(
+            update,
+            UpdateInstallStatus(message: L10n.tr("update.status.rollingBack")),
+            false
+        )
         do {
             try await driver.rollbackInstallation(staged)
             lease.release()
@@ -304,6 +360,7 @@ final class UpdateInstallCoordinator {
 
     private func resetToIdle(sessionID: UUID) {
         guard state.sessionID == sessionID else { return }
+        acceptsDownloadProgress = false
         state = .idle
         activeTask = nil
         activeUpdate = nil

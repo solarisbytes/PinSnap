@@ -59,6 +59,57 @@ struct UpdatePackageSafetyTests {
         #expect(recorder.sentChunkCount == 3)
     }
 
+    @Test("Download reports total package size and cumulative downloaded bytes")
+    func downloadReportsProgress() async throws {
+        let recorder = DownloadStreamRecorder(chunkBytes: 4096, maxChunks: 3, finishImmediately: true)
+        let request = try makeRequest(recorder: recorder, contentLength: 12 * 1024)
+        let destination = try temporaryDestination()
+        defer { try? FileManager.default.removeItem(at: destination.deletingLastPathComponent()) }
+
+        let collector = ProgressCollector()
+        let downloader = BoundedPackageDownloader(configuration: protocolConfiguration(), maxBytes: 64 * 1024)
+        _ = try await downloader.download(request: request, to: destination) { progress in
+            collector.append(progress)
+        }
+
+        let progress = collector.values
+        #expect(progress.first == UpdateDownloadProgress(downloadedBytes: 0, totalBytes: 12 * 1024))
+        #expect(progress.last == UpdateDownloadProgress(downloadedBytes: 12 * 1024, totalBytes: 12 * 1024))
+        #expect(progress.allSatisfy { $0.totalBytes == 12 * 1024 })
+        #expect(zip(progress, progress.dropFirst()).allSatisfy {
+            $0.downloadedBytes <= $1.downloadedBytes
+        })
+    }
+
+    @Test("Unknown Content-Length still reports downloaded bytes with no total")
+    func downloadReportsProgressWithoutTotal() async throws {
+        let recorder = DownloadStreamRecorder(chunkBytes: 4096, maxChunks: 3, finishImmediately: true)
+        let request = try makeRequest(recorder: recorder, contentLength: nil)
+        let destination = try temporaryDestination()
+        defer { try? FileManager.default.removeItem(at: destination.deletingLastPathComponent()) }
+
+        let collector = ProgressCollector()
+        let downloader = BoundedPackageDownloader(configuration: protocolConfiguration(), maxBytes: 64 * 1024)
+        _ = try await downloader.download(request: request, to: destination) { progress in
+            collector.append(progress)
+        }
+
+        let progress = collector.values
+        #expect(progress.first == UpdateDownloadProgress(downloadedBytes: 0, totalBytes: nil))
+        #expect(progress.last == UpdateDownloadProgress(downloadedBytes: 12 * 1024, totalBytes: nil))
+        #expect(progress.allSatisfy { $0.totalBytes == nil })
+        #expect(progress.allSatisfy { $0.fractionCompleted == nil })
+    }
+
+    @Test("Download progress fraction handles known, unknown, zero, and overrun totals")
+    func downloadProgressFraction() {
+        #expect(UpdateDownloadProgress(downloadedBytes: 50, totalBytes: 100).fractionCompleted == 0.5)
+        #expect(UpdateDownloadProgress(downloadedBytes: 150, totalBytes: 100).fractionCompleted == 1)
+        #expect(UpdateDownloadProgress(downloadedBytes: -10, totalBytes: 100).fractionCompleted == 0)
+        #expect(UpdateDownloadProgress(downloadedBytes: 50, totalBytes: nil).fractionCompleted == nil)
+        #expect(UpdateDownloadProgress(downloadedBytes: 50, totalBytes: 0).fractionCompleted == nil)
+    }
+
     @Test("Caller cancelling a pending download cancels the underlying task and triggers stream stopLoading")
     func callerCancellationStopsStream() async throws {
         let (startedStream, startedContinuation) = AsyncStream<Void>.makeStream()
@@ -275,5 +326,18 @@ private final class ChunkedDownloadURLProtocol: URLProtocol, @unchecked Sendable
             in: request
         ) as? DownloadStreamRecorder else { return }
         recorder.markStopped()
+    }
+}
+
+private final class ProgressCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [UpdateDownloadProgress] = []
+
+    func append(_ progress: UpdateDownloadProgress) {
+        lock.withLock { storage.append(progress) }
+    }
+
+    var values: [UpdateDownloadProgress] {
+        lock.withLock { storage }
     }
 }

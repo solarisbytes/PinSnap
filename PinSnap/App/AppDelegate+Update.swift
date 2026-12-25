@@ -90,7 +90,12 @@ extension AppDelegate {
             self?.statusBarController?.refreshMenu()
         }
         coordinator.onStatus = { [weak self] update, status, canCancel in
-            self?.updatePromptController?.presentInstalling(update: update, status: status, canCancel: canCancel)
+            self?.updatePromptController?.presentInstalling(
+                update: update,
+                status: status.message,
+                progress: status.downloadProgress,
+                canCancel: canCancel
+            )
         }
         coordinator.onRestarting = { [weak self] update in
             self?.updatePromptController?.presentRestarting(version: update.displayVersion)

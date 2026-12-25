@@ -1,6 +1,12 @@
 import Foundation
 import Security
 
+nonisolated enum ExecutableFileState: Equatable {
+    case valid
+    case missing
+    case notExecutable
+}
+
 nonisolated enum UpdateBundleVerifier {
     static func verify(
         at appURL: URL,
@@ -8,23 +14,58 @@ nonisolated enum UpdateBundleVerifier {
         expectedVersion: AppVersion
     ) throws {
         guard isRealDirectory(appURL), try !isSymbolicLink(appURL) else {
-            throw UpdateInstallError.invalidAppBundle
+            throw UpdateInstallError.appBundleStructureInvalid
         }
         let plistURL = appURL.appendingPathComponent("Contents/Info.plist")
         guard let plistData = try? Data(contentsOf: plistURL),
-              let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
-              plist["CFBundleIdentifier"] as? String == expectedBundleID,
-              let versionString = plist["CFBundleShortVersionString"] as? String,
-              let version = AppVersion(parsing: versionString), version == expectedVersion,
-              let executable = plist["CFBundleExecutable"] as? String,
+              let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
+        else { throw UpdateInstallError.appBundleStructureInvalid }
+
+        guard let bundleID = plist["CFBundleIdentifier"] as? String else {
+            throw UpdateInstallError.appBundleIdentifierMismatch(expected: expectedBundleID, actual: nil)
+        }
+        guard bundleID == expectedBundleID else {
+            throw UpdateInstallError.appBundleIdentifierMismatch(expected: expectedBundleID, actual: bundleID)
+        }
+
+        let expectedVersionString = expectedVersion.normalizedString
+        guard let versionString = plist["CFBundleShortVersionString"] as? String else {
+            throw UpdateInstallError.appBundleVersionMismatch(expected: expectedVersionString, actual: nil)
+        }
+        guard let version = AppVersion(parsing: versionString), version == expectedVersion else {
+            throw UpdateInstallError.appBundleVersionMismatch(expected: expectedVersionString, actual: versionString)
+        }
+
+        guard let executable = plist["CFBundleExecutable"] as? String,
               !executable.isEmpty, !executable.contains("/"), !executable.contains("\\")
-        else { throw UpdateInstallError.invalidAppBundle }
+        else { throw UpdateInstallError.appBundleExecutableInvalid }
 
         let executableURL = appURL.appendingPathComponent("Contents/MacOS/\(executable)")
-        guard FileManager.default.isExecutableFile(atPath: executableURL.path) else {
-            throw UpdateInstallError.invalidAppBundle
+        switch executableState(at: executableURL) {
+        case .valid:
+            break
+        case .missing:
+            throw UpdateInstallError.appBundleExecutableMissing(executable)
+        case .notExecutable:
+            throw UpdateInstallError.appBundleExecutableNotExecutable(executable)
         }
+
         try verifySignature(at: appURL)
+    }
+
+    static func executableState(at executableURL: URL) -> ExecutableFileState {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: executableURL.path),
+              let type = attributes[.type] as? FileAttributeType, type == .typeRegular
+        else { return .missing }
+
+        guard let permissions = attributes[.posixPermissions] as? NSNumber,
+              isExecutablePermissions(permissions.intValue)
+        else { return .notExecutable }
+        return .valid
+    }
+
+    static func isExecutablePermissions(_ permissions: Int) -> Bool {
+        permissions & 0o100 != 0
     }
 
     static func rejectEscapingSymlinks(in appURL: URL) throws {
@@ -34,7 +75,7 @@ nonisolated enum UpdateBundleVerifier {
             guard try isSymbolicLink(itemURL) else { return }
             let resolved = itemURL.resolvingSymlinksInPath().standardizedFileURL.path
             guard resolved == rootPath || resolved.hasPrefix(allowedPrefix) else {
-                throw UpdateInstallError.invalidAppBundle
+                throw UpdateInstallError.appBundleUnsafeSymlink
             }
         }
     }
@@ -58,7 +99,7 @@ nonisolated enum UpdateBundleVerifier {
     }
 
     private static func walkItems(in directory: URL, depth: Int, visit: (URL) throws -> Void) throws {
-        guard depth <= 64 else { throw UpdateInstallError.invalidAppBundle }
+        guard depth <= 64 else { throw UpdateInstallError.appBundleStructureInvalid }
         let children = try FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],

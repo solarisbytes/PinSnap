@@ -24,11 +24,19 @@ nonisolated struct BoundedPackageDownloader: Sendable {
         return configuration
     }
 
-    func download(request: URLRequest, to destinationURL: URL) async throws -> (URL, URLResponse) {
+    func download(
+        request: URLRequest,
+        to destinationURL: URL,
+        onProgress: (@Sendable (UpdateDownloadProgress) -> Void)? = nil
+    ) async throws -> (URL, URLResponse) {
         guard request.url?.scheme?.lowercased() == "https" else {
             throw UpdateInstallError.invalidDownloadURL
         }
-        let delegate = PackageDownloadDelegate(maxBytes: maxBytes, destinationURL: destinationURL)
+        let delegate = PackageDownloadDelegate(
+            maxBytes: maxBytes,
+            destinationURL: destinationURL,
+            onProgress: onProgress
+        )
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
@@ -45,20 +53,30 @@ nonisolated struct BoundedPackageDownloader: Sendable {
 /// Streams directly to the destination file via dataTask and cancels immediately when response headers or cumulative
 /// bytes exceed limits. All mutable state is protected by a lock.
 private final class PackageDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private static let progressReportInterval: Int64 = 64 * 1024
+
     private let lock = NSLock()
     private let maxBytes: Int64
     private let destinationURL: URL
+    private let onProgress: (@Sendable (UpdateDownloadProgress) -> Void)?
     private var task: URLSessionTask?
     private var outputHandle: FileHandle?
     private var receivedBytes: Int64 = 0
+    private var totalBytes: Int64?
+    private var lastReportedBytes: Int64 = 0
     private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
     private var failure: Error?
     private var fileError: Error?
     private var redirectCount = 0
 
-    init(maxBytes: Int64, destinationURL: URL) {
+    init(
+        maxBytes: Int64,
+        destinationURL: URL,
+        onProgress: (@Sendable (UpdateDownloadProgress) -> Void)?
+    ) {
         self.maxBytes = maxBytes
         self.destinationURL = destinationURL
+        self.onProgress = onProgress
         super.init()
     }
 
@@ -121,10 +139,13 @@ private final class PackageDownloadDelegate: NSObject, URLSessionDataDelegate, @
             )
             FileManager.default.createFile(atPath: destinationURL.path, contents: nil)
             let handle = try FileHandle(forWritingTo: destinationURL)
+            let expectedTotal = response.expectedContentLength > 0 ? response.expectedContentLength : nil
             lock.lock()
             outputHandle = handle
+            totalBytes = expectedTotal
             lock.unlock()
             completionHandler(.allow)
+            onProgress?(UpdateDownloadProgress(downloadedBytes: 0, totalBytes: expectedTotal))
         } catch {
             lock.withLock { fileError = error }
             completionHandler(.cancel)
@@ -132,25 +153,36 @@ private final class PackageDownloadDelegate: NSObject, URLSessionDataDelegate, @
     }
 
     func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let shouldCancel = shouldCancelAfterWriting(data)
-        if shouldCancel { dataTask.cancel() }
+        let outcome = writeChunk(data)
+        if let progress = outcome.progress { onProgress?(progress) }
+        if outcome.cancel { dataTask.cancel() }
     }
 
-    private func shouldCancelAfterWriting(_ data: Data) -> Bool {
+    private func writeChunk(_ data: Data) -> (cancel: Bool, progress: UpdateDownloadProgress?) {
         lock.withLock {
-            guard failure == nil, fileError == nil, let outputHandle else { return false }
+            guard failure == nil, fileError == nil, let outputHandle else { return (false, nil) }
             let count = Int64(data.count)
             guard count <= maxBytes - receivedBytes else {
                 failure = UpdateInstallError.packageTooLarge
-                return true
+                return (true, nil)
             }
             do {
                 try outputHandle.write(contentsOf: data)
                 receivedBytes += count
-                return false
+                let downloaded = receivedBytes
+                let total = totalBytes
+                let reachedTotal = total.map { downloaded >= $0 } ?? false
+                guard reachedTotal || downloaded - lastReportedBytes >= Self.progressReportInterval else {
+                    return (false, nil)
+                }
+                lastReportedBytes = downloaded
+                return (
+                    false,
+                    UpdateDownloadProgress(downloadedBytes: downloaded, totalBytes: total)
+                )
             } catch {
                 fileError = error
-                return true
+                return (true, nil)
             }
         }
     }
@@ -164,6 +196,13 @@ private final class PackageDownloadDelegate: NSObject, URLSessionDataDelegate, @
         }
         let savedFailure = lock.withLock { failure }
         let savedFileError = lock.withLock { fileError }
+        let finalProgress = lock.withLock { () -> UpdateDownloadProgress? in
+            guard savedFailure == nil, savedFileError == nil, error == nil, task.response != nil,
+                  receivedBytes > lastReportedBytes
+            else { return nil }
+            lastReportedBytes = receivedBytes
+            return UpdateDownloadProgress(downloadedBytes: receivedBytes, totalBytes: totalBytes)
+        }
         let continuation = lock.withLock { () -> CheckedContinuation<(URL, URLResponse), Error>? in
             let continuation = self.continuation
             self.continuation = nil
@@ -182,6 +221,7 @@ private final class PackageDownloadDelegate: NSObject, URLSessionDataDelegate, @
             result = .failure(UpdateInstallError.invalidDownloadResponse)
         }
         if case .failure = result { try? FileManager.default.removeItem(at: destinationURL) }
+        if let finalProgress { onProgress?(finalProgress) }
         continuation?.resume(with: result)
     }
 }

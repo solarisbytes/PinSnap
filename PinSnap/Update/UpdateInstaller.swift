@@ -11,7 +11,14 @@ nonisolated enum UpdateInstallError: LocalizedError, Equatable {
     case invalidArchive
     case unsupportedArchive
     case archiveTooLarge
-    case invalidAppBundle
+    case appBundleStructureInvalid
+    case appBundleIdentifierMismatch(expected: String, actual: String?)
+    case appBundleVersionMismatch(expected: String, actual: String?)
+    case appBundleExecutableInvalid
+    case appBundleExecutableMissing(String)
+    case appBundleExecutableNotExecutable(String)
+    case appBundleUnsafeSymlink
+    case invalidReleaseVersion(String)
     case signatureInvalid
     case targetInvalid
     case destinationNotWritable
@@ -29,7 +36,27 @@ nonisolated enum UpdateInstallError: LocalizedError, Equatable {
         case .invalidArchive: L10n.tr("update.error.invalidArchive")
         case .unsupportedArchive: L10n.tr("update.error.unsupportedArchive")
         case .archiveTooLarge: L10n.tr("update.error.archiveTooLarge")
-        case .invalidAppBundle: L10n.tr("update.error.invalidAppBundle")
+        case .appBundleStructureInvalid: L10n.tr("update.error.appBundleStructure")
+        case let .appBundleIdentifierMismatch(expected, actual):
+            L10n.format(
+                "update.error.appBundleIdentifier",
+                expected,
+                actual ?? L10n.tr("update.error.missingValue")
+            )
+        case let .appBundleVersionMismatch(expected, actual):
+            L10n.format(
+                "update.error.appBundleVersion",
+                expected,
+                actual ?? L10n.tr("update.error.missingValue")
+            )
+        case .appBundleExecutableInvalid: L10n.tr("update.error.appBundleExecutableInvalid")
+        case let .appBundleExecutableMissing(name):
+            L10n.format("update.error.appBundleExecutableMissing", name)
+        case let .appBundleExecutableNotExecutable(name):
+            L10n.format("update.error.appBundleExecutableNotExecutable", name)
+        case .appBundleUnsafeSymlink: L10n.tr("update.error.appBundleUnsafeSymlink")
+        case let .invalidReleaseVersion(version):
+            L10n.format("update.error.invalidReleaseVersion", version)
         case .signatureInvalid: L10n.tr("update.error.signatureInvalid")
         case .targetInvalid: L10n.tr("update.error.targetInvalid")
         case .destinationNotWritable: L10n.tr("update.error.destinationNotWritable")
@@ -38,6 +65,43 @@ nonisolated enum UpdateInstallError: LocalizedError, Equatable {
             L10n.format("update.error.restoreFailed", backupPath)
         }
     }
+}
+
+nonisolated struct UpdateDownloadProgress: Sendable, Equatable {
+    let downloadedBytes: Int64
+    let totalBytes: Int64?
+
+    var fractionCompleted: Double? {
+        guard let totalBytes, totalBytes > 0 else { return nil }
+        return min(1, max(0, Double(downloadedBytes) / Double(totalBytes)))
+    }
+
+    var statusMessage: String {
+        let downloaded = Self.formatBytes(downloadedBytes)
+        guard let totalBytes, totalBytes > 0 else {
+            return L10n.format("update.progress.downloadingWithoutTotal", downloaded)
+        }
+        return L10n.format(
+            "update.progress.downloadingWithTotal",
+            downloaded,
+            Self.formatBytes(totalBytes)
+        )
+    }
+
+    private static func formatBytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+nonisolated enum UpdateInstallPhase: Sendable, Equatable {
+    case downloading
+    case verifying
+    case extracting
+}
+
+nonisolated enum UpdateInstallProgress: Sendable, Equatable {
+    case status(UpdateInstallPhase, String)
+    case download(UpdateDownloadProgress)
 }
 
 nonisolated struct StagedAppUpdate: Sendable, Equatable {
@@ -50,7 +114,11 @@ nonisolated struct StagedAppUpdate: Sendable, Equatable {
 /// Downloads, SHA256 verification, bounded extraction, signature verification, and atomic swap; callers handle user
 /// authorization and quit/relaunch timing.
 nonisolated struct UpdateInstaller: Sendable {
-    typealias DownloadHandler = @Sendable (URLRequest, URL) async throws -> (URL, URLResponse)
+    typealias DownloadHandler = @Sendable (
+        URLRequest,
+        URL,
+        @escaping @Sendable (UpdateDownloadProgress) -> Void
+    ) async throws -> (URL, URLResponse)
 
     static let maxPackageByteCount: Int64 = 524_288_000
     static let maxExtractedByteCount: UInt64 = 1_073_741_824
@@ -70,8 +138,8 @@ nonisolated struct UpdateInstaller: Sendable {
             self.downloadHandler = downloadHandler
         } else {
             let downloader = BoundedPackageDownloader()
-            self.downloadHandler = { request, destination in
-                try await downloader.download(request: request, to: destination)
+            self.downloadHandler = { request, destination, onProgress in
+                try await downloader.download(request: request, to: destination, onProgress: onProgress)
             }
         }
     }
@@ -79,7 +147,7 @@ nonisolated struct UpdateInstaller: Sendable {
     func downloadAndExtract(
         update: ValidatedReleaseUpdate,
         workDirectory: URL,
-        onProgress: @escaping @MainActor (String) -> Void = { _ in }
+        onProgress: @escaping @MainActor (UpdateInstallProgress) -> Void = { _ in }
     ) async throws -> URL {
         guard let sha256 = update.sha256,
               sha256.range(of: "^[0-9a-fA-F]{64}$", options: .regularExpression) != nil
@@ -90,7 +158,7 @@ nonisolated struct UpdateInstaller: Sendable {
 
         try Task.checkCancellation()
         try fileOperations.createDirectory(workDirectory, true)
-        await onProgress(L10n.tr("update.progress.downloading"))
+        await onProgress(.status(.downloading, L10n.tr("update.progress.downloading")))
         var request = URLRequest(
             url: update.downloadURL,
             cachePolicy: .reloadIgnoringLocalCacheData,
@@ -98,7 +166,11 @@ nonisolated struct UpdateInstaller: Sendable {
         )
         request.httpShouldHandleCookies = false
         let archiveURL = workDirectory.appendingPathComponent("PinSnap.zip")
-        let (_, response) = try await downloadHandler(request, archiveURL)
+        let (_, response) = try await downloadHandler(request, archiveURL) { progress in
+            Task { @MainActor in
+                onProgress(.download(progress))
+            }
+        }
         try Task.checkCancellation()
         try validateDownloadResponse(response)
 
@@ -107,13 +179,13 @@ nonisolated struct UpdateInstaller: Sendable {
             throw UpdateInstallError.packageTooLarge
         }
 
-        await onProgress(L10n.tr("update.progress.verifying"))
+        await onProgress(.status(.verifying, L10n.tr("update.progress.verifying")))
         guard try sha256Hex(of: archiveURL) == sha256.lowercased() else {
             throw UpdateInstallError.sha256Mismatch
         }
         try Task.checkCancellation()
 
-        await onProgress(L10n.tr("update.progress.extracting"))
+        await onProgress(.status(.extracting, L10n.tr("update.progress.extracting")))
         try UpdateZipValidator.validate(zipURL: archiveURL, maxExtractedBytes: Self.maxExtractedByteCount)
         let extractDirectory = workDirectory.appendingPathComponent("Unpack", isDirectory: true)
         try fileOperations.createDirectory(extractDirectory, true)
@@ -129,7 +201,7 @@ nonisolated struct UpdateInstaller: Sendable {
 
     private func verifyExtractedApp(at appURL: URL, update: ValidatedReleaseUpdate) throws {
         guard let expectedVersion = AppVersion(parsing: update.displayVersion) else {
-            throw UpdateInstallError.invalidAppBundle
+            throw UpdateInstallError.invalidReleaseVersion(update.displayVersion)
         }
         try UpdateBundleVerifier.verify(
             at: appURL,

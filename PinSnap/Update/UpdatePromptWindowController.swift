@@ -18,6 +18,7 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
+    private let progressIndicator = NSProgressIndicator()
     private let notesScrollView = NSTextView.scrollableTextView()
     private let actionButton = NSButton(title: "", target: nil, action: nil)
     private let releasePageButton = NSButton(title: L10n.tr("update.prompt.releasePage"), target: nil, action: nil)
@@ -66,6 +67,7 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         releasePageButton.title = L10n.tr("update.prompt.releasePage")
         closeButton.isEnabled = true
         notesScrollView.isHidden = true
+        updateProgressIndicator(nil)
         closeButton.title = L10n.tr("update.prompt.close")
 
         switch presentation {
@@ -101,12 +103,18 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         showWindowAndActivate()
     }
 
-    func presentInstalling(update: ValidatedReleaseUpdate, status: String, canCancel: Bool = true) {
+    func presentInstalling(
+        update: ValidatedReleaseUpdate,
+        status: String,
+        progress: UpdateDownloadProgress? = nil,
+        canCancel: Bool = true
+    ) {
         isInstalling = canCancel
         installRetryHandler = nil
         fallbackDownloadURL = nil
         titleLabel.stringValue = L10n.format("update.prompt.installingTitle", update.displayVersion)
         detailLabel.stringValue = status
+        updateProgressIndicator(progress)
         actionButton.isHidden = true
         releasePageButton.isHidden = true
         closeButton.title = canCancel ? L10n.tr("alert.cancel") : L10n.tr("update.prompt.pleaseWait")
@@ -115,6 +123,7 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
 
     func presentRestarting(version: String) {
         isInstalling = false
+        updateProgressIndicator(nil)
         titleLabel.stringValue = L10n.tr("update.prompt.restartingTitle")
         detailLabel.stringValue = L10n.format("update.prompt.restartingDetail", version)
         actionButton.isHidden = true
@@ -129,6 +138,7 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         retryHandler: @escaping () -> Void
     ) {
         isInstalling = false
+        updateProgressIndicator(nil)
         activeUpdate = update
         installRetryHandler = retryHandler
         currentReleaseNotesURL = update.releaseNotesURL
@@ -177,6 +187,14 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         detailLabel.frame = NSRect(x: 24, y: 188, width: 432, height: 60)
         contentView.addSubview(detailLabel)
 
+        progressIndicator.style = .bar
+        progressIndicator.isIndeterminate = false
+        progressIndicator.minValue = 0
+        progressIndicator.maxValue = 1
+        progressIndicator.isHidden = true
+        progressIndicator.frame = NSRect(x: 24, y: 168, width: 432, height: 12)
+        contentView.addSubview(progressIndicator)
+
         notesScrollView.frame = NSRect(x: 24, y: 62, width: 432, height: 122)
         if let textView = notesScrollView.documentView as? NSTextView {
             textView.isEditable = false
@@ -196,6 +214,23 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         contentView.addSubview(releasePageButton)
         contentView.addSubview(actionButton)
         contentView.addSubview(closeButton)
+    }
+
+    private func updateProgressIndicator(_ progress: UpdateDownloadProgress?) {
+        guard let progress else {
+            progressIndicator.stopAnimation(nil)
+            progressIndicator.isHidden = true
+            return
+        }
+        progressIndicator.isHidden = false
+        if let fraction = progress.fractionCompleted {
+            progressIndicator.stopAnimation(nil)
+            progressIndicator.isIndeterminate = false
+            progressIndicator.doubleValue = fraction
+        } else {
+            progressIndicator.isIndeterminate = true
+            progressIndicator.startAnimation(nil)
+        }
     }
 
     private func configureButton(_ button: NSButton, action: Selector) {

@@ -56,6 +56,9 @@ private final class MockInstallDriver: UpdateInstallDriving {
     var commitCount = 0
     var rollbackCount = 0
     var finished: [StagedAppUpdate] = []
+    var downloadEvents: [UpdateInstallProgress] = []
+    var lateDownloadProgress: UpdateDownloadProgress?
+    var downloadError: Error?
     let staged: StagedAppUpdate
 
     init(target: URL) {
@@ -69,10 +72,26 @@ private final class MockInstallDriver: UpdateInstallDriving {
 
     func downloadAndExtract(
         update _: ValidatedReleaseUpdate,
-        workDirectory _: URL,
-        onProgress _: @escaping @MainActor (String) -> Void
+        workDirectory: URL,
+        onProgress: @escaping @MainActor (UpdateInstallProgress) -> Void
     ) async throws -> URL {
-        URL(fileURLWithPath: "/tmp/mock-extracted.app")
+        for event in downloadEvents {
+            onProgress(event)
+        }
+        if let lateDownloadProgress {
+            Task { @MainActor in
+                onProgress(.download(lateDownloadProgress))
+            }
+        }
+        if let downloadError {
+            let bulk = workDirectory.appendingPathComponent("Bulk", isDirectory: true)
+            try? FileManager.default.createDirectory(at: bulk, withIntermediateDirectories: true)
+            for index in 0 ..< 200 {
+                try? Data("x".utf8).write(to: bulk.appendingPathComponent("\(index)"))
+            }
+            throw downloadError
+        }
+        return URL(fileURLWithPath: "/tmp/mock-extracted.app")
     }
 
     func prepareReplacement(
@@ -288,6 +307,59 @@ struct UpdateInstallCoordinatorTests {
 
         #expect(driver.events == ["commit", "open", "finish", "terminate"])
         #expect(coordinator.state != .idle)
+    }
+
+    @Test("Download progress is phase-gated, forwarded with sizes, and late events are ignored")
+    func downloadProgressForwarded() async throws {
+        let update = try makeUpdate(version: "0.3.0")
+        let driver = MockInstallDriver(target: URL(fileURLWithPath: "/tmp/CoordinatorTests.app"))
+        let progress = UpdateDownloadProgress(downloadedBytes: 512, totalBytes: 1024)
+        let lateProgress = UpdateDownloadProgress(downloadedBytes: 1024, totalBytes: 1024)
+        driver.downloadEvents = [
+            .status(.downloading, "arbitrary downloading copy"),
+            .download(progress),
+            .status(.verifying, "arbitrary verifying copy"),
+            .download(lateProgress)
+        ]
+        let terminated = EventLatch()
+        let coordinator = makeCoordinator(driver: driver, access: MockAccessProvider()) {
+            terminated.signal()
+        }
+        var statuses: [UpdateInstallStatus] = []
+        coordinator.onStatus = { _, status, _ in statuses.append(status) }
+
+        #expect(coordinator.start(update: update))
+        await terminated.wait()
+
+        let progressStatuses = statuses.filter { $0.downloadProgress != nil }
+        #expect(progressStatuses.count == 1)
+        #expect(progressStatuses.first?.downloadProgress == progress)
+        #expect(progressStatuses.first?.message == progress.statusMessage)
+        #expect(statuses.contains {
+            $0.message == "arbitrary verifying copy" && $0.downloadProgress == nil
+        })
+    }
+
+    @Test("Late download progress after a failed download is ignored during cleanup")
+    func lateDownloadProgressAfterFailureIgnored() async throws {
+        let update = try makeUpdate(version: "0.3.0")
+        let driver = MockInstallDriver(target: URL(fileURLWithPath: "/tmp/CoordinatorTests.app"))
+        let lateProgress = UpdateDownloadProgress(downloadedBytes: 1024, totalBytes: 2048)
+        driver.downloadEvents = [.status(.downloading, L10n.tr("update.progress.downloading"))]
+        driver.lateDownloadProgress = lateProgress
+        driver.downloadError = UpdateInstallError.badHTTPStatus(503)
+        let failure = EventLatch()
+        let coordinator = makeCoordinator(driver: driver, access: MockAccessProvider()) {}
+        coordinator.onFailure = { _, _ in failure.signal() }
+        var statuses: [UpdateInstallStatus] = []
+        coordinator.onStatus = { _, status, _ in statuses.append(status) }
+
+        #expect(coordinator.start(update: update))
+        await failure.wait()
+        #expect(coordinator.state == .idle)
+        #expect(!statuses.contains {
+            $0.downloadProgress == lateProgress || $0.message == lateProgress.statusMessage
+        })
     }
 
     private func makeCoordinator(
