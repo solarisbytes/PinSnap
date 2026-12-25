@@ -80,7 +80,7 @@ jobs:
             RAW_VERSION="$INPUT_VERSION"
           fi
           TAG="v${RAW_VERSION#v}"
-          ./Scripts/package-release.sh "$TAG" .build/ReleaseArtifacts "$BUILD_NUMBER" 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
+          ./Scripts/package-release.sh "$TAG" .build/ReleaseArtifacts 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
