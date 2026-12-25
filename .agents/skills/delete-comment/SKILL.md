@@ -1,6 +1,6 @@
 ---
 name: delete-comment
-description: Audit and remove low-value code comments in PinSnap — extract non-doc comments across Swift sources, classify before editing, encode local invariants in code or tests, move architectural rationale into docs/adr, and verify with repo scripts. Use when asked to audit or delete comments（审计/清理/删除注释）, or when migrating comment rationale into ADRs.
+description: Audit and remove low-value code comments in PinSnap — extract non-doc comments across Swift sources, classify before editing, encode local invariants in code or tests, and verify with repo scripts. Use when asked to audit or delete comments（审计/清理/删除注释）.
 ---
 
 # Delete Comments（PinSnap）
@@ -27,7 +27,7 @@ description: Audit and remove low-value code comments in PinSnap — extract non
 
 - **Tautology** — 复述代码本身已表达的内容（如分段横幅、重复方法/类型语义的说明、测试步骤标题）。
 - **Stale** — 引用已删除代码、过时行为或早已不再需要的 workaround。
-- **Covered** — 重复 `docs/adr/` 或 `docs/ENGINEERING.md` 中已有依据（先核对 `docs/adr/README.md`）。
+- **Covered** — 重复现有代码、测试或仓库文档中已有依据。
 - **Local Invariant** — 局限于单个函数、类型或 View 的非显式约束（如 AppKit 时序、point 与 pixel 坐标对齐、取消竞态、Retina scale 边界、剪贴板/窗口边界）。
 - **Architectural Decision** — 跨模块不变量、生命周期顺序、macOS / ScreenCaptureKit / Carbon 平台怪癖、App Sandbox / TCC 权限与隐私边界，或持久化/更新契约。
 - **Excuse** — `TODO`、`FIXME`、`HACK`、`for now`、`temporary` 等为权宜方案辩解的注释。
@@ -39,10 +39,7 @@ description: Audit and remove low-value code comments in PinSnap — extract non
   1. 用代码结构或回归测试表达该约束（如 `assert`、`assertionFailure`、`precondition`、命名常量/辅助函数或反例测试），然后删除注释。遵循 `AGENTS.md`：避免在可恢复路径上引入 `force unwrap`、`force try` 或 `fatalError`。
   2. 仅当注释描述真正的类型、方法或模块公开 API 契约时，提升为 Swift 文档注释（`///` 或 `/** ... */`）。绝不要为了规避检查而把实现细节注释改写成文档注释。
   3. 如果删除一条简短的局部不变量会带来静默回归风险，且代码结构与测试都难以清晰表达，则原地保留，不要为了消注释而制造碎片化微 ADR。
-- **Architectural Decision**：先检查 `docs/adr/README.md`。
-  - 若已有 ADR 覆盖该主题，直接更新该 ADR，不要重复编号。
-  - 否则按 `docs/adr/README.md` 的四段模板（状态 / 背景与约束 / 决定 / 后果与取舍）新增下一个编号 ADR，并同步更新 `docs/adr/README.md` 索引；若新增或变更了长期架构不变量，再同步链接到 `AGENTS.md`。
-  - 确认 ADR 已完整记录该理由后，删除行内叙述性注释。
+- **Architectural Decision**：用简洁的公开接口文档注释或清晰命名/结构固化理由；如需长期保留跨模块说明，先向用户确认记录位置，不要直接删除关键依据。
 - **Excuse**：核实该 hack 是否已过时（删除）或可顺手干净修复。对确实遗留的技术债，先向用户列出清单并确认后再创建 GitHub Issue（`gh issue create`），修复或跟踪后再删除注释。
 
 ## 4. 注释基线（可选）

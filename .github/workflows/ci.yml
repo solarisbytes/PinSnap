@@ -37,15 +37,20 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
           set -euo pipefail
-          missing=0
+          missing=()
           while IFS= read -r tool; do
             [[ -z "$tool" ]] && continue
             if ! command -v "$tool" >/dev/null 2>&1; then
               echo "Missing required tool: $tool"
-              missing=1
+              missing+=("$tool")
             fi
           done < <(sed -n 's/^brew "\([^"]*\)".*/\1/p' Brewfile)
-          if [[ "$missing" -ne 0 ]]; then
+          if [[ "${#missing[@]}" -ne 0 ]]; then
+            BREW_PREFIX="$(brew --prefix 2>/dev/null || true)"
+            if [[ -z "$BREW_PREFIX" || ! -w "$BREW_PREFIX" ]]; then
+              echo "::error::Homebrew prefix is not writable; preinstall missing tools: ${missing[*]}"
+              exit 1
+            fi
             brew bundle install --file=Brewfile
           else
             echo "All Brewfile tools are already available."
@@ -60,13 +65,17 @@ jobs:
           actionlint --version
 
       - name: Run repository checks, format check, lint, analyzer and unit tests
-        run: ./Scripts/verify.sh
+        run: |
+          set -euo pipefail
+          ./Scripts/verify.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
 
       - name: Verify Release build
-        run: ./Scripts/build.sh Release
+        run: |
+          set -euo pipefail
+          ./Scripts/build.sh Release 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
 
-      - name: Upload test results
-        if: always()
+      - name: Upload test results (manual dispatch only)
+        if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: xcode-test-results-${{ github.run_id }}

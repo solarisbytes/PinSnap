@@ -39,24 +39,31 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
           set -euo pipefail
-          missing=0
+          missing=()
           while IFS= read -r tool; do
             [[ -z "$tool" ]] && continue
             if ! command -v "$tool" >/dev/null 2>&1; then
               echo "Missing required tool: $tool"
-              missing=1
+              missing+=("$tool")
             fi
           done < <(sed -n 's/^brew "\([^"]*\)".*/\1/p' Brewfile)
-          if [[ "$missing" -ne 0 ]]; then
+          if [[ "${#missing[@]}" -ne 0 ]]; then
+            BREW_PREFIX="$(brew --prefix 2>/dev/null || true)"
+            if [[ -z "$BREW_PREFIX" || ! -w "$BREW_PREFIX" ]]; then
+              echo "::error::Homebrew prefix is not writable; preinstall missing tools: ${missing[*]}"
+              exit 1
+            fi
             brew bundle install --file=Brewfile
           else
             echo "All Brewfile tools are already available."
           fi
 
-      - name: Verify lint and repository hygiene
+      - name: Verify lint, repository hygiene, and unit tests
         run: |
-          ./Scripts/lint.sh
-          ./Scripts/check-repo.sh
+          set -euo pipefail
+          ./Scripts/lint.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
+          ./Scripts/check-repo.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
+          ./Scripts/test.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
 
       - name: Build and package release assets
         id: package
@@ -74,7 +81,7 @@ jobs:
             RAW_VERSION="$INPUT_VERSION"
           fi
           TAG="v${RAW_VERSION#v}"
-          ./Scripts/package-release.sh "$TAG" .build/ReleaseArtifacts "$BUILD_NUMBER"
+          ./Scripts/package-release.sh "$TAG" .build/ReleaseArtifacts "$BUILD_NUMBER" 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release

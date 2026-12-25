@@ -26,12 +26,12 @@ description: Adversarial, falsification-first system audit for macOS/Swift featu
 1. **审计目标**：commit/PR/branch（如 `git show --stat <ref>`）、工作区 diff、涉及文件与跨层调用链（AppKit 窗口/事件、Session/Manager、ScreenCaptureKit、RenderEngine、Pasteboard/文件、Swift 并发边界、CI/构建设置）。
 2. **需求来源（严格按优先级，绝不从实现反推需求）**：
    1. 用户当前明确指令、Issue/PR 验收条件；
-   2. `docs/adr/` 中已接受的架构决策记录与 [`references/pinsnap-invariants.md`](references/pinsnap-invariants.md)；
-   3. `docs/ENGINEERING.md` 工程契约及公开代码接口契约。
+   2. [`references/pinsnap-invariants.md`](references/pinsnap-invariants.md)；
+   3. 公开代码接口契约与工程配置（`project.yml`、`Scripts/`）。
    `AGENTS.md` 是代理执行流程约束而非产品需求来源。实现与更高优先级来源冲突时，记录为 finding；若需求本身互相矛盾，先列为契约缺口而非替用户擅自选边。
 3. **真实运行矩阵（按改动裁剪）**：macOS 14 最低版本与当前 CI/本机较新版本；App Sandbox 开启与本地 ad hoc 签名测试环境；已授权/未授权/拒绝后重试/需重启的屏幕录制权限；1x 与 2x 显示器、负 origin 副屏、不同屏幕 scale；多 Space/全屏 App；键鼠与触控板；中文输入法；断屏或显示器参数变化。不适用的项写 N/A，不强行展开。
 4. **切片规则**：大范围审计（如跨越 3 个以上子系统或整个阶段）按“截图会话 / 贴图生命周期 / 渲染与导出 / 系统权限与外部边界 / 工程与测试”切片；可选并行只读子代理，最后必须做共享契约的跨切片检查。
-5. **项目不变量**：审计 PinSnap 时，同时加载 [`references/pinsnap-invariants.md`](references/pinsnap-invariants.md)，并与 `docs/adr/`、`docs/ENGINEERING.md` 及现有契约交叉核对。若参考文件与用户当前明确指令或已接受 ADR 冲突，以需求来源优先级规则处理并在报告中指出漂移。
+5. **项目不变量**：审计 PinSnap 时，同时加载 [`references/pinsnap-invariants.md`](references/pinsnap-invariants.md)，并与 `project.yml`、`Scripts/` 及现有公开契约交叉核对。若参考文件与用户当前明确指令冲突，以需求来源优先级规则处理并在报告中指出漂移。
 
 ### 2. 重建最小系统模型
 

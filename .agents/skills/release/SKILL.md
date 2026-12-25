@@ -178,4 +178,3 @@ rm -rf .build/release-verify
 - 发布流水线：`.github/workflows/release.yml`、`Scripts/package-release.sh`
 - 客户端更新检查：`PinSnap/Update/UpdateService.swift`、`UpdateVersion.swift`、`UpdatePromptWindowController.swift`
 - 菜单入口：`PinSnap/App/StatusBarController.swift`、`PinSnap/App/AppDelegate+Update.swift`
-- 决策与权限：`docs/adr/0004-github-release-and-periodic-update-check.md`

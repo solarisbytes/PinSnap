@@ -74,15 +74,23 @@ verify_app_policy() {
         has_leaked_path=1
     elif [[ -n "${HOME:-}" && "$HOME" != "/" ]] && LC_ALL=C grep -a -q -F "$HOME/" "$binary_path"; then
         has_leaked_path=1
+    elif [[ -n "$ROOT_DIR" && "$ROOT_DIR" != "/" ]] && LC_ALL=C grep -a -q -F "$ROOT_DIR" "$binary_path"; then
+        has_leaked_path=1
     fi
     if [[ "$has_leaked_path" -eq 0 ]]; then
-        local nm_output=""
-        nm_output="$(nm -a "$binary_path" 2>/dev/null || true)"
-        if [[ -n "$nm_output" ]] && LC_ALL=C grep -q -E '/Users/|actions-runners' <<< "$nm_output"; then
-            has_leaked_path=1
-        elif [[ -n "$nm_output" && -n "${HOME:-}" && "$HOME" != "/" ]] && LC_ALL=C grep -q -F "$HOME/" <<< "$nm_output"; then
-            has_leaked_path=1
+        local nm_file
+        nm_file="$(mktemp "${TMPDIR:-/tmp}/pinsnap-nm.XXXXXX")"
+        nm -a --arch=all "$binary_path" 2>/dev/null > "$nm_file" || true
+        if [[ -s "$nm_file" ]]; then
+            if LC_ALL=C grep -q -E '/Users/|actions-runners' "$nm_file"; then
+                has_leaked_path=1
+            elif [[ -n "${HOME:-}" && "$HOME" != "/" ]] && LC_ALL=C grep -q -F "$HOME/" "$nm_file"; then
+                has_leaked_path=1
+            elif [[ -n "$ROOT_DIR" && "$ROOT_DIR" != "/" ]] && LC_ALL=C grep -q -F "$ROOT_DIR" "$nm_file"; then
+                has_leaked_path=1
+            fi
         fi
+        rm -f "$nm_file"
     fi
     if [[ "$has_leaked_path" -ne 0 ]]; then
         echo "error: Release 二进制检测到本机路径残留（已阻止打包）" >&2

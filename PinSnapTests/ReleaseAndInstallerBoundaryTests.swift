@@ -108,16 +108,88 @@ extension InstallLatestScriptTests {
 
 @MainActor
 struct ReleasePolicyScriptTests {
+    private struct PolicyBundleFixture {
+        let root: URL
+        let app: URL
+        let valid: [String: Any]
+    }
+
+    private struct PolicyLeakCase {
+        let contents: Data
+        var createBinary: Bool = true
+        var nmOutput: String = ""
+        var extraEnv: [String: String] = [:]
+        var expectedError: String = "本机路径残留"
+    }
+
     @Test("发布策略门禁接受合法包，并拒绝缺 network.client、get-task-allow、非 ad hoc 或缺架构")
     func releasePolicyAcceptsOnlyExpectedBundle() throws {
+        let fixture = try makePolicyBundle(name: "Policy.app")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        #expect(try runPolicy(app: fixture.app, root: fixture.root, entitlements: fixture.valid).status == 0)
+
+        var missingNetwork = fixture.valid
+        missingNetwork["com.apple.security.network.client"] = false
+        let networkResult = try runPolicy(app: fixture.app, root: fixture.root, entitlements: missingNetwork)
+        #expect(networkResult.status != 0)
+        #expect(networkResult.stderr.contains("network.client"))
+
+        var debugEntitled = fixture.valid
+        debugEntitled["com.apple.security.get-task-allow"] = true
+        let taskAllow = try runPolicy(app: fixture.app, root: fixture.root, entitlements: debugEntitled)
+        #expect(taskAllow.status != 0)
+        #expect(taskAllow.stderr.contains("get-task-allow"))
+
+        var noSandbox = fixture.valid
+        noSandbox["com.apple.security.app-sandbox"] = false
+        #expect(try runPolicy(app: fixture.app, root: fixture.root, entitlements: noSandbox).status != 0)
+        #expect(try runPolicy(
+            app: fixture.app, root: fixture.root, entitlements: fixture.valid, signatureFlags: "flags=0x0"
+        ).status != 0)
+        #expect(try runPolicy(
+            app: fixture.app, root: fixture.root, entitlements: fixture.valid, archs: "arm64"
+        ).status != 0)
+    }
+
+    @Test("发布策略门禁拦截本机路径、runner 目录、HOME、nm 符号表及缺失主二进制")
+    func releasePolicyRejectsPathLeaksAndMissingBinary() throws {
+        let fixture = try makePolicyBundle(name: "PolicyLeak.app")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        let cases: [PolicyLeakCase] = [
+            .init(contents: Data("stub /Users/example/project/PinSnap.swift".utf8)),
+            .init(contents: Data("stub actions-runners/pinsnap".utf8)),
+            .init(contents: Data("stub /opt/custom-home/work".utf8), extraEnv: ["HOME": "/opt/custom-home"]),
+            .init(
+                contents: Data("clean-binary".utf8),
+                nmOutput: "00000000 s ___profc_/opt/custom-home/App.swift",
+                extraEnv: ["HOME": "/opt/custom-home"]
+            ),
+            .init(contents: Data(), createBinary: false, expectedError: "缺少主二进制")
+        ]
+        for testCase in cases {
+            let result = try runPolicy(
+                app: fixture.app,
+                root: fixture.root,
+                entitlements: fixture.valid,
+                binaryContents: testCase.contents,
+                createBinary: testCase.createBinary,
+                nmOutput: testCase.nmOutput,
+                extraEnv: testCase.extraEnv
+            )
+            #expect(result.status != 0)
+            #expect(result.stderr.contains(testCase.expectedError))
+        }
+    }
+
+    private func makePolicyBundle(name: String) throws -> PolicyBundleFixture {
         let root = try FileManager.default.url(
             for: .itemReplacementDirectory,
             in: .userDomainMask,
             appropriateFor: URL(fileURLWithPath: "/tmp"),
             create: true
         )
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = root.appendingPathComponent("Policy.app", isDirectory: true)
+        let app = root.appendingPathComponent(name, isDirectory: true)
         let contents = app.appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
         let info: [String: Any] = [
@@ -127,43 +199,11 @@ struct ReleasePolicyScriptTests {
         ]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"))
-
         let valid: [String: Any] = [
             "com.apple.security.app-sandbox": true,
             "com.apple.security.network.client": true
         ]
-        #expect(try runPolicy(app: app, root: root, entitlements: valid).status == 0)
-
-        var missingNetwork = valid
-        missingNetwork["com.apple.security.network.client"] = false
-        let networkResult = try runPolicy(app: app, root: root, entitlements: missingNetwork)
-        #expect(networkResult.status != 0)
-        #expect(networkResult.stderr.contains("network.client"))
-
-        var debugEntitled = valid
-        debugEntitled["com.apple.security.get-task-allow"] = true
-        let taskAllow = try runPolicy(app: app, root: root, entitlements: debugEntitled)
-        #expect(taskAllow.status != 0)
-        #expect(taskAllow.stderr.contains("get-task-allow"))
-
-        var noSandbox = valid
-        noSandbox["com.apple.security.app-sandbox"] = false
-        #expect(try runPolicy(app: app, root: root, entitlements: noSandbox).status != 0)
-        #expect(try runPolicy(
-            app: app, root: root, entitlements: valid, signatureFlags: "flags=0x0"
-        ).status != 0)
-        #expect(try runPolicy(
-            app: app, root: root, entitlements: valid, archs: "arm64"
-        ).status != 0)
-
-        let leakedResult = try runPolicy(
-            app: app,
-            root: root,
-            entitlements: valid,
-            binaryContents: Data("stub /Users/example/project/PinSnap.swift".utf8)
-        )
-        #expect(leakedResult.status != 0)
-        #expect(leakedResult.stderr.contains("本机路径残留"))
+        return PolicyBundleFixture(root: root, app: app, valid: valid)
     }
 
     private func runPolicy(
@@ -172,11 +212,19 @@ struct ReleasePolicyScriptTests {
         entitlements: [String: Any],
         signatureFlags: String = "flags=0x2(adhoc)",
         archs: String = "arm64 x86_64",
-        binaryContents: Data = Data("clean-binary".utf8)
+        binaryContents: Data = Data("clean-binary".utf8),
+        createBinary: Bool = true,
+        nmOutput: String = "",
+        extraEnv: [String: String] = [:]
     ) throws -> (status: Int32, stderr: String) {
         let macOSDir = app.appendingPathComponent("Contents/MacOS", isDirectory: true)
         try FileManager.default.createDirectory(at: macOSDir, withIntermediateDirectories: true)
-        try binaryContents.write(to: macOSDir.appendingPathComponent("PinSnap"))
+        let binaryURL = macOSDir.appendingPathComponent("PinSnap")
+        if createBinary {
+            try binaryContents.write(to: binaryURL)
+        } else {
+            try? FileManager.default.removeItem(at: binaryURL)
+        }
         let plistURL = root.appendingPathComponent("entitlements-\(UUID().uuidString).plist")
         try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
             .write(to: plistURL)
@@ -190,11 +238,17 @@ struct ReleasePolicyScriptTests {
         """
         var env = bashFunc("codesign", codesignBody)
         env.merge(bashFunc("lipo", "printf '%s\\n' \"$STUB_ARCHS\"")) { _, new in new }
+        env.merge(bashFunc(
+            "nm",
+            "if [ -n \"$STUB_NM_OUTPUT\" ]; then printf '%s\\n' \"$STUB_NM_OUTPUT\"; fi"
+        )) { _, new in new }
         env.merge([
             "STUB_ENTITLEMENTS": plistURL.path,
             "STUB_SIGNATURE_FLAGS": signatureFlags,
-            "STUB_ARCHS": archs
+            "STUB_ARCHS": archs,
+            "STUB_NM_OUTPUT": nmOutput
         ]) { _, new in new }
+        env.merge(extraEnv) { _, new in new }
 
         let scriptURL = try packageScriptURL()
         let process = Process()
