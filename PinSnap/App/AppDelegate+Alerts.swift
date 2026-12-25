@@ -1,14 +1,23 @@
 import AppKit
 
 extension AppDelegate {
-    private static let hasRequestedScreenCaptureKey = "permission.hasRequestedScreenCaptureAccess"
+    func handlePermissionDenied(isManualCheck: Bool = false) {
+        switch permissionPromptCoordinator.decideOnPermissionDenied(isManualCheck: isManualCheck) {
+        case .requestSystemPrompt:
+            _ = permissionService.requestAccess()
+            statusBarController?.refreshMenu()
+        case .suppressInLaunchDuplicate:
+            statusBarController?.showTransientStatusTooltip("请在系统弹窗或系统设置中授予屏幕录制权限")
+        case .showGuideAlert:
+            showPermissionGuideAlert()
+        }
+    }
 
     func showPermissionGuideAlert() {
         guard !isShowingPermissionAlert, !isShowingModalAlert else { return }
         isShowingPermissionAlert = true
         isShowingModalAlert = true
-        let hasRequestedSystemAccess = UserDefaults.standard.bool(forKey: Self.hasRequestedScreenCaptureKey)
-        let shouldAuthorize: Bool
+        let response: NSApplication.ModalResponse
         do {
             defer {
                 isShowingPermissionAlert = false
@@ -19,19 +28,41 @@ extension AppDelegate {
             alert.messageText = "需要屏幕录制权限"
             alert.informativeText =
                 "PinSnap 需要屏幕录制权限才能截取屏幕画面，不会上传任何图像内容。\n" +
-                "请在随后的系统窗口或系统设置中允许 PinSnap；若授权后权限仍未生效，可能需要重启应用后再试。"
-            alert.addButton(withTitle: hasRequestedSystemAccess ? "打开系统设置" : "前往授权")
+                "若已勾选或刚从旧版本升级，请先移除旧的 PinSnap 条目再重新勾选，然后点击“重启 PinSnap”。"
+            alert.addButton(withTitle: "打开系统设置")
+            alert.addButton(withTitle: "重启 PinSnap")
             alert.addButton(withTitle: "取消")
-            shouldAuthorize = alert.runModal() == .alertFirstButtonReturn
+            response = alert.runModal()
         }
-        if shouldAuthorize {
-            UserDefaults.standard.set(true, forKey: Self.hasRequestedScreenCaptureKey)
-            let granted = permissionService.requestAccess()
-            if !granted, hasRequestedSystemAccess {
-                openPermissionSettings()
-            }
+        switch response {
+        case .alertFirstButtonReturn:
+            openPermissionSettings()
+        case .alertSecondButtonReturn:
+            relaunchApplication()
+        default:
+            break
         }
         statusBarController?.refreshMenu()
+    }
+
+    func relaunchApplication() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared
+            .openApplication(at: Bundle.main.bundleURL, configuration: configuration) { [weak self] _, err in
+                let failed = err != nil
+                Task { @MainActor [weak self] in
+                    if failed {
+                        self?.showAlert(
+                            title: "无法自动重启 PinSnap",
+                            message: "请从菜单栏退出 PinSnap 后重新打开。"
+                        )
+                    } else {
+                        self?.isRelaunching = true
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
     }
 
     func showAlert(title: String, message: String) {

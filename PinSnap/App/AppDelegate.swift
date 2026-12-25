@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let shortcutStore = ShortcutStore()
     let permissionService = PermissionService()
+    let permissionPromptCoordinator = PermissionPromptCoordinator()
     let pasteboardService = PasteboardService()
     private let screenCaptureService = ScreenCaptureService()
     let ocrService = OCRService()
@@ -46,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var pinBarcodeRequestID: UInt64 = 0
     var isShowingPermissionAlert = false
     var isShowingModalAlert = false
+    var isRelaunching = false
 
     private static var isRunningUnitTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -95,7 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.cancelActiveSession()
         captureManager.cancelPendingFileCopies()
         pinManager.closeAll()
-        pasteboardService.tempFileStore.cleanupAll()
+        if !isRelaunching {
+            pasteboardService.tempFileStore.cleanupAll()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }
@@ -148,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.onPermissionDenied = { [weak self] in
             // 避免在 Carbon 热键回调栈内同步运行 NSAlert.runModal。
             DispatchQueue.main.async { [weak self] in
-                self?.showPermissionGuideAlert()
+                self?.handlePermissionDenied()
             }
         }
         captureManager.onCaptureError = { [weak self] message in
@@ -211,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
             autoCheckUpdatesEnabled: updateService.autoCheckEnabled,
             isCheckingUpdate: updateService.isChecking,
+            currentVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0",
             availableUpdateVersion: updateService.availableUpdate?.displayVersion
         )
     }
@@ -265,7 +270,7 @@ private extension AppDelegate {
         if permissionService.isGranted {
             showAlert(title: "权限已生效", message: "屏幕录制权限已开启，可以正常使用截图功能。")
         } else {
-            showPermissionGuideAlert()
+            handlePermissionDenied(isManualCheck: true)
         }
     }
 
