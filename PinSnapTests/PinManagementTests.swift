@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct PinManagementM2Tests {
+struct PinManagementTests {
     private func makeTestImage(width: Int = 80, height: Int = 40, red: UInt8 = 200) throws -> CGImage {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         for idx in stride(from: 0, to: pixels.count, by: 4) {

@@ -49,7 +49,7 @@ private actor AuditAsyncGate {
 }
 
 @MainActor
-struct M2AuditFixTests {
+struct WorkflowRegressionTests {
     private func makeImage(width: Int, height: Int) throws -> CGImage {
         let context = try #require(CGContext(
             data: nil,
@@ -127,7 +127,7 @@ struct M2AuditFixTests {
     }
 
     @Test("新增可选热键注册失败时 HotKeyManager 完整回滚到原快捷键集合")
-    func hotKeyRollbackIncludesM2Actions() {
+    func hotKeyRollbackIncludesOptionalActions() {
         let manager = HotKeyManager()
         var registered: [HotKeyAction: HotKeyShortcut] = [:]
         manager.registerShortcutsOverride = { shortcuts in

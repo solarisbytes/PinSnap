@@ -6,7 +6,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct PinAnnotationM2Tests {
+struct PinAnnotationTests {
     private func makeQuadrantImage() throws -> CGImage {
         // 4x4: top-left red, top-right blue, bottom-left green, bottom-right yellow
         var pixels = [UInt8](repeating: 255, count: 4 * 4 * 4)

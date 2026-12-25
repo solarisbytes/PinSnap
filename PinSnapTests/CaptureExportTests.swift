@@ -38,7 +38,7 @@ private actor StaticFullScreenCapture: ScreenCapturing {
 }
 
 @MainActor
-struct CaptureExportFixTests {
+struct CaptureExportTests {
     private func makeImage(width: Int, height: Int) throws -> CGImage {
         let context = try #require(
             CGContext(

@@ -3,7 +3,7 @@ import Foundation
 @testable import PinSnap
 import Testing
 
-struct RenderEngineM1Tests {
+struct RenderEngineTransformTests {
     @Test("RenderEngine.renderTransformed 支持水平/垂直翻转与旋转交换律")
     func renderTransformedFlipAndComposition() throws {
         let source = try makeAsymmetric3x2Image()

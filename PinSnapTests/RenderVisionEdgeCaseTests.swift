@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct AuditRenderAndVisionTests {
+struct RenderVisionEdgeCaseTests {
     private func makeSplitColorImage(width: Int = 80, height: Int = 80) throws -> CGImage {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         for row in 0 ..< height {

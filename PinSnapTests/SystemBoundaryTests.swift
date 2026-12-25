@@ -6,7 +6,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct AuditSystemBoundaryTests {
+struct SystemBoundaryTests {
     private func makeTestImage(width: Int = 80, height: Int = 80) throws -> CGImage {
         var pixels = [UInt8](repeating: 180, count: width * height * 4)
         for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
@@ -289,7 +289,7 @@ struct AuditSystemBoundaryTests {
     }
 }
 
-extension AuditSystemBoundaryTests {
+extension SystemBoundaryTests {
     @Test("M13 & L3: install-latest.sh 拒绝空目录参数，update-homebrew-cask.sh 拒绝缺失 downloadURL")
     func scriptEmptyArgumentAndManifestFailClosed() throws {
         let root = URL(fileURLWithPath: #filePath)

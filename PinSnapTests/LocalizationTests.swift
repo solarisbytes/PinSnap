@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct LocalizationM3Tests {
+struct LocalizationTests {
     private func loadStrings(for language: AppLanguage) throws -> [String: String] {
         let bundle = try #require(L10n.localizedBundle(for: language))
         let url = try #require(bundle.url(forResource: "Localizable", withExtension: "strings"))

@@ -35,7 +35,7 @@
 | **文本贴图一键转美化** | 复用现有“剪贴板贴图”肌肉记忆 | 在 [`PinWindow+Menu.swift`](../PinSnap/Pin/PinWindow+Menu.swift) 的 `.text` 与 `.richText` 右键主菜单中新增「美化为代码卡片…」；点击后提取贴图纯文本（`plainText`）直接打开代码卡片窗口并即时渲染预览，原贴图默认保留不自动销毁，避免误操作丢失内容。 |
 | **拖拽代码文件** | 拖入源码文件直接打开 | 扩展菜单栏拖放接收层 [`StatusBarOverlays.swift`](../PinSnap/App/StatusBarOverlays.swift)（图片文件继续走贴图，文本/源码文件分流至代码卡片窗口），同时支持直接拖放到代码卡片编辑窗口，自动填充文件名标题并按后缀选中语言。 |
 | **代码编辑与标题** | 多行编辑与窗口标题自定义 | 左侧支持粘贴、多行编辑、标准 `⌘C / ⌘V / ⌘X / ⌘Z / ⌘A` 撤销与剪贴板操作；支持在顶部自定义窗口标题/文件名（如 `main.swift`），留空时自动隐藏标题文本。 |
-| **自动化扩展（可选）** | URL Scheme 触发 | 预留 `pinsnap://code-card` 入口接入 [`AppDelegate+M2.swift`](../PinSnap/App/AppDelegate+M2.swift) 的 `URLCommandRouter`，便于 Raycast / 快捷指令联动。 |
+| **自动化扩展（可选）** | URL Scheme 触发 | 预留 `pinsnap://code-card` 入口接入 [`AppDelegate+URLCommands.swift`](../PinSnap/App/AppDelegate+URLCommands.swift) 的 `URLCommandRouter`，便于 Raycast / 快捷指令联动。 |
 
 ### 3.2 语法高亮与主题
 
@@ -94,7 +94,7 @@ PinSnap/CodeCard/
 ### 现有代码集成点
 
 1. **快捷键与设置**：[`PinSnap/Settings/ShortcutStore.swift`](../PinSnap/Settings/ShortcutStore.swift) 新增 `HotKeyAction.openCodeCard`，并在偏好设置快捷键列表自动暴露录制项。
-2. **菜单栏、拖放分流与贴图右键**：[`PinSnap/App/StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) 增加「新建代码卡片」菜单项；[`PinSnap/Pin/PinWindow+Menu.swift`](../PinSnap/Pin/PinWindow+Menu.swift) 与 [`PinSnap/Pin/PinManager.swift`](../PinSnap/Pin/PinManager.swift) 为 `.text` / `.richText` 贴图新增「美化为代码卡片…」回调；[`PinSnap/App/AppDelegate.swift`](../PinSnap/App/AppDelegate.swift) / [`PinSnap/App/AppDelegate+M2.swift`](../PinSnap/App/AppDelegate+M2.swift) 接入快捷键、贴图转美化回调、拖放文件类型分流与退出清理。
+2. **菜单栏、拖放分流与贴图右键**：[`PinSnap/App/StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) 增加「新建代码卡片」菜单项；[`PinSnap/Pin/PinWindow+Menu.swift`](../PinSnap/Pin/PinWindow+Menu.swift) 与 [`PinSnap/Pin/PinManager.swift`](../PinSnap/Pin/PinManager.swift) 为 `.text` / `.richText` 贴图新增「美化为代码卡片…」回调；[`PinSnap/App/AppDelegate.swift`](../PinSnap/App/AppDelegate.swift) / [`PinSnap/App/AppDelegate+URLCommands.swift`](../PinSnap/App/AppDelegate+URLCommands.swift) 接入快捷键、贴图转美化回调、拖放文件类型分流与退出清理。
 3. **本地化**：同步补充 [`PinSnap/Resources/zh-Hans.lproj/Localizable.strings`](../PinSnap/Resources/zh-Hans.lproj/Localizable.strings) 与 [`PinSnap/Resources/en.lproj/Localizable.strings`](../PinSnap/Resources/en.lproj/Localizable.strings)。
 
 ### `.accessory` 菜单栏应用窗口焦点策略

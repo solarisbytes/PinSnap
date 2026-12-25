@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct SettingsWindowM2Tests {
+struct SettingsWindowTests {
     private final class StubLaunchAtLogin: LaunchAtLoginProviding {
         var state: LaunchAtLoginState = .disabled
         func setEnabled(_ enabled: Bool) throws -> LaunchAtLoginState {
@@ -16,9 +16,9 @@ struct SettingsWindowM2Tests {
         func openLoginItemsSettings() {}
     }
 
-    @Test("新增 4 个 M2 可选全局热键默认 nil、兼容旧配置且参与冲突检测")
-    func m2HotKeyActionsDefaultsAndConflicts() throws {
-        let suiteName = "PinSnapTests.M2HotKeys.\(UUID().uuidString)"
+    @Test("新增 4 个可选全局热键默认 nil、兼容旧配置且参与冲突检测")
+    func optionalHotKeyActionsDefaultsAndConflicts() throws {
+        let suiteName = "PinSnapTests.OptionalHotKeys.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -49,7 +49,7 @@ struct SettingsWindowM2Tests {
 
     @Test("多 Tab 偏好设置窗口支持加载、保存与恢复默认")
     func multiTabSettingsWindowSaveAndReset() throws {
-        let suiteName = "PinSnapTests.M2SettingsWin.\(UUID().uuidString)"
+        let suiteName = "PinSnapTests.SettingsWindow.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let saveStore = SavePreferencesStore(defaults: defaults)

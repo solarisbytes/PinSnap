@@ -67,7 +67,7 @@ xcodebuild test -project PinSnap.xcodeproj -scheme PinSnap -configuration Debug 
   -derivedDataPath .build/DerivedData CODE_SIGN_IDENTITY=- \
   -only-testing:PinSnapTests/UpdateServiceTests \
   -only-testing:PinSnapTests/ExactSizeInputTests \
-  -only-testing:PinSnapTests/CaptureExportFixTests \
+  -only-testing:PinSnapTests/CaptureExportTests \
   -only-testing:PinSnapTests/GeometryTests \
   -only-testing:PinSnapTests/ScrollStitcherTests
 ```

@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct PasteboardAndRichTextM2Tests {
+struct PasteboardAndRichTextTests {
     private func makeTinyPNGData(width: Int = 12, height: Int = 8) throws -> Data {
         var pixels = [UInt8](repeating: 180, count: width * height * 4)
         let ctx = try #require(CGContext(
