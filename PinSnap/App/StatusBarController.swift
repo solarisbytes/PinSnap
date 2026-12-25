@@ -18,6 +18,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let delayedCaptureItem = NSMenuItem()
     private let pinItem = NSMenuItem()
     private let whiteboardItem = NSMenuItem()
+    private let codeCardItem = NSMenuItem()
     private let captureOCRItem = NSMenuItem()
     private let recaptureCopyItem = NSMenuItem()
     private let recapturePinItem = NSMenuItem()
@@ -44,6 +45,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     var onCancelDelayedCapture: (() -> Void)?
     var onPin: (() -> Void)?
     var onOpenWhiteboard: (() -> Void)?
+    var onOpenCodeCard: (() -> Void)?
     var onCaptureOCR: (() -> Void)?
     var onRecaptureCopy: (() -> Void)?
     var onRecapturePin: (() -> Void)?
@@ -153,6 +155,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             action: .openWhiteboard,
             state: state
         )
+        let codeCardBase = state.hasClipboardTextForCodeCard
+            ? L10n.tr("menu.codeCard.clipboard", fallback: "新建代码卡片（从剪贴板）")
+            : L10n.tr("menu.codeCard", fallback: "新建代码卡片")
+        codeCardItem.title = menuTitle(base: codeCardBase, action: .openCodeCard, state: state)
         captureOCRItem.title = menuTitle(
             base: L10n.tr("menu.captureOCR", fallback: "截图并识别文字"),
             action: .captureOCR,
@@ -247,6 +253,7 @@ extension StatusBarController {
         menu.addItem(delayedCaptureItem)
         addMenuItem(pinItem, action: #selector(pinClicked))
         addMenuItem(whiteboardItem, action: #selector(whiteboardClicked))
+        addMenuItem(codeCardItem, action: #selector(codeCardClicked))
         addMenuItem(captureOCRItem, action: #selector(captureOCRClicked))
         addMenuItem(recaptureCopyItem, action: #selector(recaptureCopyClicked))
         addMenuItem(recapturePinItem, action: #selector(recapturePinClicked))
@@ -338,6 +345,8 @@ extension StatusBarController {
     private func pinClicked() { onPin?() }
     @objc
     private func whiteboardClicked() { onOpenWhiteboard?() }
+    @objc
+    private func codeCardClicked() { onOpenCodeCard?() }
     @objc
     private func captureOCRClicked() { onCaptureOCR?() }
     @objc

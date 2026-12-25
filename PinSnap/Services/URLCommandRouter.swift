@@ -12,6 +12,7 @@ enum URLCommand: Equatable, Sendable {
     case reopenLastClosedPin
     case restoreAllMouseEvents
     case openWhiteboard(colorHex: String?, width: Int?, height: Int?)
+    case openCodeCard
 
     var logName: String {
         switch self {
@@ -26,6 +27,7 @@ enum URLCommand: Equatable, Sendable {
         case .reopenLastClosedPin: "pins/reopen"
         case .restoreAllMouseEvents: "pins/restore-mouse"
         case .openWhiteboard: "whiteboard"
+        case .openCodeCard: "code-card"
         }
     }
 }
@@ -127,19 +129,21 @@ enum URLCommandRouter {
         }
     }
 
+    private static let noParameterCommands: [String: URLCommand] = [
+        "capture": .capture,
+        "capture-ocr": .captureOCR,
+        "pin": .pinClipboard,
+        "pins/toggle": .togglePinsVisibility,
+        "pins/show": .showAllPins,
+        "pins/hide": .hideAllPins,
+        "pins/close-all": .closeAllPins,
+        "pins/reopen": .reopenLastClosedPin,
+        "pins/restore-mouse": .restoreAllMouseEvents,
+        "code-card": .openCodeCard
+    ]
+
     private static func noParameterCommand(for route: String) -> URLCommand? {
-        switch route {
-        case "capture": .capture
-        case "capture-ocr": .captureOCR
-        case "pin": .pinClipboard
-        case "pins/toggle": .togglePinsVisibility
-        case "pins/show": .showAllPins
-        case "pins/hide": .hideAllPins
-        case "pins/close-all": .closeAllPins
-        case "pins/reopen": .reopenLastClosedPin
-        case "pins/restore-mouse": .restoreAllMouseEvents
-        default: nil
-        }
+        noParameterCommands[route]
     }
 
     private static func parseDelay(_ items: [URLQueryItem]) throws -> URLCommand {

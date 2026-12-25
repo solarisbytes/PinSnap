@@ -97,6 +97,7 @@ make help                # 查看所有 Make 目标（make dev 使用独立的 D
 ./Scripts/pinsnap-cli.sh pin
 ./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
 ./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
+./Scripts/pinsnap-cli.sh code-card
 ```
 
 该通道为单向触发（无同步结果回传或命令超时通道）：本地参数不合法时脚本退出码为 `2`；`open` 返回 `0` 仅表示 URL 已交给 LaunchServices，不代表 App 已执行完毕。App 侧拒绝的命令只记录日志；重复查询键、未知参数与任何写盘路径参数都会被拒绝。

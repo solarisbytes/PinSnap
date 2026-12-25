@@ -97,6 +97,10 @@ extension PinWindow {
                 L10n.tr("pin.menu.copyCardImage", fallback: "复制卡片图像"),
                 action: #selector(copyClicked)
             ))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.beautifyCode", fallback: "美化为代码卡片…"),
+                action: #selector(beautifyCodeClicked)
+            ))
         }
     }
 
@@ -140,6 +144,8 @@ extension PinWindow {
     private func copyClicked() { actionDelegate?.pinWindowDidRequestCopy(self) }
     @objc
     private func copyTextClicked() { actionDelegate?.pinWindowDidRequestCopyText(self) }
+    @objc
+    private func beautifyCodeClicked() { actionDelegate?.pinWindowDidRequestBeautifyCode(self) }
     @objc
     private func quickSaveClicked() { actionDelegate?.pinWindowDidRequestQuickSave(self) }
     @objc

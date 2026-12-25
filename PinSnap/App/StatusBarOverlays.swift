@@ -8,6 +8,7 @@ struct StatusMenuState {
     var pinCount: Int = 0
     var arePinsHidden: Bool = false
     var canReopenClosedPin: Bool = false
+    var hasClipboardTextForCodeCard: Bool = false
     var isDelayedCaptureCountingDown: Bool = false
     var delayedCaptureSeconds: Int = 3
     var magnifierEnabled: Bool = true

@@ -28,6 +28,15 @@ extension PinManager {
         }
     }
 
+    func pinWindowDidRequestBeautifyCode(_ window: PinWindow) {
+        guard let item = items.first(where: { $0.window === window }) else { return }
+        switch item.content {
+        case let .richText(payload): onBeautifyCodeText?(payload.plainText)
+        case let .text(text): onBeautifyCodeText?(text)
+        case .image, .color: break
+        }
+    }
+
     func pinWindowDidRequestSavePNG(_ window: PinWindow) {
         guard let item = items.first(where: { $0.window === window }),
               let image = exportableImage(for: item)

@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let capturePreferencesStore = CapturePreferencesStore()
     let savePreferencesStore = SavePreferencesStore()
     let whiteboardPreferencesStore = WhiteboardPreferencesStore()
+    let codeCardPreferencesStore = CodeCardPreferencesStore()
     let launchAtLoginService = SystemLaunchAtLoginService()
     let delayedCaptureController = DelayedCaptureController()
     let permissionService = PermissionService()
@@ -48,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     var statusBarController: StatusBarController?
     var shortcutSettingsController: ShortcutSettingsWindowController?
+    var codeCardWindowController: CodeCardWindowController?
+    var codeCardCopyTask: Task<Void, Never>?
+    var codeCardCopyRequestID: UInt64 = 0
     var pinOCRTask: Task<Void, Never>?
     var pinOCRRequestID: UInt64 = 0
     var isReadingClipboardForPin = false
@@ -106,6 +110,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         delayedCaptureController.cancel()
         clipboardPinTask?.cancel()
         clipboardPinTask = nil
+        cancelPendingCodeCardFileCopy()
+        codeCardWindowController?.close()
+        codeCardWindowController = nil
         pinOCRTask?.cancel()
         pinBarcodeTask?.cancel()
         hotKeyManager.stop()
@@ -151,6 +158,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self?.pasteboardService.writeString(text) == false {
                 self?.showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
             }
+        }
+        pinManager.onBeautifyCodeText = { [weak self] text in
+            self?.openCodeCard(initialCode: text, title: "", language: .auto)
         }
         pinManager.onSavePNG = { [weak self, imageSaveService] image in
             Task { [weak self] in
@@ -228,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onCancelDelayedCapture = { [weak self] in self?.delayedCaptureController.cancel() }
         controller.onPin = { [weak self] in self?.handlePinAction() }
         controller.onOpenWhiteboard = { [weak self] in self?.openWhiteboard() }
+        controller.onOpenCodeCard = { [weak self] in self?.openCodeCardFromClipboardOrBlank() }
         controller.onCaptureOCR = { [weak self] in self?.startImmediateCapture(autoOCR: true) }
         controller.onRecaptureCopy = { [weak self] in self?.recaptureImmediate(action: .copy) }
         controller.onRecapturePin = { [weak self] in self?.recaptureImmediate(action: .pin) }
@@ -259,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pinCount: pinManager.items.count,
             arePinsHidden: pinManager.arePinsHidden,
             canReopenClosedPin: pinManager.canReopenLastClosedPin,
+            hasClipboardTextForCodeCard: pasteboardService.hasPlainTextOnPasteboard(),
             isDelayedCaptureCountingDown: delayedCaptureController.isCountingDown,
             delayedCaptureSeconds: delayedCaptureSeconds,
             magnifierEnabled: captureManager.isMagnifierEnabled,
@@ -296,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .restoreAllMouseEvents: restoreAllMouseEvents()
         case .reopenLastClosedPin: reopenLastClosedPin()
         case .openWhiteboard: openWhiteboard()
+        case .openCodeCard: openCodeCardFromClipboardOrBlank()
         default: return false
         }
         return true

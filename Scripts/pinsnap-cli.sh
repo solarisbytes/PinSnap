@@ -12,6 +12,7 @@ Commands:
   pin                             Pin current clipboard content
   pins <toggle|show|hide|close-all|reopen|restore-mouse>
   whiteboard [--color #RRGGBB] [--width 200..2400] [--height 160..1600]
+  code-card                       Open Code Snippet Beautifier window
   --help, -h                      Show this help
 
 Security and delivery model:
@@ -58,6 +59,10 @@ case "$cmd" in
     pin)
         [[ $# -eq 0 ]] || fail_invalid "unexpected arguments for pin"
         open_url "pinsnap://pin"
+        ;;
+    code-card)
+        [[ $# -eq 0 ]] || fail_invalid "unexpected arguments for code-card"
+        open_url "pinsnap://code-card"
         ;;
     delay)
         if [[ $# -eq 0 ]]; then

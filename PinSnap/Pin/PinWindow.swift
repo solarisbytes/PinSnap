@@ -7,6 +7,7 @@ protocol PinWindowActionDelegate: AnyObject {
     func pinWindowDidRequestDestroy(_ window: PinWindow)
     func pinWindowDidRequestCopy(_ window: PinWindow)
     func pinWindowDidRequestCopyText(_ window: PinWindow)
+    func pinWindowDidRequestBeautifyCode(_ window: PinWindow)
     func pinWindowDidRequestSavePNG(_ window: PinWindow)
     func pinWindowDidRequestQuickSave(_ window: PinWindow)
     func pinWindowDidRequestOCR(_ window: PinWindow)

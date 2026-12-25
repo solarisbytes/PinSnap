@@ -7,6 +7,7 @@ extension AppDelegate {
         UserDefaults.standard.set(next, forKey: PrefKey.copyAsFileEnabled)
         if !next {
             captureManager.cancelPendingFileCopies()
+            cancelPendingCodeCardFileCopy()
             pasteboardService.tempFileStore.cleanupAll()
         }
         statusBarController?.refreshMenu()
@@ -99,6 +100,8 @@ extension AppDelegate {
         case let .delayedCapture(seconds): startDelayedCapture(seconds: seconds)
         case let .openWhiteboard(hex, width, height):
             openWhiteboard(colorHex: hex, width: width, height: height)
+        case .openCodeCard:
+            openCodeCardFromClipboardOrBlank()
         default: break
         }
     }
@@ -192,8 +195,16 @@ extension AppDelegate {
         Task { [weak self] in
             guard let self else { return }
             var loadedCount = 0
+            var didOpenSourceFile = false
             var lastError: String?
             for (index, url) in limited.enumerated() {
+                if target == nil, CodeCardFileLoader.isSupportedSourceFile(url) {
+                    if !didOpenSourceFile, await openCodeCard(fromFileURL: url) {
+                        didOpenSourceFile = true
+                        loadedCount += 1
+                    }
+                    continue
+                }
                 let result = await PasteboardService.decodeExternalImageFile(at: url)
                 if let image = result.image {
                     guard let screen = target?.window.screen ?? activeMouseScreen() else { continue }
@@ -377,6 +388,7 @@ extension AppDelegate {
         defaults.set(snapshot.defaultPinShadowEnabled, forKey: PrefKey.defaultPinShadowEnabled)
         if !snapshot.copyAsFileEnabled {
             captureManager.cancelPendingFileCopies()
+            cancelPendingCodeCardFileCopy()
             pasteboardService.tempFileStore.cleanupAll()
         }
         statusBarController?.refreshMenu()

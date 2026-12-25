@@ -197,4 +197,34 @@ extension PasteboardService {
         }
         return nil
     }
+
+    private func hasFileURLRepresentation() -> Bool {
+        pasteboard.types?.contains {
+            $0.rawValue == UTType.fileURL.identifier || $0.rawValue == "com.apple.pasteboard.promised-file-urls"
+        } ?? false
+    }
+
+    func hasPlainTextOnPasteboard() -> Bool {
+        guard let types = pasteboard.types, types.contains(.string) else { return false }
+        return !hasFileURLRepresentation()
+    }
+
+    func readPlainTextForCodeCard(
+        maxByteCount: Int = CodeCardFileLoader.maxSourceFileBytes
+    ) -> (text: String?, errorMessage: String?) {
+        guard !hasFileURLRepresentation(), let textData = pasteboard.data(forType: .string) else {
+            return (nil, nil)
+        }
+        guard textData.count <= maxByteCount else {
+            let limitKB = maxByteCount / 1024
+            return (nil, "剪贴板文本超过 \(limitKB) KB 上限，已打开空白代码卡片")
+        }
+        guard let string = String(data: textData, encoding: .utf8) else {
+            return (nil, "剪贴板文本编码无法识别，已打开空白代码卡片")
+        }
+        guard !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return (nil, nil)
+        }
+        return (string, nil)
+    }
 }

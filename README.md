@@ -99,6 +99,7 @@ Under App Sandbox, PinSnap exposes an allowlisted `pinsnap://` URL scheme (no ar
 ./Scripts/pinsnap-cli.sh pin
 ./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
 ./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
+./Scripts/pinsnap-cli.sh code-card
 ```
 
 Delivery is one-way (no synchronous result payload or timeout channel): the script exits with `2` for invalid local arguments, while `0` from `open` only confirms the URL was handed to LaunchServices. Rejected app-side commands are logged by PinSnap. Duplicate query keys, unknown parameters, and output/file paths are rejected.

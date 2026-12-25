@@ -91,6 +91,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
     case reopenLastClosedPin
     case delayedCapture
     case openWhiteboard
+    case openCodeCard
 
     var id: String { rawValue }
 
@@ -106,6 +107,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .reopenLastClosedPin: 8
         case .delayedCapture: 9
         case .openWhiteboard: 10
+        case .openCodeCard: 11
         }
     }
 
@@ -121,6 +123,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .reopenLastClosedPin: L10n.tr("hotkey.reopenLastClosedPin", fallback: "重新打开最近关闭的贴图")
         case .delayedCapture: L10n.tr("hotkey.delayedCapture", fallback: "延时截图")
         case .openWhiteboard: L10n.tr("hotkey.openWhiteboard", fallback: "打开白板贴图")
+        case .openCodeCard: L10n.tr("hotkey.openCodeCard", fallback: "打开代码卡片")
         }
     }
 
@@ -130,7 +133,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .pin: .defaultPin
         case .captureLastRegionCopy, .captureLastRegionPin, .captureOCR,
              .togglePinsVisibility, .restoreAllMouseEvents, .reopenLastClosedPin,
-             .delayedCapture, .openWhiteboard:
+             .delayedCapture, .openWhiteboard, .openCodeCard:
             nil
         }
     }
