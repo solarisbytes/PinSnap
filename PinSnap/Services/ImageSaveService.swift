@@ -15,12 +15,43 @@ private typealias SaveTarget = (url: URL, scopedDirectory: URL?)
 private final class PendingSaveRequest {
     let panel: NSSavePanel
     let scopedDirectory: URL?
+    let previousActivationPolicy: NSApplication.ActivationPolicy?
     var continuation: CheckedContinuation<SaveTarget?, Never>?
     var isCompleted = false
 
-    init(panel: NSSavePanel, scopedDirectory: URL?) {
+    init(
+        panel: NSSavePanel,
+        scopedDirectory: URL?,
+        previousActivationPolicy: NSApplication.ActivationPolicy?
+    ) {
         self.panel = panel
         self.scopedDirectory = scopedDirectory
+        self.previousActivationPolicy = previousActivationPolicy
+    }
+}
+
+/// 注入式激活策略控制器，便于单元测试验证 `NSSavePanel` 期间的策略升降与恢复顺序而不修改真实 Dock 行为。
+@MainActor
+protocol SavePanelActivationControlling: AnyObject {
+    func activateForSavePanel() -> NSApplication.ActivationPolicy?
+    func restoreAfterSavePanel(previousPolicy: NSApplication.ActivationPolicy?)
+}
+
+@MainActor
+private final class NSAppActivationPolicyController: SavePanelActivationControlling {
+    func activateForSavePanel() -> NSApplication.ActivationPolicy? {
+        let current = NSApp.activationPolicy()
+        let previousPolicy = current == .regular ? nil : current
+        if previousPolicy != nil {
+            NSApp.setActivationPolicy(.regular)
+        }
+        NSApp.activate()
+        return previousPolicy
+    }
+
+    func restoreAfterSavePanel(previousPolicy: NSApplication.ActivationPolicy?) {
+        guard let previousPolicy else { return }
+        NSApp.setActivationPolicy(previousPolicy)
     }
 }
 
@@ -29,10 +60,13 @@ private final class PendingSaveRequest {
 final class ImageSaveService {
     private static let lastDirectoryBookmarkKey = "save.lastDirectoryBookmark"
     private let defaults: UserDefaults
+    private let defaultActivationController: SavePanelActivationControlling = NSAppActivationPolicyController()
     private var pendingSave: PendingSaveRequest?
 
     /// 测试可替换 panel.begin，不弹出真实保存面板；回调传入最终选择的 URL（取消为 nil）。
     var panelRunner: (@MainActor (NSSavePanel, @escaping (URL?) -> Void) -> Void)?
+    /// 测试可替换激活策略控制器，验证保存面板打开/关闭时的策略恢复语义。
+    var activationController: SavePanelActivationControlling?
 
     var hasActiveSavePanel: Bool { pendingSave != nil }
 
@@ -96,14 +130,20 @@ final class ImageSaveService {
         panel.title = "保存截图为 PNG"
         panel.prompt = "保存"
 
-        let restoredDirectory = restoreLastDirectory()
+        let restoredDirectory = PerformanceSignpost.measure("SaveRestoreDir") {
+            restoreLastDirectory()
+        }
         if let restoredDirectory {
             panel.directoryURL = restoredDirectory
         }
-        let pending = PendingSaveRequest(panel: panel, scopedDirectory: restoredDirectory)
+        let previousPolicy = activateForSavePanelIfNeeded()
+        let pending = PendingSaveRequest(
+            panel: panel,
+            scopedDirectory: restoredDirectory,
+            previousActivationPolicy: previousPolicy
+        )
         pendingSave = pending
 
-        NSApp.activate(ignoringOtherApps: true)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 pending.continuation = continuation
@@ -133,11 +173,23 @@ final class ImageSaveService {
         }
     }
 
+    private func activateForSavePanelIfNeeded() -> NSApplication.ActivationPolicy? {
+        if let activationController {
+            return activationController.activateForSavePanel()
+        }
+        guard panelRunner == nil else { return nil }
+        // LSUIElement(.accessory) 应用弹出进程外 NSSavePanel 时，若不临时切为 .regular，
+        // 首次点击保存按钮可能丢失焦点响应；测试注入 panelRunner 时默认不改动应用激活策略。
+        return defaultActivationController.activateForSavePanel()
+    }
+
     private func completePendingSave(_ pending: PendingSaveRequest, selectedURL: URL?) {
         guard pendingSave === pending, !pending.isCompleted, let continuation = pending.continuation else { return }
         pending.isCompleted = true
         pending.continuation = nil
         pendingSave = nil
+        let controller = activationController ?? (panelRunner == nil ? defaultActivationController : nil)
+        controller?.restoreAfterSavePanel(previousPolicy: pending.previousActivationPolicy)
         if let selectedURL {
             continuation.resume(returning: (selectedURL, pending.scopedDirectory))
         } else {

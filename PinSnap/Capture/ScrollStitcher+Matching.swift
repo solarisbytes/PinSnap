@@ -174,10 +174,10 @@ extension ScrollStitcher {
         let informativeRows = selectInformativeRows(
             in: direction == .down ? curr : prev,
             rowRange: stickyTop ..< (prev.height - stickyBottom),
-            maxCount: 24
+            maxCount: 40
         )
         var candidates: [(shift: Int, score: Float)] = []
-        let maxCandidates = 6
+        let maxCandidates = 10
         for shift in limits.minShiftPixels ... maxShift {
             guard let score = fastEvaluateShift(
                 shift,
@@ -246,18 +246,16 @@ extension ScrollStitcher {
         let sampleCount = prev.sampleCount
         let colStep = max(1, sampleCount / 16)
         let activeEnd = stickyTop + overlap
-        let rowsToTest = informativeRows.filter { $0 >= stickyTop && $0 < activeEnd }
-        let sampleRows: [Int]
-        if rowsToTest.count >= 4 {
-            sampleRows = rowsToTest
-        } else {
-            let count = min(overlap, 20)
-            sampleRows = (0 ..< count).map { stickyTop + (count == 1 ? 0 : ($0 * (overlap - 1)) / (count - 1)) }
-        }
+        let matchingInformativeCount = countInformativeRows(
+            in: informativeRows,
+            stickyTop: stickyTop,
+            activeEnd: activeEnd
+        )
         var totalDiff = 0
         var totalEnergy: Float = 0
         var comparisons = 0
-        for baseRow in sampleRows {
+        var testedRows = 0
+        let sampleRowDiff: (Int) -> Void = { baseRow in
             let rowPrev = direction == .down ? baseRow + shift : baseRow
             let rowCurr = direction == .down ? baseRow : baseRow + shift
             totalEnergy += prev.rowEnergies[rowPrev]
@@ -269,11 +267,33 @@ extension ScrollStitcher {
                 comparisons += 1
                 col += colStep
             }
+            testedRows += 1
         }
-        guard !sampleRows.isEmpty,
-              totalEnergy / Float(sampleRows.count) >= Self.minMeanRowEnergy else { return nil }
+        if matchingInformativeCount >= 4 {
+            for baseRow in informativeRows {
+                if baseRow >= activeEnd { break }
+                if baseRow >= stickyTop { sampleRowDiff(baseRow) }
+            }
+        } else {
+            let count = min(overlap, 20)
+            for idx in 0 ..< count {
+                let baseRow = stickyTop + (count == 1 ? 0 : (idx * (overlap - 1)) / (count - 1))
+                sampleRowDiff(baseRow)
+            }
+        }
+        guard testedRows > 0,
+              totalEnergy / Float(testedRows) >= Self.minMeanRowEnergy else { return nil }
         let meanDiff = Float(totalDiff) / Float(max(comparisons, 1))
-        return meanDiff <= Self.maxMatchMAD * 2.5 ? meanDiff : nil
+        return meanDiff <= Self.maxMatchMAD * 2.8 ? meanDiff : nil
+    }
+
+    private func countInformativeRows(in rows: [Int], stickyTop: Int, activeEnd: Int) -> Int {
+        var count = 0
+        for row in rows {
+            if row >= activeEnd { break }
+            if row >= stickyTop { count += 1 }
+        }
+        return count
     }
 
     // swiftlint:disable:next function_parameter_count

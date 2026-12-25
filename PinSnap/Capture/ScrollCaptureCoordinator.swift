@@ -137,24 +137,19 @@ final class ScrollCaptureCoordinator {
     let imageSaveService: ImageSaveService
     let limits: ScrollStitchLimits
     let pollInterval: Duration
+    let maxConsecutiveNoOverlapFrames: Int
 
     private(set) var isActive = false
-    var isPaused = false
-    var isLimitReached = false
-    var isScreenConfigInvalid = false
-    var lastStitchedWidth = 0
-    var lastStitchedHeight = 0
+    var isPaused = false, isLimitReached = false, isScreenConfigInvalid = false
+    var lastStitchedWidth = 0, lastStitchedHeight = 0
+    var consecutiveNoOverlapCount = 0, consecutiveUnchangedCount = 0
+    var isTransientNoOverlapWarning = false
     var activeRequest: ScrollCaptureRequest?
     var worker: ScrollStitchingWorker?
-    var samplingTask: Task<Void, Never>?
-    var exportTask: Task<Void, Never>?
-    var borderWindow: ScrollCaptureBorderWindow?
-    var previewPanel: ScrollPreviewPanel?
+    var samplingTask: Task<Void, Never>?, exportTask: Task<Void, Never>?
+    var borderWindow: ScrollCaptureBorderWindow?, previewPanel: ScrollPreviewPanel?
     var sessionGeneration: UInt64 = 0
-    var isCopyAsFileEnabled = false
-    var isExporting = false
-    var needsBaselineReset = false
-    var showsCaptureUI = true
+    var isCopyAsFileEnabled = false, isExporting = false, needsBaselineReset = false, showsCaptureUI = true
     var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
     var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
     private var screenObserver: NSObjectProtocol?
@@ -170,7 +165,8 @@ final class ScrollCaptureCoordinator {
         pinManager: PinManager,
         imageSaveService: ImageSaveService = ImageSaveService(),
         limits: ScrollStitchLimits = .default,
-        pollInterval: Duration = .milliseconds(120)
+        pollInterval: Duration = .milliseconds(65),
+        maxConsecutiveNoOverlapFrames: Int = 3
     ) {
         self.screenCaptureService = screenCaptureService
         self.pasteboardService = pasteboardService
@@ -178,6 +174,7 @@ final class ScrollCaptureCoordinator {
         self.imageSaveService = imageSaveService
         self.limits = limits
         self.pollInterval = pollInterval
+        self.maxConsecutiveNoOverlapFrames = max(1, maxConsecutiveNoOverlapFrames)
     }
 
     func start(request: ScrollCaptureRequest, copyAsFileEnabled: Bool) {
@@ -193,6 +190,9 @@ final class ScrollCaptureCoordinator {
         isScreenConfigInvalid = false
         isExporting = false
         needsBaselineReset = false
+        consecutiveNoOverlapCount = 0
+        consecutiveUnchangedCount = 0
+        isTransientNoOverlapWarning = false
         lastStitchedWidth = request.initialCroppedImage.width
         lastStitchedHeight = request.initialCroppedImage.height
         activeRequest = request
@@ -236,6 +236,9 @@ final class ScrollCaptureCoordinator {
         let shouldRebase = needsBaselineReset
         let isWarning = statusIsWarning || shouldRebase
         isPaused = false
+        consecutiveNoOverlapCount = 0
+        consecutiveUnchangedCount = 0
+        isTransientNoOverlapWarning = false
         previewPanel?.setResumeVisible(false)
         borderWindow?.setStatusColor(isWarning ? .systemOrange : .controlAccentColor)
         let statusText = if shouldRebase {
@@ -357,10 +360,8 @@ final class ScrollCaptureCoordinator {
 
     func finishSession(notify: Bool) {
         guard isActive else { return }
-        isActive = false
-        isPaused = true
-        isExporting = false
-        needsBaselineReset = false
+        isActive = false; isPaused = true; isExporting = false; needsBaselineReset = false
+        consecutiveNoOverlapCount = 0; consecutiveUnchangedCount = 0; isTransientNoOverlapWarning = false
         sessionGeneration &+= 1
         removeScreenObserver()
         stopSamplingTask()

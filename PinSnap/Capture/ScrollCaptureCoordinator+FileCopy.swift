@@ -1,6 +1,45 @@
+import AppKit
 import Foundation
 
 extension ScrollCaptureCoordinator {
+    func handleScreenParametersChanged() {
+        guard isActive, let request = activeRequest else { return }
+        let matched = NSScreen.screens.first(where: { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
+                .uint32Value == request.displayID
+        })
+        guard let screen = matched,
+              screen.frame == request.screenFrame,
+              abs(screen.backingScaleFactor - request.screenScale) < 0.01
+        else {
+            isPaused = true
+            isScreenConfigInvalid = true
+            stopSamplingTask()
+            borderWindow?.setStatusColor(.systemOrange)
+            previewPanel?.setResumeVisible(false)
+            previewPanel?.updatePreview(
+                thumbnail: nil,
+                width: lastStitchedWidth,
+                height: lastStitchedHeight,
+                status: "显示器已变化，请导出或取消",
+                isWarning: true
+            )
+            if let fallbackVisible = NSScreen.screens.first?.visibleFrame, let panel = previewPanel {
+                let clamped = PinGeometry.clampFrame(panel.frame, toVisibleScreens: [fallbackVisible])
+                panel.setFrame(clamped, display: true)
+            }
+            return
+        }
+        if let panel = previewPanel {
+            let nextFrame = ScrollPreviewPanel.preferredFrame(
+                panelSize: panel.frame.size,
+                beside: request.globalSelectionRect,
+                in: screen.visibleFrame
+            )
+            panel.setFrame(nextFrame, display: true)
+        }
+    }
+
     func handleCopyExport(
         bundle: ScrollStitchingWorker.ExportBundle,
         request: ScrollCaptureRequest,

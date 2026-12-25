@@ -4,7 +4,7 @@
 
 ## 1. 应用、会话与资源生命周期
 
-- 应用为菜单栏常驻 agent：`LSUIElement = true`，`NSApp.setActivationPolicy(.accessory)`，不显示 Dock 图标；`NSStatusItem` 由 AppDelegate 等长期对象强引用持有。
+- 应用为菜单栏常驻 agent：`LSUIElement = true`，`NSApp.setActivationPolicy(.accessory)`，日常不显示 Dock 图标；`NSStatusItem` 由 AppDelegate 等长期对象强引用持有。唯一显式例外：用户主动弹出进程外 `NSSavePanel` 期间临时升为 `.regular` 并调用 `NSApp.activate()`，以规避 macOS 14+ agent 应用首次点击“保存”无响应，在保存/取消/异常退出时幂等恢复 `.accessory`。
 - 同一时刻最多存在一个活动 CaptureSession。连续 F1、慢截图、权限弹窗期间重复触发不得叠加遮罩或并发写入共享会话状态。
 - 所有结束原因（复制、贴图、取消、OCR 复制、失败退出）汇入统一且幂等的清理路径：遮罩/toolbar/放大镜窗口 orderOut 并释放，文本编辑与 session UndoManager 清理，异步任务取消，恢复必要的键盘焦点。
 - 取消或退出截图会话绝不能关闭或修改用户已有的 PinItem；新截图会话只清理自己的资源。

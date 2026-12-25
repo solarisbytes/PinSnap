@@ -47,8 +47,10 @@ struct ScrollFrameSignature: Sendable {
         let height = image.height
         guard width >= 2, height >= 8 else { return nil }
 
-        // 若宽度足够，略过最右侧滚动条区域（约 4% 且不超过 24px），避免滚动条滑块影响内容对齐。
-        let scrollbarMargin = width >= 160 ? min(max(Int(Double(width) * 0.04), 12), 24) : 0
+        // 若宽度足够，略过最右侧滚动条区域（约 4.5%，上限 36px 覆盖 2x Retina 滚动条），避免滑块影响内容对齐。
+        let scrollbarMargin = width >= ScrollScrollbarMasker.minimumImageWidth
+            ? min(max(Int(Double(width) * 0.045), 14), 36)
+            : 0
         let activeWidth = max(width - scrollbarMargin, 2)
         let sampleCount = min(activeWidth, max(8, maxSamples))
         let cropRect = CGRect(x: 0, y: 0, width: activeWidth, height: height)

@@ -21,18 +21,22 @@ struct ScrollStitcher: Sendable {
     private(set) var lockedBottomHeight = 0
     private(set) var hasConfirmedScroll = false
     private(set) var isLimitReached = false
+    var lockedScrollbarBand: Range<Int>?
 
-    private var baseSlice: CGImage?
-    private var bodySlices: [CGImage] = []
+    var baseSlice: CGImage?
+    var bodySlices: [CGImage] = []
     private var footerSlice: CGImage?
     private var lastFrameSignature: ScrollFrameSignature?
+    var prevRightEdge: ScrollScrollbarMasker.RightEdgeStrip?
+    var pendingScrollbarCandidate: (band: Range<Int>, hits: Int)?
     private var lastFrameHeight = 0
-    private var colorSpace: CGColorSpace?
+    var colorSpace: CGColorSpace?
 
     static let staticRowThreshold: Float = 2.0
     static let maxMatchMAD: Float = 7.5
     static let minMeanRowEnergy: Float = 0.6
     private static let maxUnmergedSlices = 24
+    static let requiredScrollbarConfirmations = 2
 
     init(limits: ScrollStitchLimits = .default) {
         self.limits = limits
@@ -50,6 +54,7 @@ struct ScrollStitcher: Sendable {
         guard imageWidth > 0, image.width == imageWidth, image.height == lastFrameHeight,
               let signature = ScrollFrameSignature.build(from: image) else { return false }
         lastFrameSignature = signature
+        prevRightEdge = ScrollScrollbarMasker.captureRightEdge(from: image)
         return true
     }
 
@@ -62,10 +67,13 @@ struct ScrollStitcher: Sendable {
         lockedBottomHeight = 0
         hasConfirmedScroll = false
         isLimitReached = false
+        lockedScrollbarBand = nil
+        pendingScrollbarCandidate = nil
         baseSlice = nil
         bodySlices.removeAll()
         footerSlice = nil
         lastFrameSignature = nil
+        prevRightEdge = nil
         lastFrameHeight = 0
         colorSpace = nil
     }
@@ -105,7 +113,10 @@ struct ScrollStitcher: Sendable {
         baseSlice = image
         bodySlices = []
         footerSlice = nil
+        lockedScrollbarBand = nil
+        pendingScrollbarCandidate = nil
         lastFrameSignature = signature
+        prevRightEdge = ScrollScrollbarMasker.captureRightEdge(from: image)
         lastFrameHeight = image.height
         bodyHeight = image.height
         totalHeight = image.height
@@ -122,6 +133,8 @@ struct ScrollStitcher: Sendable {
         signature: ScrollFrameSignature
     ) -> ScrollStitchStatus {
         updateStickyBarLocks(for: match)
+        let currRightEdge = ScrollScrollbarMasker.captureRightEdge(from: image)
+        updateScrollbarBand(currRightEdge: currRightEdge, match: match)
 
         let remainingBudget = max(0, effectiveMaxHeight - totalHeight)
         guard remainingBudget > 0 else {
@@ -133,9 +146,13 @@ struct ScrollStitcher: Sendable {
         let stripTopY = image.height - lockedBottomHeight - match.shift
         guard stripTopY >= 0,
               stripTopY + appendHeight <= image.height,
-              let strip = cropRows(from: image, topY: stripTopY, height: appendHeight)
+              let rawStrip = cropRows(from: image, topY: stripTopY, height: appendHeight)
         else {
             return .invalidFrame
+        }
+        var strip = rawStrip
+        if let band = lockedScrollbarBand, ScrollScrollbarMasker.hasVisibleBandContent(in: rawStrip, band: band) {
+            strip = ScrollScrollbarMasker.maskBand(in: rawStrip, band: band, colorSpace: colorSpace)
         }
 
         bodySlices.append(strip)
@@ -154,6 +171,7 @@ struct ScrollStitcher: Sendable {
         }
         totalHeight = bodyHeight + (footerSlice?.height ?? 0)
         lastFrameSignature = signature
+        prevRightEdge = currRightEdge
         lastFrameHeight = image.height
         frameCount += 1
 

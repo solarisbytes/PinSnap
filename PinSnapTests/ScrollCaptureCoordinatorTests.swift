@@ -314,7 +314,8 @@ struct ScrollCaptureCoordinatorTests {
             screenCaptureService: service,
             pasteboardService: pb.service,
             pinManager: PinManager(),
-            pollInterval: .milliseconds(10)
+            pollInterval: .milliseconds(10),
+            maxConsecutiveNoOverlapFrames: 1
         )
         let request = ScrollCaptureRequest(
             displayID: CGMainDisplayID(),

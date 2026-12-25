@@ -16,44 +16,6 @@ extension ScrollCaptureCoordinator {
         panel.onCancel = { [weak self] in self?.cancel() }
     }
 
-    func handleScreenParametersChanged() {
-        guard isActive, let request = activeRequest else { return }
-        let matched = NSScreen.screens.first(where: { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                .uint32Value == request.displayID
-        })
-        guard let screen = matched,
-              screen.frame == request.screenFrame,
-              abs(screen.backingScaleFactor - request.screenScale) < 0.01
-        else {
-            isPaused = true
-            isScreenConfigInvalid = true
-            stopSamplingTask()
-            borderWindow?.setStatusColor(.systemOrange)
-            previewPanel?.setResumeVisible(false)
-            previewPanel?.updatePreview(
-                thumbnail: nil,
-                width: lastStitchedWidth,
-                height: lastStitchedHeight,
-                status: "显示器已变化，请导出或取消",
-                isWarning: true
-            )
-            if let fallbackVisible = NSScreen.screens.first?.visibleFrame, let panel = previewPanel {
-                let clamped = PinGeometry.clampFrame(panel.frame, toVisibleScreens: [fallbackVisible])
-                panel.setFrame(clamped, display: true)
-            }
-            return
-        }
-        if let panel = previewPanel {
-            let nextFrame = ScrollPreviewPanel.preferredFrame(
-                panelSize: panel.frame.size,
-                beside: request.globalSelectionRect,
-                in: screen.visibleFrame
-            )
-            panel.setFrame(nextFrame, display: true)
-        }
-    }
-
     func runSamplingLoop(
         request: ScrollCaptureRequest,
         worker: ScrollStitchingWorker,
@@ -61,12 +23,7 @@ extension ScrollCaptureCoordinator {
     ) async {
         let capturePixelSize = request.screenPixelSize
         while !Task.isCancelled, isCurrentSession(generation), !isPaused {
-            do {
-                try await Task.sleep(for: pollInterval)
-            } catch {
-                return
-            }
-            guard !Task.isCancelled, isCurrentSession(generation), !isPaused else { return }
+            let stepStart = ContinuousClock.now
             let keepGoing = await captureAndStitchStep(
                 request: request,
                 worker: worker,
@@ -74,7 +31,27 @@ extension ScrollCaptureCoordinator {
                 generation: generation
             )
             if !keepGoing { return }
+            let elapsed = stepStart.duration(to: .now)
+            let targetInterval = effectivePollInterval()
+            let remaining = targetInterval - elapsed
+            let sleepDuration = remaining > .milliseconds(10) ? remaining : .milliseconds(10)
+            do {
+                try await Task.sleep(for: sleepDuration)
+            } catch {
+                return
+            }
         }
+    }
+
+    /// 静止无变化时阶梯退避以降低 CPU/电量消耗，任意滚动或状态变化立即恢复高速采样。
+    private func effectivePollInterval() -> Duration {
+        if consecutiveUnchangedCount >= 10 {
+            return max(pollInterval, .milliseconds(200))
+        }
+        if consecutiveUnchangedCount >= 4 {
+            return max(pollInterval, .milliseconds(120))
+        }
+        return pollInterval
     }
 
     private func captureAndStitchStep(
@@ -94,20 +71,7 @@ extension ScrollCaptureCoordinator {
             guard !Task.isCancelled, isCurrentSession(generation), !isPaused else { return false }
             let snapshot = await worker.appendRegionImage(regionImage)
             guard !Task.isCancelled, isCurrentSession(generation) else { return false }
-            applySnapshot(snapshot)
-            if snapshot.status == .noOverlap {
-                needsBaselineReset = true
-                isPaused = true
-                stopSamplingTask()
-                return false
-            }
-            if snapshot.isLimitReached {
-                isLimitReached = true
-                isPaused = true
-                stopSamplingTask()
-                return false
-            }
-            return true
+            return handleStitchSnapshot(snapshot)
         } catch is CancellationError {
             return false
         } catch {
@@ -115,6 +79,57 @@ extension ScrollCaptureCoordinator {
             handleSamplingError(error)
             return false
         }
+    }
+
+    private func handleStitchSnapshot(_ snapshot: ScrollStitchingWorker.Snapshot) -> Bool {
+        if snapshot.status == .noOverlap {
+            consecutiveUnchangedCount = 0
+            consecutiveNoOverlapCount += 1
+            if consecutiveNoOverlapCount < maxConsecutiveNoOverlapFrames {
+                isTransientNoOverlapWarning = true
+                borderWindow?.setStatusColor(.systemOrange)
+                previewPanel?.updatePreview(
+                    thumbnail: nil,
+                    width: lastStitchedWidth,
+                    height: lastStitchedHeight,
+                    status: "快速滚动中，正在重新对齐…",
+                    isWarning: true
+                )
+                return true
+            }
+            isTransientNoOverlapWarning = false
+            applySnapshot(snapshot)
+            needsBaselineReset = true
+            isPaused = true
+            stopSamplingTask()
+            return false
+        }
+        let hadTransientWarning = isTransientNoOverlapWarning || consecutiveNoOverlapCount > 0
+        consecutiveNoOverlapCount = 0
+        isTransientNoOverlapWarning = false
+        if snapshot.status == .unchanged {
+            consecutiveUnchangedCount += 1
+            if hadTransientWarning {
+                borderWindow?.setStatusColor(.controlAccentColor)
+                previewPanel?.updatePreview(
+                    thumbnail: nil,
+                    width: lastStitchedWidth,
+                    height: lastStitchedHeight,
+                    status: "已恢复对齐，继续向下滚动",
+                    isWarning: false
+                )
+            }
+        } else {
+            consecutiveUnchangedCount = 0
+        }
+        applySnapshot(snapshot)
+        if snapshot.isLimitReached {
+            isLimitReached = true
+            isPaused = true
+            stopSamplingTask()
+            return false
+        }
+        return true
     }
 
     private func handleSamplingError(_ error: Error) {
@@ -205,8 +220,7 @@ extension ScrollCaptureCoordinator {
         isExporting = true
         isPaused = true
         stopSamplingTask()
-        previewPanel?.setResumeVisible(false)
-        previewPanel?.setExportEnabled(false)
+        prepareUIForExport()
         let generation = sessionGeneration
 
         exportTask = Task { [weak self] in
@@ -245,6 +259,18 @@ extension ScrollCaptureCoordinator {
             guard !Task.isCancelled, isCurrentSession(generation) else { return }
             recovery = await handleExportBundle(bundle, request: request, action: action, generation: generation)
         }
+    }
+
+    private func prepareUIForExport() {
+        previewPanel?.setResumeVisible(false)
+        previewPanel?.setExportEnabled(false)
+        previewPanel?.updatePreview(
+            thumbnail: nil,
+            width: lastStitchedWidth,
+            height: lastStitchedHeight,
+            status: "正在合成长截图…",
+            isWarning: false
+        )
     }
 
     typealias ExportRecovery = (status: String, isWarning: Bool)

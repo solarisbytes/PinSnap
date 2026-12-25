@@ -66,7 +66,8 @@ struct ScrollBaselineRecoveryTests {
             screenCaptureService: service,
             pasteboardService: PasteboardService(pasteboard: pasteboard),
             pinManager: PinManager(),
-            pollInterval: .milliseconds(10)
+            pollInterval: .milliseconds(10),
+            maxConsecutiveNoOverlapFrames: 1
         )
         coordinator.showsCaptureUI = false
         var statuses: [String] = []
@@ -95,6 +96,115 @@ struct ScrollBaselineRecoveryTests {
         #expect(await waitUntil { coordinator.lastStitchedHeight == 200 })
         #expect(!coordinator.needsBaselineReset)
         #expect(statuses.filter { $0.contains("已从当前画面重新接续") }.count == 1)
+    }
+
+    @Test("短暂 1–2 帧无重叠不会立即暂停，恢复有效帧后继续自动拼接")
+    func transientNoOverlapDoesNotPauseAndRecovers() async throws {
+        let width = 120
+        let frameHeight = 160
+        let initial = try makePatternedImage(width: width, height: frameHeight, startY: 0)
+        let jumped1 = try makeNoiseImage(width: width, height: frameHeight)
+        let jumped2 = try makeNoiseImage(width: width, height: frameHeight)
+        let validNext = try makePatternedImage(width: width, height: frameHeight, startY: 50)
+        let service = RebaseSequenceCapture(
+            images: [1: jumped1, 2: jumped2, 3: validNext],
+            failingCalls: []
+        )
+        let pasteboard = NSPasteboard(name: .init("PinSnapTests.Transient.\(UUID().uuidString)"))
+        let coordinator = ScrollCaptureCoordinator(
+            screenCaptureService: service,
+            pasteboardService: PasteboardService(pasteboard: pasteboard),
+            pinManager: PinManager(),
+            pollInterval: .milliseconds(10),
+            maxConsecutiveNoOverlapFrames: 3
+        )
+        coordinator.showsCaptureUI = false
+        let frame = CGRect(x: 0, y: 0, width: width, height: frameHeight)
+        let request = ScrollCaptureRequest(
+            displayID: CGMainDisplayID(),
+            screenFrame: frame,
+            visibleFrame: frame,
+            screenScale: 1,
+            localSelectionRect: frame,
+            globalSelectionRect: frame,
+            initialCroppedImage: initial,
+            exportStyle: .none
+        )
+        defer { coordinator.cancel() }
+
+        coordinator.start(request: request, copyAsFileEnabled: false)
+        #expect(await waitUntil { coordinator.lastStitchedHeight == 210 })
+        #expect(!coordinator.isPaused)
+        #expect(!coordinator.needsBaselineReset)
+        #expect(coordinator.consecutiveNoOverlapCount == 0)
+    }
+
+    @Test("默认阈值 3 帧连续无重叠会暂停并要求重建接续点，瞬态失配后回到 unchanged 会清除警告")
+    func defaultThresholdPausesAndUnchangedClearsTransientWarning() async throws {
+        let width = 120
+        let frameHeight = 160
+        let initial = try makePatternedImage(width: width, height: frameHeight, startY: 0)
+        let jumped = try makeNoiseImage(width: width, height: frameHeight)
+        let recoveryService = RebaseSequenceCapture(
+            images: [1: jumped, 2: initial],
+            failingCalls: []
+        )
+        let pasteboard = NSPasteboard(name: .init("PinSnapTests.UnchangedClear.\(UUID().uuidString)"))
+        let recoveryCoordinator = ScrollCaptureCoordinator(
+            screenCaptureService: recoveryService,
+            pasteboardService: PasteboardService(pasteboard: pasteboard),
+            pinManager: PinManager(),
+            pollInterval: .milliseconds(10)
+        )
+        recoveryCoordinator.showsCaptureUI = false
+        let frame = CGRect(x: 0, y: 0, width: width, height: frameHeight)
+        let request = ScrollCaptureRequest(
+            displayID: CGMainDisplayID(),
+            screenFrame: frame,
+            visibleFrame: frame,
+            screenScale: 1,
+            localSelectionRect: frame,
+            globalSelectionRect: frame,
+            initialCroppedImage: initial,
+            exportStyle: .none
+        )
+        defer { recoveryCoordinator.cancel() }
+
+        recoveryCoordinator.start(request: request, copyAsFileEnabled: false)
+        #expect(await waitUntil { recoveryCoordinator.consecutiveUnchangedCount >= 1 })
+        #expect(!recoveryCoordinator.isTransientNoOverlapWarning)
+        #expect(recoveryCoordinator.consecutiveNoOverlapCount == 0)
+        recoveryCoordinator.cancel()
+
+        let pauseService = RebaseSequenceCapture(
+            images: [1: jumped, 2: jumped, 3: jumped],
+            failingCalls: []
+        )
+        let pauseCoordinator = ScrollCaptureCoordinator(
+            screenCaptureService: pauseService,
+            pasteboardService: PasteboardService(pasteboard: pasteboard),
+            pinManager: PinManager(),
+            pollInterval: .milliseconds(10)
+        )
+        pauseCoordinator.showsCaptureUI = false
+        defer { pauseCoordinator.cancel() }
+        pauseCoordinator.start(request: request, copyAsFileEnabled: false)
+        #expect(await waitUntil { pauseCoordinator.needsBaselineReset })
+        #expect(pauseCoordinator.isPaused)
+        #expect(!pauseCoordinator.isTransientNoOverlapWarning)
+        #expect(pauseCoordinator.consecutiveNoOverlapCount == 3)
+    }
+
+    @Test("ScreenCaptureService 在取消或 CancellationError 时不触发缓存失效重试")
+    func filterCacheDoesNotRetryOnCancellation() async {
+        #expect(!ScreenCaptureService.shouldRetryAfterCachedCaptureError(CancellationError()))
+        #expect(ScreenCaptureService.shouldRetryAfterCachedCaptureError(NSError(domain: "Test", code: 1)))
+
+        let cancelledResult = await Task {
+            withUnsafeCurrentTask { task in task?.cancel() }
+            return ScreenCaptureService.shouldRetryAfterCachedCaptureError(NSError(domain: "Test", code: 2))
+        }.value
+        #expect(!cancelledResult)
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {

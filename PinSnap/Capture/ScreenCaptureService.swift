@@ -48,20 +48,124 @@ extension ScreenCapturing {
     }
 }
 
+private actor ScreenCaptureFilterCache {
+    struct Entry {
+        let displayID: CGDirectDisplayID
+        let excludedWindowNumbers: Set<Int>
+        let filter: SCContentFilter
+        let createdAt: ContinuousClock.Instant
+    }
+
+    private var entry: Entry?
+    private let ttl: Duration = .milliseconds(1500)
+
+    func captureImage(
+        displayID: CGDirectDisplayID,
+        excludingWindowNumbers: Set<Int>,
+        width: Int,
+        height: Int,
+        sourceRect: CGRect
+    ) async throws -> CGImage {
+        try Task.checkCancellation()
+        let configuration = makeStreamConfiguration(width: width, height: height, sourceRect: sourceRect)
+        if let cached = validEntry(for: displayID, excluding: excludingWindowNumbers) {
+            do {
+                return try await SCScreenshotManager.captureImage(
+                    contentFilter: cached.filter,
+                    configuration: configuration
+                )
+            } catch {
+                guard Self.shouldRetryAfterCachedCaptureError(error) else {
+                    throw CancellationError()
+                }
+                entry = nil
+            }
+        }
+        try Task.checkCancellation()
+        let freshFilter = try await makeContentFilter(
+            displayID: displayID,
+            excludingWindowNumbers: excludingWindowNumbers
+        )
+        try Task.checkCancellation()
+        return try await SCScreenshotManager.captureImage(contentFilter: freshFilter, configuration: configuration)
+    }
+
+    nonisolated static func shouldRetryAfterCachedCaptureError(_ error: Error) -> Bool {
+        !(error is CancellationError) && !Task.isCancelled
+    }
+
+    private func validEntry(for displayID: CGDirectDisplayID, excluding windowNumbers: Set<Int>) -> Entry? {
+        guard let entry,
+              entry.displayID == displayID,
+              entry.excludedWindowNumbers == windowNumbers,
+              entry.createdAt.duration(to: .now) <= ttl
+        else {
+            return nil
+        }
+        return entry
+    }
+
+    private func makeContentFilter(
+        displayID: CGDirectDisplayID,
+        excludingWindowNumbers: Set<Int>
+    ) async throws -> SCContentFilter {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw ScreenCaptureError.displayNotFound
+        }
+        let excludedWindows = content.windows.filter {
+            excludingWindowNumbers.contains(Int($0.windowID))
+        }
+        let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
+        // 仅当全部待排除窗口都已出现在快照中时才缓存，避免新创建的边框/提示窗口被漏排。
+        if excludedWindows.count == excludingWindowNumbers.count {
+            entry = Entry(
+                displayID: displayID,
+                excludedWindowNumbers: excludingWindowNumbers,
+                filter: filter,
+                createdAt: .now
+            )
+        }
+        return filter
+    }
+
+    private func makeStreamConfiguration(
+        width: Int,
+        height: Int,
+        sourceRect: CGRect
+    ) -> SCStreamConfiguration {
+        let configuration = SCStreamConfiguration()
+        configuration.showsCursor = false
+        configuration.captureResolution = .best
+        configuration.sourceRect = sourceRect
+        configuration.width = max(1, width)
+        configuration.height = max(1, height)
+        configuration.scalesToFit = true
+        return configuration
+    }
+}
+
 /// 使用 ScreenCaptureKit 单帧截取指定显示器或局部选区，不做持续流式采集。
+/// 短周期缓存 `SCContentFilter`（按显示器与排除窗口集合校验），减少滚动截图逐帧调用 `SCShareableContent` 的 IPC 延迟。
 struct ScreenCaptureService: ScreenCapturing {
+    private let filterCache = ScreenCaptureFilterCache()
+
+    static func shouldRetryAfterCachedCaptureError(_ error: Error) -> Bool {
+        ScreenCaptureFilterCache.shouldRetryAfterCachedCaptureError(error)
+    }
+
     func captureFullScreen(
         displayID: CGDirectDisplayID,
         pixelSize: CGSize,
         excludingWindowNumbers: [Int] = []
     ) async throws -> CGImage {
-        let (filter, configuration) = try await makeConfiguration(
+        try await filterCache.captureImage(
             displayID: displayID,
-            excludingWindowNumbers: excludingWindowNumbers,
+            excludingWindowNumbers: Set(excludingWindowNumbers.filter { $0 > 0 }),
             width: Int(pixelSize.width.rounded()),
-            height: Int(pixelSize.height.rounded())
+            height: Int(pixelSize.height.rounded()),
+            sourceRect: .zero
         )
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
     }
 
     func captureRegion(
@@ -92,38 +196,12 @@ struct ScreenCaptureService: ScreenCapturing {
                 screenSize: screenSize
             )
         }
-        let (filter, configuration) = try await makeConfiguration(
+        return try await filterCache.captureImage(
             displayID: displayID,
-            excludingWindowNumbers: excludingWindowNumbers,
+            excludingWindowNumbers: Set(excludingWindowNumbers.filter { $0 > 0 }),
             width: max(1, Int(pixelRect.width.rounded())),
             height: max(1, Int(pixelRect.height.rounded())),
             sourceRect: sourceRect
         )
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
-    }
-
-    private func makeConfiguration(
-        displayID: CGDirectDisplayID,
-        excludingWindowNumbers: [Int],
-        width: Int,
-        height: Int,
-        sourceRect: CGRect = .zero
-    ) async throws -> (SCContentFilter, SCStreamConfiguration) {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
-            throw ScreenCaptureError.displayNotFound
-        }
-        let excludedWindows = content.windows.filter {
-            excludingWindowNumbers.contains(Int($0.windowID))
-        }
-        let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
-        let configuration = SCStreamConfiguration()
-        configuration.showsCursor = false
-        configuration.captureResolution = .best
-        configuration.sourceRect = sourceRect
-        configuration.width = max(1, width)
-        configuration.height = max(1, height)
-        configuration.scalesToFit = true
-        return (filter, configuration)
     }
 }
