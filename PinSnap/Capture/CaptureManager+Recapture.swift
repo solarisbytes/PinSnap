@@ -9,7 +9,7 @@ extension CaptureManager {
             return
         }
         guard let region = lastRegion else {
-            onStatusMessage?("尚无历史选区，已开始普通截图")
+            onStatusMessage?(L10n.tr("capture.recapture.noRegion"))
             startCapture()
             return
         }
@@ -17,12 +17,12 @@ extension CaptureManager {
             (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
                 .uint32Value == region.displayID
         }) else {
-            onStatusMessage?("上次显示器已断开，已切换为普通截图")
+            onStatusMessage?(L10n.tr("capture.recapture.screenDisconnected"))
             startCapture()
             return
         }
         guard screen.frame.insetBy(dx: -1, dy: -1).contains(region.globalAppKitRect) else {
-            onStatusMessage?("上次选区超出当前屏幕范围，已切换为普通截图")
+            onStatusMessage?(L10n.tr("capture.recapture.outOfBounds"))
             startCapture()
             return
         }
@@ -62,7 +62,7 @@ extension CaptureManager {
                 return
             } catch {
                 guard !Task.isCancelled, captureRequestID == requestID else { return }
-                onCaptureError?("刷新截图失败，请确认屏幕录制权限后重试。")
+                onCaptureError?(L10n.tr("capture.recapture.failed"))
             }
         }
     }
@@ -85,7 +85,7 @@ extension CaptureManager {
             imagePixelSize: CGSize(width: image.width, height: image.height)
         )
         guard let cropped = RenderEngine.renderCrop(image: image, pixelRect: pixelRect) else {
-            onCaptureError?("无法裁剪上次选区。")
+            onCaptureError?(L10n.tr("capture.recapture.cropFailed"))
             return
         }
         historyStore.record(CaptureHistoryEntry(
@@ -96,31 +96,33 @@ extension CaptureManager {
         switch action {
         case .copy:
             if isCopyAsFileEnabled {
-                copyImageAsFileAsync(cropped, successMessage: "已刷新上次选区并复制文件")
+                copyImageAsFileAsync(cropped, successMessage: L10n.tr("capture.recapture.copiedFile"))
             } else {
                 let success = pasteboardService.writeImage(cropped, pointSize: region.globalAppKitRect.size)
                 if success {
-                    onStatusMessage?("已刷新上次选区并复制")
+                    onStatusMessage?(L10n.tr("capture.recapture.copied"))
+                    triggerAutoSaveIfNeeded(cropped)
                 } else {
-                    onCaptureError?("写入剪贴板失败，请重试。")
+                    onCaptureError?(L10n.tr("common.clipboardWriteFailed"))
                 }
             }
         case .pin:
             pinManager.addPin(image: cropped, frame: region.globalAppKitRect)
-            onStatusMessage?("已刷新上次选区并贴图")
+            onStatusMessage?(L10n.tr("capture.recapture.pinned"))
+            triggerAutoSaveIfNeeded(cropped)
         }
     }
 
     func handleBarcode(from session: CaptureSession) {
         guard activeSession === session else { return }
         guard let cropped = session.croppedImage() else {
-            session.selectionView.showHint("无法生成选区图像")
+            session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
         ocrTask?.cancel()
         ocrTask = nil
         ocrRequestID &+= 1
-        session.selectionView.showHint("正在识别二维码 / 条形码…", duration: nil)
+        session.selectionView.showHint(L10n.tr("capture.barcode.progress"), duration: nil)
         barcodeTask?.cancel()
         barcodeRequestID &+= 1
         let requestID = barcodeRequestID
@@ -155,10 +157,13 @@ extension CaptureManager {
         if pasteboardService.writeString(merged) {
             let webURL = BarcodeService.webURL(from: payloads)
             guard session.finish(reason: .barcodeCopy) else { return }
-            onStatusMessage?(payloads.count > 1 ? "已识别 \(payloads.count) 个条码并复制" : "已识别并复制条码内容")
+            onStatusMessage?(
+                payloads.count > 1 ? L10n.format("common.barcodeMultiple", payloads.count) : L10n
+                    .tr("common.barcodeSingle")
+            )
             if let webURL { onBarcodeWebURLDetected?(webURL) }
         } else {
-            session.selectionView.showHint("写入剪贴板失败")
+            session.selectionView.showHint(L10n.tr("common.clipboardWriteFailedShort"))
         }
     }
 
@@ -170,9 +175,9 @@ extension CaptureManager {
               !session.isFinished
         else { return }
         if case BarcodeError.noBarcodeFound = error {
-            session.selectionView.showHint("未识别到二维码 / 条形码，剪贴板未修改")
+            session.selectionView.showHint(L10n.tr("common.barcodeNone"))
         } else {
-            session.selectionView.showHint("条码识别失败，请重试")
+            session.selectionView.showHint(L10n.tr("capture.barcode.failed"))
         }
     }
 
@@ -227,18 +232,18 @@ extension CaptureManager {
         case .scrollCapture:
             outcome.scrollRequest = makeScrollCaptureRequest(from: session, displayID: activeDisplayID)
             if outcome.scrollRequest == nil {
-                outcome.error = "无法启动滚动长截图，请重新框选后重试。"
+                outcome.error = L10n.tr("capture.scroll.startFailed")
             }
         case let .colorPick(hex):
             if pasteboardService.writeString(hex) {
-                outcome.status = "已复制色值 \(hex)"
+                outcome.status = L10n.format("capture.color.copied", hex)
             } else {
-                outcome.error = "复制色值失败，请重试。"
+                outcome.error = L10n.tr("capture.color.copyFailed")
             }
         case .copy where isCopyAsFileEnabled:
             outcome.fileCopyImage = session.croppedImage()
             if outcome.fileCopyImage == nil {
-                outcome.error = "无法生成选区图像，请重新框选后重试。"
+                outcome.error = L10n.tr("common.cannotGenerateSelectionImageRetry")
             }
         case .copy, .pin:
             outcome.error = exportSelection(from: session, reason: reason)
@@ -250,7 +255,7 @@ extension CaptureManager {
         if let request = outcome.scrollRequest {
             scrollCaptureCoordinator.start(request: request, copyAsFileEnabled: isCopyAsFileEnabled)
         } else if let fileCopyImage = outcome.fileCopyImage {
-            copyImageAsFileAsync(fileCopyImage, successMessage: "已复制截图文件")
+            copyImageAsFileAsync(fileCopyImage, successMessage: L10n.tr("capture.fileCopy.copied"))
         } else if let error = outcome.error {
             onCaptureError?(error)
         } else if let status = outcome.status {
@@ -262,34 +267,21 @@ extension CaptureManager {
     func copyImageAsFileAsync(_ image: CGImage, successMessage: String) {
         fileCopyRequestID &+= 1
         let requestID = fileCopyRequestID
-        let expectedChangeCount = pasteboardService.changeCount
-        let writer: @MainActor (CGImage)
-            async -> URL? = temporaryPNGWriter ?? {
-                await self.pasteboardService.writeTemporaryPNGAsync($0)
-            }
-        let task = Task { [weak self, pasteboardService] in
+        let copyService = fileCopyService
+        let task = Task { [weak self, copyService] in
             defer { self?.fileCopyTasks.removeValue(forKey: requestID) }
-            let url = await writer(image)
-            guard let self, !Task.isCancelled, requestID == fileCopyRequestID else {
-                if let url { pasteboardService.tempFileStore.removeTemporaryPNG(at: url) }
-                return
-            }
-            guard let url else {
-                onCaptureError?("写入剪贴板失败，请重试。")
-                return
-            }
-            switch pasteboardService.writeImageFileURLIfUnchanged(
-                url,
-                expectedChangeCount: expectedChangeCount
-            ) {
+            let outcome = await copyService.copyAsFile(image)
+            guard let self else { return }
+            switch outcome {
             case .written:
                 onStatusMessage?(successMessage)
+                triggerAutoSaveIfNeeded(image)
             case .superseded:
-                pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-                onStatusMessage?("剪贴板已有更新的内容，已放弃迟到的文件复制")
-            case .failed:
-                pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-                onCaptureError?("写入剪贴板失败，请重试。")
+                onStatusMessage?(L10n.tr("capture.fileCopy.superseded"))
+            case .encodeFailed, .writeFailed:
+                onCaptureError?(L10n.tr("common.clipboardWriteFailed"))
+            case .cancelled:
+                break
             }
         }
         fileCopyTasks[requestID] = task
@@ -297,14 +289,21 @@ extension CaptureManager {
 
     func cancelPendingFileCopies() {
         fileCopyRequestID &+= 1
+        fileCopyService.cancelAll()
         for task in fileCopyTasks.values { task.cancel() }
         fileCopyTasks.removeAll()
+    }
+
+    func triggerAutoSaveIfNeeded(_ image: CGImage) {
+        exportPostProcessor.autoSaveIfNeeded(image) { [weak self] result in
+            self?.onStatusMessage?(ExportPostProcessor.statusMessage(for: result))
+        }
     }
 
     func handleScrollCaptureRequest(from session: CaptureSession) {
         guard activeSession === session else { return }
         guard session.selectionView.hasValidSelection else {
-            session.selectionView.showHint("请先选择截图区域")
+            session.selectionView.showHint(L10n.tr("common.selectRegionFirst"))
             return
         }
         if session.selectionView.annotations.isEmpty {
@@ -312,9 +311,9 @@ extension CaptureManager {
             return
         }
         session.selectionView.showInlineConfirmation(
-            message: "长截图仅拼接原始画面，当前标注、马赛克与模糊不会带入",
-            confirmTitle: "继续长截图",
-            cancelTitle: "返回编辑",
+            message: L10n.tr("capture.scroll.discardAnnotations"),
+            confirmTitle: L10n.tr("capture.scroll.confirm"),
+            cancelTitle: L10n.tr("capture.scroll.cancel"),
             onConfirm: { [weak self, weak session] in
                 guard let self, let session, activeSession === session, !session.isFinished else { return }
                 session.finish(reason: .scrollCapture)
@@ -330,13 +329,13 @@ extension CaptureManager {
         guard let localRect = session.selectionView.selectionRect,
               session.selectionView.hasValidSelection
         else { return nil }
+        let context = session.coordinateContext
         let tileFrame: CGRect
         let tileImage: CGImage
         let resolvedDisplayID: CGDirectDisplayID
         let tileLocalRect: CGRect
-        let globalRect: CGRect
-        if let layout = session.multiScreenLayout {
-            globalRect = layout.globalRect(fromPrimaryLocal: localRect)
+        let globalRect = context.globalRect(fromPrimaryLocal: localRect)
+        if let layout = context.multiScreenLayout {
             guard let tile = layout.singleContainingTile(forGlobalRect: globalRect) else { return nil }
             tileFrame = tile.frame
             tileImage = tile.image
@@ -348,13 +347,12 @@ extension CaptureManager {
             tileImage = session.image
             resolvedDisplayID = displayID
             tileLocalRect = localRect
-            globalRect = CoordinateConverter.globalAppKitRect(fromLocal: localRect, screenFrame: session.screenFrame)
         }
-        let pixelRect = CoordinateConverter.pixelCropRect(
-            forLocalAppKit: tileLocalRect,
-            screenSize: tileFrame.size,
+        let tileContext = SelectionCoordinateContext(
+            screenFrame: tileFrame,
             imagePixelSize: CGSize(width: tileImage.width, height: tileImage.height)
         )
+        let pixelRect = tileContext.pixelCropRect(for: tileLocalRect)
         guard let initialCrop = RenderEngine.renderCrop(image: tileImage, pixelRect: pixelRect) else {
             return nil
         }

@@ -13,28 +13,28 @@ extension StatusBarController {
     static func versionMenuTitle(currentVersion: String, availableUpdateVersion: String?) -> String {
         let current = normalizedVersionLabel(currentVersion)
         guard let availableUpdateVersion else {
-            return "当前版本：\(current)"
+            return L10n.format("status.version.current", current)
         }
         let next = normalizedVersionLabel(availableUpdateVersion)
-        return "当前版本：\(current)（可更新至 \(next)）"
+        return L10n.format("status.version.currentWithUpdate", current, next)
     }
 
     static func updateAvailableMenuTitle(version: String) -> String {
-        "发现新版本 \(normalizedVersionLabel(version))，下载更新…"
+        L10n.format("status.updateAvailableTitle", normalizedVersionLabel(version))
     }
 
     static func statusToolTip(currentVersion: String, availableUpdateVersion: String?) -> String {
         let current = normalizedVersionLabel(currentVersion)
         guard let availableUpdateVersion else {
-            return L10n.format("app.tooltip.base", fallback: "PinSnap %@ — 截图贴图", current)
+            return L10n.format("app.tooltip.base", current)
         }
         let next = normalizedVersionLabel(availableUpdateVersion)
-        return L10n.format("app.tooltip.update", fallback: "PinSnap %@ — 发现新版本 %@，点击查看更新", current, next)
+        return L10n.format("app.tooltip.update", current, next)
     }
 
     static func statusAccessibilityDescription(availableUpdateVersion: String?) -> String {
         guard let availableUpdateVersion else { return "PinSnap" }
-        return "PinSnap，发现新版本 \(normalizedVersionLabel(availableUpdateVersion))"
+        return L10n.format("status.updateAccessibility", normalizedVersionLabel(availableUpdateVersion))
     }
 
     static func makeRedDotImage(diameter: CGFloat = 6) -> NSImage {

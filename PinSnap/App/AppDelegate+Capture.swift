@@ -4,10 +4,11 @@ extension AppDelegate {
     func toggleCopyAsFile() {
         let next = !captureManager.isCopyAsFileEnabled
         captureManager.isCopyAsFileEnabled = next
-        UserDefaults.standard.set(next, forKey: PrefKey.copyAsFileEnabled)
+        captureManager.scrollCaptureCoordinator.updateCopyAsFileEnabled(next)
+        persistAppPreferences()
         if !next {
-            captureManager.cancelPendingFileCopies()
             cancelPendingCodeCardFileCopy()
+            captureManager.cancelPendingFileCopies()
             pasteboardService.tempFileStore.cleanupAll()
         }
         statusBarController?.refreshMenu()
@@ -16,14 +17,14 @@ extension AppDelegate {
     func toggleMagnifier() {
         let next = !captureManager.isMagnifierEnabled
         captureManager.isMagnifierEnabled = next
-        UserDefaults.standard.set(next, forKey: PrefKey.magnifierEnabled)
+        persistAppPreferences()
         statusBarController?.refreshMenu()
     }
 
     func toggleWindowSnapping() {
         let next = !captureManager.isWindowSnappingEnabled
         captureManager.isWindowSnappingEnabled = next
-        UserDefaults.standard.set(next, forKey: PrefKey.windowSnappingEnabled)
+        persistAppPreferences()
         statusBarController?.refreshMenu()
     }
 
@@ -50,7 +51,7 @@ extension AppDelegate {
     func startDelayedCapture(seconds: Int?) {
         let targetSeconds = min(max(seconds ?? delayedCaptureSeconds, 1), 15)
         guard canStartDelayedCapture() else {
-            statusBarController?.showTransientStatusTooltip("已有截图进行中，请先完成或取消")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("common.captureInProgress"))
             return
         }
         let started = delayedCaptureController.start(
@@ -61,7 +62,7 @@ extension AppDelegate {
             }
         )
         if !started {
-            statusBarController?.showTransientStatusTooltip("延时截图已在倒计时中")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("capture.delayed.alreadyRunning"))
         }
     }
 
@@ -74,7 +75,10 @@ extension AppDelegate {
     func checkPermission() {
         statusBarController?.refreshMenu()
         if permissionService.isGranted {
-            showAlert(title: "权限已生效", message: "屏幕录制权限已开启，可以正常使用截图功能。")
+            showAlert(
+                title: L10n.tr("capture.permission.activeTitle"),
+                message: L10n.tr("capture.permission.activeMessage")
+            )
         } else {
             handlePermissionDenied(isManualCheck: true)
         }

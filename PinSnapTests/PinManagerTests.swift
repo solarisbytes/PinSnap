@@ -113,7 +113,7 @@ struct PinManagerTests {
         var ocrImage: CGImage?
         var barcodeImage: CGImage?
         manager.onCopyImage = { img, _ in copied = img }
-        manager.onSavePNG = { saved = $0 }
+        manager.onSaveImage = { saved = $0 }
         manager.onOCR = { ocrImage = $0 }
         manager.onBarcode = { barcodeImage = $0 }
 
@@ -281,7 +281,7 @@ struct PinManagerTests {
         try Data("healthy-old-file".utf8).write(to: url)
 
         let worker = Task.detached {
-            try ImageSaveService.writePNG(image, to: url) {
+            try ImageExportEncoder.writeImage(image, to: url, format: .png, quality: 1.0) {
                 withUnsafeCurrentTask { task in task?.cancel() }
             }
         }
@@ -309,7 +309,7 @@ struct PinManagerTests {
             .appendingPathComponent("should-not-exist-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: targetURL) }
         let image = try makeTestImage(width: 8, height: 8)
-        let saveTask = Task { await service.savePNGAsync(image) }
+        let saveTask = Task { await service.saveImageWithPanelAsync(image, preferredFormat: .png) }
         // panelRunner 在 MainActor 同步调用，Task.yield 后必定已完成首次挂起注册。
         for _ in 0 ..< 1000 where completionToCall == nil {
             await Task.yield()
@@ -338,7 +338,7 @@ struct PinManagerTests {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         try Data("original file that should be atomically replaced".utf8).write(to: url)
-        try ImageSaveService.writePNG(image, to: url)
+        try ImageExportEncoder.writeImage(image, to: url, format: .png, quality: 1.0)
         let data = try Data(contentsOf: url)
         #expect(data.starts(with: [0x89, 0x50, 0x4E, 0x47]))
         #expect(FileManager.default.fileExists(atPath: url.path))

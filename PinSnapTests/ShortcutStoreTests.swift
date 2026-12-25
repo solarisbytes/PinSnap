@@ -4,6 +4,13 @@ import Foundation
 @testable import PinSnap
 import Testing
 
+@MainActor
+private final class ShortcutTestLaunchAtLogin: LaunchAtLoginProviding {
+    var state: LaunchAtLoginState { .disabled }
+    func setEnabled(_: Bool) throws -> LaunchAtLoginState { .disabled }
+    func openLoginItemsSettings() {}
+}
+
 struct ShortcutStoreTests {
     @Test("默认快捷键为 F1 截图与 F3 贴图，并支持持久化读写")
     func defaultsAndPersistence() throws {
@@ -94,12 +101,24 @@ struct ShortcutStoreTests {
         }
         var closeCount = 0
         var applied: AppliedSettings?
+        let suiteName = "PinSnapTests.ShortcutWindow.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let controller = ShortcutSettingsWindowController(
-            shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
-            ignoredBundleIDs: ["com.example.Game"],
-            copyAsFileEnabled: false,
-            onApply: { shortcuts, ignored, copyAsFile in
-                applied = AppliedSettings(shortcuts: shortcuts, ignored: ignored, copyAsFile: copyAsFile)
+            snapshot: AppSettingsSnapshot(
+                shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
+                ignoredBundleIDs: ["com.example.Game"],
+                copyAsFileEnabled: false
+            ),
+            launchAtLoginService: ShortcutTestLaunchAtLogin(),
+            savePreferencesStore: SavePreferencesStore(defaults: defaults),
+            initialTab: .shortcuts,
+            onApply: { snapshot in
+                applied = AppliedSettings(
+                    shortcuts: snapshot.shortcuts,
+                    ignored: snapshot.ignoredBundleIDs,
+                    copyAsFile: snapshot.copyAsFileEnabled
+                )
                 return true
             }
         )
@@ -108,11 +127,11 @@ struct ShortcutStoreTests {
         #expect(closeCount == 1)
 
         let updatedCapture = HotKeyShortcut(keyCode: UInt32(kVK_F5), carbonModifiers: 0)
-        controller.reload(
+        controller.reload(snapshot: AppSettingsSnapshot(
             shortcuts: [.capture: updatedCapture, .pin: .defaultPin],
             ignoredBundleIDs: ["com.example.Blender"],
             copyAsFileEnabled: true
-        )
+        ))
 
         let saveButton = try #require(findButton(titled: "保存", in: controller.window?.contentView))
         saveButton.performClick(nil)
@@ -126,11 +145,19 @@ struct ShortcutStoreTests {
     @Test("录制时触发暂停/恢复热键回调，且恢复默认会取消录制态并重置标题")
     func recordingSuspendsHotKeysAndResetCancelsRecording() throws {
         var recordingStates: [Bool] = []
+        let suiteName = "PinSnapTests.ShortcutWindow.Recording.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let controller = ShortcutSettingsWindowController(
-            shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
-            ignoredBundleIDs: [],
-            copyAsFileEnabled: false,
-            onApply: { _, _, _ in true }
+            snapshot: AppSettingsSnapshot(
+                shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
+                ignoredBundleIDs: [],
+                copyAsFileEnabled: false
+            ),
+            launchAtLoginService: ShortcutTestLaunchAtLogin(),
+            savePreferencesStore: SavePreferencesStore(defaults: defaults),
+            initialTab: .shortcuts,
+            onApply: { _ in true }
         )
         controller.onRecordingStateChanged = { recordingStates.append($0) }
 

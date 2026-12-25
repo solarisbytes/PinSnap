@@ -42,20 +42,8 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     // 标注状态（绑定原始截图局部 AppKit point 坐标系）
     var history = AnnotationHistory()
-    var activeTool: AnnotationTool = .select
-    var activeColor: SRGBColor = .red
+    var annotationState = AnnotationToolState(tool: .select)
     var activeColorFormat: ColorFormat = .hexUpper
-    var activeLineWidth: CGFloat = 4
-    var activeOpacity: CGFloat = 1.0
-    var activeHighlighterOpacity: CGFloat = 0.4
-    var activeLineStyle: AnnotationLineStyle = .solid
-    var activeArrowStyle: AnnotationArrowStyle = .single
-    var activeShapeFilled = false
-    var activeTextBackgroundEnabled = false
-    var activeTextStrokeEnabled = false
-    var activeMagnifierShape: MagnifierShape = .circle
-    var activeMagnifierFactor: CGFloat = 2.0
-    var activeMagnifierConnectorEnabled = true
     var activeExportStyle: ExportStyle = .none
     var aspectRatio: SelectionAspectRatio = .free
     var sizeUnit: SizeDisplayUnit = .px
@@ -67,7 +55,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     }
 
     let effectPatchCache = EffectPatchCache()
-    var activeFontSize: CGFloat = 18
     var activeTextField: NSTextField?
     var exactSizeEditorView: NSView?
     var exactSizeWidthField: NSTextField?
@@ -146,32 +133,18 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { false }
 
+    var coordinateContext: SelectionCoordinateContext {
+        SelectionCoordinateContext(
+            screenFrame: CGRect(origin: .zero, size: screenSize),
+            imagePixelSize: imagePixelSize,
+            replayState: replayState,
+            multiScreenLayout: multiScreenLayout
+        )
+    }
+
     var pixelCropSize: CGSize {
         guard let selectionRect else { return .zero }
-        if let replay = replayState {
-            let relative = CGRect(
-                x: selectionRect.minX - replay.baseRect.minX,
-                y: selectionRect.minY - replay.baseRect.minY,
-                width: selectionRect.width,
-                height: selectionRect.height
-            )
-            return CoordinateConverter.pixelCropRect(
-                forLocalAppKit: relative,
-                screenSize: replay.baseRect.size,
-                imagePixelSize: CGSize(
-                    width: replay.entry.croppedBaseImage.width,
-                    height: replay.entry.croppedBaseImage.height
-                )
-            ).size
-        }
-        if let layout = multiScreenLayout {
-            return layout.pixelDimensions(forGlobalRect: layout.globalRect(fromPrimaryLocal: selectionRect))
-        }
-        return CoordinateConverter.pixelCropRect(
-            forLocalAppKit: selectionRect,
-            screenSize: screenSize,
-            imagePixelSize: imagePixelSize
-        ).size
+        return coordinateContext.pixelCropSize(for: selectionRect)
     }
 
     var hasValidSelection: Bool {
@@ -231,7 +204,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
 
     func beginNewSelection(at point: CGPoint) {
         if isReplayingHistory, !interactionBounds.contains(point) {
-            showHint("历史回放仅支持在裁剪区域内编辑", duration: 1.2)
+            showHint(L10n.tr("selection.hint.replayBounds"), duration: 1.2)
             return
         }
         dragMode = .newSelection(start: point)

@@ -64,7 +64,7 @@ final class ScrollPreviewPanel: NSPanel {
 
     private let imageView = NSImageView()
     private let dimensionsLabel = NSTextField(labelWithString: "")
-    private let statusLabel = NSTextField(labelWithString: "请缓慢向下滚动")
+    private let statusLabel = NSTextField(labelWithString: L10n.tr("scroll.status.initial"))
     private let resumeButton = NSButton()
     private let copyButton = NSButton()
     private let pinButton = NSButton()
@@ -149,6 +149,14 @@ final class ScrollPreviewPanel: NSPanel {
         resumeButton.isHidden = !visible
     }
 
+    var areExportActionsEnabled: Bool {
+        copyButton.isEnabled && pinButton.isEnabled && saveButton.isEnabled
+    }
+
+    var statusText: String {
+        statusLabel.stringValue
+    }
+
     private func setupContent() {
         let container = NSVisualEffectView()
         container.material = .hudWindow
@@ -174,7 +182,7 @@ final class ScrollPreviewPanel: NSPanel {
             root.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
 
-        let header = NSTextField(labelWithString: "滚动长截图")
+        let header = NSTextField(labelWithString: L10n.tr("scroll.panel.title"))
         header.font = .systemFont(ofSize: 12, weight: .semibold)
         header.textColor = .white
         root.addArrangedSubview(header)
@@ -224,11 +232,36 @@ final class ScrollPreviewPanel: NSPanel {
         row.translatesAutoresizingMaskIntoConstraints = false
         row.widthAnchor.constraint(equalToConstant: Self.panelWidth - 20).isActive = true
 
-        configureButton(saveButton, title: "保存", tooltip: "保存为 PNG", action: #selector(saveClicked))
-        configureButton(pinButton, title: "贴图", tooltip: "生成贴图", action: #selector(pinClicked))
-        configureButton(copyButton, title: "复制", tooltip: "复制到剪贴板", action: #selector(copyClicked))
-        configureButton(cancelButton, title: "取消", tooltip: "取消长截图", action: #selector(cancelClicked))
-        configureButton(resumeButton, title: "继续", tooltip: "恢复滚动采样", action: #selector(resumeClicked))
+        configureButton(
+            saveButton,
+            title: L10n.tr("scroll.panel.save"),
+            tooltip: L10n.tr("scroll.panel.save.tooltip"),
+            action: #selector(saveClicked)
+        )
+        configureButton(
+            pinButton,
+            title: L10n.tr("scroll.panel.pin"),
+            tooltip: L10n.tr("scroll.panel.pin.tooltip"),
+            action: #selector(pinClicked)
+        )
+        configureButton(
+            copyButton,
+            title: L10n.tr("scroll.panel.copy"),
+            tooltip: L10n.tr("scroll.panel.copy.tooltip"),
+            action: #selector(copyClicked)
+        )
+        configureButton(
+            cancelButton,
+            title: L10n.tr("scroll.panel.cancel"),
+            tooltip: L10n.tr("scroll.panel.cancel.tooltip"),
+            action: #selector(cancelClicked)
+        )
+        configureButton(
+            resumeButton,
+            title: L10n.tr("scroll.panel.resume"),
+            tooltip: L10n.tr("scroll.panel.resume.tooltip"),
+            action: #selector(resumeClicked)
+        )
         resumeButton.isHidden = true
 
         copyButton.bezelColor = .controlAccentColor

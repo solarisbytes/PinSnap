@@ -47,7 +47,7 @@ final class SettingsShortcutsTabView: NSView {
 
     private func buildUI() {
         let note = NSTextField(
-            wrappingLabelWithString: "点击按钮后直接按下快捷键（支持 ⌃ / ⌥ / ⇧ / ⌘ 组合键或 F1–F12 单键），按 Esc 取消录制。"
+            wrappingLabelWithString: L10n.tr("settings.shortcuts.recordNote")
         )
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
@@ -97,14 +97,18 @@ final class SettingsShortcutsTabView: NSView {
     }
 
     private func makeRow(for action: HotKeyAction, recorder: ShortcutRecorderButton) -> NSStackView {
-        let label = NSTextField(labelWithString: "\(action.title)：")
+        let label = NSTextField(labelWithString: L10n.format("settings.shortcuts.rowLabel", action.title))
         label.alignment = .right
         label.translatesAutoresizingMaskIntoConstraints = false
         label.widthAnchor.constraint(equalToConstant: 175).isActive = true
 
         var views: [NSView] = [label, recorder]
         if action.defaultShortcut == nil {
-            let clearButton = NSButton(title: "清除", target: self, action: #selector(clearClicked(_:)))
+            let clearButton = NSButton(
+                title: L10n.tr("settings.shortcuts.clear"),
+                target: self,
+                action: #selector(clearClicked(_:))
+            )
             clearButton.bezelStyle = .rounded
             clearButton.controlSize = .small
             clearButton.tag = Int(action.carbonID)
@@ -154,7 +158,7 @@ final class ShortcutRecorderButton: NSButton {
     var shortcut: HotKeyShortcut? {
         didSet {
             if !isRecording {
-                title = shortcut?.displayString ?? "未设置"
+                title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
             }
         }
     }
@@ -171,7 +175,7 @@ final class ShortcutRecorderButton: NSButton {
         self.shortcut = shortcut
         super.init(frame: .zero)
         bezelStyle = .rounded
-        title = shortcut?.displayString ?? "未设置"
+        title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
         target = self
         action = #selector(beginRecording)
         widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
@@ -186,7 +190,7 @@ final class ShortcutRecorderButton: NSButton {
     func beginRecording() {
         isRecording = true
         state = .on
-        title = "请按下快捷键…"
+        title = L10n.tr("settings.shortcuts.recording")
         onBeginRecording?(self)
         window?.makeFirstResponder(self)
     }
@@ -195,7 +199,7 @@ final class ShortcutRecorderButton: NSButton {
         guard isRecording else { return }
         isRecording = false
         state = .off
-        title = shortcut?.displayString ?? "未设置"
+        title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
         onEndRecording?()
     }
 
@@ -228,7 +232,7 @@ final class ShortcutRecorderButton: NSButton {
         let modifiers = HotKeyShortcut.carbonModifiers(from: event.modifierFlags)
         let candidate = HotKeyShortcut(keyCode: UInt32(event.keyCode), carbonModifiers: modifiers)
         guard candidate.isValid else {
-            onValidationMessage?("非功能键需搭配 ⌃ / ⌥ / ⌘ 组合使用")
+            onValidationMessage?(L10n.tr("settings.shortcuts.modifierNote"))
             return true
         }
         shortcut = candidate

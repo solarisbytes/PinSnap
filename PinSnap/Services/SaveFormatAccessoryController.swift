@@ -22,7 +22,7 @@ final class SaveFormatAccessoryController: NSObject {
         containerView = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 36))
         super.init()
 
-        let label = NSTextField(labelWithString: "格式：")
+        let label = NSTextField(labelWithString: L10n.tr("save.format.label"))
         label.font = .systemFont(ofSize: 12)
         for format in formats {
             popUpButton.addItem(withTitle: format.displayTitle)

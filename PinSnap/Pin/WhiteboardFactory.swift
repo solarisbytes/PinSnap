@@ -9,10 +9,10 @@ enum WhiteboardBackgroundPreset: String, CaseIterable, Equatable, Sendable {
 
     var displayTitle: String {
         switch self {
-        case .paperWhite: L10n.tr("whiteboard.bg.white", fallback: "纯白")
-        case .warmPaper: L10n.tr("whiteboard.bg.warm", fallback: "米黄")
-        case .softGray: L10n.tr("whiteboard.bg.gray", fallback: "浅灰")
-        case .chalkboard: L10n.tr("whiteboard.bg.chalk", fallback: "黑板")
+        case .paperWhite: L10n.tr("whiteboard.bg.white")
+        case .warmPaper: L10n.tr("whiteboard.bg.warm")
+        case .softGray: L10n.tr("whiteboard.bg.gray")
+        case .chalkboard: L10n.tr("whiteboard.bg.chalk")
         }
     }
 }

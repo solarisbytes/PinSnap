@@ -123,9 +123,9 @@ final class CodeCardStyleControlsView: NSView {
 
         configurePopup(backgroundModePopup, action: #selector(backgroundModeChanged))
         backgroundModePopup.addItems(withTitles: [
-            L10n.tr("codeCard.bg.gradient", fallback: "渐变"),
-            L10n.tr("codeCard.bg.solid", fallback: "纯色"),
-            L10n.tr("codeCard.bg.transparent", fallback: "透明")
+            L10n.tr("codeCard.bg.gradient"),
+            L10n.tr("codeCard.bg.solid"),
+            L10n.tr("codeCard.bg.transparent")
         ])
 
         configurePopup(gradientPopup, action: #selector(gradientChanged))
@@ -140,7 +140,7 @@ final class CodeCardStyleControlsView: NSView {
         solidColorWell.heightAnchor.constraint(equalToConstant: 20).isActive = true
 
         let row = NSStackView(views: [
-            makeLabel(L10n.tr("codeCard.style.theme", fallback: "主题")), themePopup,
+            makeLabel(L10n.tr("codeCard.style.theme")), themePopup,
             backgroundModePopup, gradientPopup, solidColorWell
         ])
         row.orientation = .horizontal
@@ -156,7 +156,7 @@ final class CodeCardStyleControlsView: NSView {
             chromePopup.lastItem?.representedObject = chrome.rawValue
         }
 
-        trafficLightsCheckbox.title = L10n.tr("codeCard.style.dots", fallback: "红黄绿点")
+        trafficLightsCheckbox.title = L10n.tr("codeCard.style.dots")
         trafficLightsCheckbox.controlSize = .small
         trafficLightsCheckbox.target = self
         trafficLightsCheckbox.action = #selector(trafficLightsChanged)
@@ -176,7 +176,7 @@ final class CodeCardStyleControlsView: NSView {
 
         let row = NSStackView(views: [
             chromePopup, trafficLightsCheckbox,
-            makeLabel(L10n.tr("codeCard.style.padding", fallback: "边距")), paddingPopup, widthModePopup
+            makeLabel(L10n.tr("codeCard.style.padding")), paddingPopup, widthModePopup
         ])
         row.orientation = .horizontal
         row.spacing = 6
@@ -206,7 +206,7 @@ final class CodeCardStyleControlsView: NSView {
             tabWidthPopup.lastItem?.representedObject = "\(width)"
         }
 
-        lineNumbersCheckbox.title = L10n.tr("codeCard.style.lineNumbers", fallback: "行号")
+        lineNumbersCheckbox.title = L10n.tr("codeCard.style.lineNumbers")
         lineNumbersCheckbox.controlSize = .small
         lineNumbersCheckbox.target = self
         lineNumbersCheckbox.action = #selector(lineNumbersChanged)

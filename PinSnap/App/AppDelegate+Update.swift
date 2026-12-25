@@ -10,7 +10,7 @@ extension AppDelegate {
         updateService.onAutomaticUpdateFound = { [weak self] update in
             // 后台自动检查只发非模态提示与菜单入口，不弹窗抢占用户当前工作焦点。
             self?.statusBarController?.showTransientStatusTooltip(
-                "发现新版本 v\(update.displayVersion)，可从菜单栏下载更新"
+                L10n.format("update.autoFoundTooltip", update.displayVersion)
             )
         }
         updateService.onManualResult = { [weak self] result in

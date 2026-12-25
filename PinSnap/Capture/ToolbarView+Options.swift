@@ -20,18 +20,18 @@ extension ToolbarView {
 
         opacityLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         opacityLabel.textColor = NSColor(white: 0.9, alpha: 0.9)
-        opacityLabel.toolTip = "标注透明度（滚轮调节 10%～100%）"
+        opacityLabel.toolTip = L10n.tr("toolbar.opacity.tooltip")
         optionsStack.addArrangedSubview(opacityLabel)
 
         resetStyleButton.bezelStyle = .regularSquare
         resetStyleButton.isBordered = false
         resetStyleButton.image = NSImage(
             systemSymbolName: "arrow.counterclockwise",
-            accessibilityDescription: "恢复默认标注样式与单位"
+            accessibilityDescription: L10n.tr("toolbar.resetStyle.tooltip")
         )
         resetStyleButton.imagePosition = .imageOnly
         resetStyleButton.contentTintColor = NSColor(white: 0.85, alpha: 1)
-        resetStyleButton.toolTip = "恢复默认标注样式与单位"
+        resetStyleButton.toolTip = L10n.tr("toolbar.resetStyle.tooltip")
         resetStyleButton.target = self
         resetStyleButton.action = #selector(resetStylesClicked)
         resetStyleButton.translatesAutoresizingMaskIntoConstraints = false
@@ -45,10 +45,13 @@ extension ToolbarView {
     private func setupCustomColorButton() {
         customColorButton.bezelStyle = .regularSquare
         customColorButton.isBordered = false
-        customColorButton.image = NSImage(systemSymbolName: "plus.circle", accessibilityDescription: "添加自定义颜色")
+        customColorButton.image = NSImage(
+            systemSymbolName: "plus.circle",
+            accessibilityDescription: L10n.tr("toolbar.customColor.add")
+        )
         customColorButton.imagePosition = .imageOnly
         customColorButton.contentTintColor = .white
-        customColorButton.toolTip = "添加自定义颜色到调色板"
+        customColorButton.toolTip = L10n.tr("toolbar.customColor.addTooltip")
         customColorButton.target = self
         customColorButton.action = #selector(customColorClicked)
         customColorButton.translatesAutoresizingMaskIntoConstraints = false
@@ -60,45 +63,67 @@ extension ToolbarView {
     }
 
     private func setupStyleSegments() {
-        configureSegment(widthSegment, labels: ["细", "中", "粗"], selected: 1, action: #selector(widthChanged(_:)))
+        configureSegment(
+            widthSegment,
+            labels: [L10n.tr("toolbar.width.thin"), L10n.tr("toolbar.size.medium"), L10n.tr("toolbar.width.thick")],
+            selected: 1,
+            action: #selector(widthChanged(_:))
+        )
         configureSegment(
             lineStyleSegment,
-            labels: ["实", "虚", "点"],
+            labels: [
+                L10n.tr("toolbar.lineStyle.solid"),
+                L10n.tr("toolbar.lineStyle.dashed"),
+                L10n.tr("toolbar.lineStyle.dotted")
+            ],
             selected: 0,
             action: #selector(lineStyleChanged(_:))
         )
-        lineStyleSegment.toolTip = "线条样式：实线 / 虚线 / 点线"
+        lineStyleSegment.toolTip = L10n.tr("toolbar.lineStyle.tooltip")
         configureSegment(
             arrowStyleSegment,
-            labels: ["单向", "双向"],
+            labels: [L10n.tr("toolbar.arrowStyle.single"), L10n.tr("toolbar.arrowStyle.double")],
             selected: 0,
             action: #selector(arrowStyleChanged(_:))
         )
-        arrowStyleSegment.toolTip = "箭头样式：单向 / 双向"
+        arrowStyleSegment.toolTip = L10n.tr("toolbar.arrowStyle.tooltip")
         configureSegment(
             fillModeSegment,
-            labels: ["描边", "填充"],
+            labels: [L10n.tr("toolbar.fillMode.stroke"), L10n.tr("toolbar.fillMode.filled")],
             selected: 0,
             action: #selector(fillModeChanged(_:))
         )
-        fillModeSegment.toolTip = "形状模式：描边 / 填充"
-        configureSegment(fontSegment, labels: ["小", "中", "大"], selected: 1, action: #selector(fontChanged(_:)))
+        fillModeSegment.toolTip = L10n.tr("toolbar.fillMode.tooltip")
+        configureSegment(
+            fontSegment,
+            labels: [L10n.tr("toolbar.size.small"), L10n.tr("toolbar.size.medium"), L10n.tr("toolbar.size.large")],
+            selected: 1,
+            action: #selector(fontChanged(_:))
+        )
     }
 
     private func setupTextAndMagnifierControls() {
-        configureTextActionButton(textBackgroundButton, title: "底色", tooltip: "切换文字背景填充")
+        configureTextActionButton(
+            textBackgroundButton,
+            title: L10n.tr("toolbar.textBackground.title"),
+            tooltip: L10n.tr("toolbar.textBackground.tooltip")
+        )
         textBackgroundButton.target = self
         textBackgroundButton.action = #selector(textBackgroundClicked)
         optionsStack.addArrangedSubview(textBackgroundButton)
 
-        configureTextActionButton(textStrokeButton, title: "描边", tooltip: "切换文字描边")
+        configureTextActionButton(
+            textStrokeButton,
+            title: L10n.tr("toolbar.fillMode.stroke"),
+            tooltip: L10n.tr("toolbar.textStroke.tooltip")
+        )
         textStrokeButton.target = self
         textStrokeButton.action = #selector(textStrokeClicked)
         optionsStack.addArrangedSubview(textStrokeButton)
 
         configureSegment(
             magnifierShapeSegment,
-            labels: ["圆", "方"],
+            labels: [L10n.tr("toolbar.magnifierShape.circle"), L10n.tr("toolbar.magnifierShape.square")],
             selected: 0,
             action: #selector(magnifierShapeChanged(_:))
         )
@@ -109,7 +134,11 @@ extension ToolbarView {
             action: #selector(magnifierFactorChanged(_:))
         )
 
-        configureTextActionButton(magnifierConnectorButton, title: "连线", tooltip: "显示/隐藏放大镜指示线")
+        configureTextActionButton(
+            magnifierConnectorButton,
+            title: L10n.tr("toolbar.magnifierConnector.title"),
+            tooltip: L10n.tr("toolbar.magnifierConnector.tooltip")
+        )
         magnifierConnectorButton.target = self
         magnifierConnectorButton.action = #selector(magnifierConnectorClicked)
         optionsStack.addArrangedSubview(magnifierConnectorButton)
@@ -229,5 +258,37 @@ extension ToolbarView {
         button.layer?.backgroundColor = active
             ? NSColor.controlAccentColor.withAlphaComponent(0.9).cgColor
             : NSColor.clear.cgColor
+    }
+}
+
+extension ToolbarView {
+    func loadCustomPalette() {
+        let saved = UserDefaults.standard.stringArray(forKey: Self.customPaletteDefaultsKey) ?? []
+        customPalette = saved.compactMap { ColorConversion.parseHex($0)?.color }.prefix(maxCustomColors).map(\.self)
+    }
+
+    func saveCustomPalette() {
+        UserDefaults.standard.set(customPalette.map(\.hexString), forKey: Self.customPaletteDefaultsKey)
+    }
+
+    func configureTextActionButton(_ button: NSButton, title: String, tooltip: String) {
+        button.bezelStyle = .regularSquare
+        button.isBordered = false
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 5
+        button.title = title
+        button.font = .systemFont(ofSize: 11, weight: .medium)
+        button.contentTintColor = .white
+        button.toolTip = tooltip
+        button.setAccessibilityLabel(tooltip)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            button.heightAnchor.constraint(equalToConstant: 22),
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34)
+        ])
+    }
+
+    func updateExportStyleButton() {
+        setToggleHighlight(exportStyleButton, active: isExportStyleEnabled)
     }
 }

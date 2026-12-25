@@ -6,19 +6,10 @@ extension SelectionView {
         strokeEnabled: Bool? = nil,
         baseColor: SRGBColor? = nil
     ) -> AnnotationTextStyle {
-        let bgEnabled = backgroundEnabled ?? activeTextBackgroundEnabled
-        let strokeOn = strokeEnabled ?? activeTextStrokeEnabled
-        let color = baseColor ?? activeColor
-        let luminance = 0.299 * color.red + 0.587 * color.green + 0.114 * color.blue
-        let contrastColor: SRGBColor = luminance > 0.65 ? .black : .white
-        let bgColor = bgEnabled
-            ? SRGBColor(red: contrastColor.red, green: contrastColor.green, blue: contrastColor.blue, alpha: 0.78)
-            : nil
-        let strokeColor = strokeOn ? contrastColor : nil
-        return AnnotationTextStyle(
-            backgroundColor: bgColor,
-            strokeColor: strokeColor,
-            strokeWidth: strokeOn ? 2.5 : 0
+        annotationState.currentTextStyle(
+            backgroundEnabled: backgroundEnabled,
+            strokeEnabled: strokeEnabled,
+            baseColor: baseColor
         )
     }
 
@@ -137,7 +128,11 @@ extension SelectionView {
             guard let self else { return }
             activeExportStyle = toolbarView.isExportStyleEnabled ? .cardPreset : .none
             persistCurrentPreferences()
-            showHint(toolbarView.isExportStyleEnabled ? "已开启圆角与阴影导出" : "已关闭圆角与阴影导出", duration: 1.2)
+            showHint(
+                toolbarView.isExportStyleEnabled ? L10n.tr("selection.exportStyle.on") : L10n
+                    .tr("selection.exportStyle.off"),
+                duration: 1.2
+            )
         }
         toolbarView.onScrollCapture = { [weak self] in
             self?.commitActiveTextIfNeeded()
@@ -173,7 +168,11 @@ extension SelectionView {
 
     private func applyFontSizeChange(_ fontSize: CGFloat) {
         activeFontSize = fontSize
-        activeTextField?.font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+        let viewScale = bounds.width > 0 && screenSize.width > 0 ? bounds.width / screenSize.width : 1
+        activeTextField?.font = NSFont.systemFont(
+            ofSize: AnnotationEditing.textFieldFontSize(fontSize, viewScale: viewScale),
+            weight: .semibold
+        )
         persistCurrentPreferences()
         applyStyleToSelectedAnnotation { AnnotationEditing.updatedStyle($0, fontSize: fontSize) }
     }
@@ -248,7 +247,7 @@ extension SelectionView {
         let currentIndex = all.firstIndex(of: aspectRatio) ?? 0
         aspectRatio = all[(currentIndex + 1) % all.count]
         toolbarView.selectedAspectRatio = aspectRatio
-        showHint("选区比例：\(aspectRatio.displayTitle)", duration: 1.0)
+        showHint(L10n.format("selection.hint.aspectRatio", aspectRatio.displayTitle), duration: 1.0)
     }
 
     func toggleSizeUnit() {
@@ -256,7 +255,7 @@ extension SelectionView {
         toolbarView.selectedSizeUnit = sizeUnit
         persistCurrentPreferences()
         needsDisplay = true
-        showHint("尺寸单位：\(sizeUnit.rawValue)", duration: 1.0)
+        showHint(L10n.format("selection.hint.sizeUnit", sizeUnit.rawValue), duration: 1.0)
     }
 
     private func applyStyleToSelectedAnnotation(_ transform: (AnnotationItem) -> AnnotationItem) {
@@ -275,17 +274,19 @@ extension SelectionView {
             x: config.origin.x - host.originInPrimaryLocal.x,
             y: config.origin.y - host.originInPrimaryLocal.y
         )
+        let viewScale = bounds.width > 0 && screenSize.width > 0 ? bounds.width / screenSize.width : 1
+        let displayFontSize = AnnotationEditing.textFieldFontSize(config.fontSize, viewScale: viewScale)
         let fieldWidth = min(max(host.bounds.maxX - hostOrigin.x - 16, 120), 320)
-        let fieldHeight = max(config.fontSize + 12, 28)
+        let fieldHeight = max(displayFontSize + 12, 28)
         let rect = CGRect(x: hostOrigin.x, y: hostOrigin.y - 4, width: fieldWidth, height: fieldHeight)
         let field = NSTextField(frame: rect)
-        field.font = NSFont.systemFont(ofSize: config.fontSize, weight: .semibold)
+        field.font = NSFont.systemFont(ofSize: displayFontSize, weight: .semibold)
         field.textColor = config.color.nsColor
         field.backgroundColor = NSColor(white: 0.1, alpha: 0.65)
         field.isBordered = true
         field.focusRingType = .none
         field.stringValue = config.initialText
-        field.placeholderString = "输入文字，Enter 提交"
+        field.placeholderString = L10n.tr("selection.text.placeholder")
         field.delegate = self
         host.view.addSubview(field)
         activeTextField = field

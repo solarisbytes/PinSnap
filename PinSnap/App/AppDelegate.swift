@@ -3,20 +3,13 @@ import OSLog
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    enum PrefKey {
-        static let magnifierEnabled = "capture.magnifierEnabled"
-        static let windowSnappingEnabled = "capture.windowSnappingEnabled"
-        static let copyAsFileEnabled = "capture.copyAsFileEnabled"
-        static let delayedCaptureSeconds = "capture.delayedSeconds"
-        static let defaultPinShadowEnabled = "pin.defaultShadowEnabled"
-    }
-
     let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
         category: "App"
     )
 
     let shortcutStore = ShortcutStore()
+    let appPreferencesStore = AppPreferencesStore()
     let capturePreferencesStore = CapturePreferencesStore()
     let savePreferencesStore = SavePreferencesStore()
     let whiteboardPreferencesStore = WhiteboardPreferencesStore()
@@ -96,8 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !failures.isEmpty {
             DispatchQueue.main.async { [weak self] in
                 self?.showAlert(
-                    title: "全局快捷键注册失败",
-                    message: "以下快捷键可能已被其他应用占用：\(failures.joined(separator: "、"))。请在菜单栏 PinSnap →“偏好设置”中更换。"
+                    title: L10n.tr("hotkey.registerFailed.title"),
+                    message: L10n.format(
+                        "hotkey.registerFailed.message",
+                        failures.joined(separator: L10n.tr("common.listSeparator"))
+                    )
                 )
             }
         }
@@ -130,51 +126,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool { true }
 
     private func loadPreferences() {
-        let defaults = UserDefaults.standard
-        if defaults.object(forKey: PrefKey.magnifierEnabled) != nil {
-            captureManager.isMagnifierEnabled = defaults.bool(forKey: PrefKey.magnifierEnabled)
-        }
-        if defaults.object(forKey: PrefKey.windowSnappingEnabled) != nil {
-            captureManager.isWindowSnappingEnabled = defaults.bool(forKey: PrefKey.windowSnappingEnabled)
-        }
-        if defaults.object(forKey: PrefKey.copyAsFileEnabled) != nil {
-            captureManager.isCopyAsFileEnabled = defaults.bool(forKey: PrefKey.copyAsFileEnabled)
-        }
-        if defaults.object(forKey: PrefKey.delayedCaptureSeconds) != nil {
-            delayedCaptureSeconds = min(max(defaults.integer(forKey: PrefKey.delayedCaptureSeconds), 1), 15)
-        }
-        if defaults.object(forKey: PrefKey.defaultPinShadowEnabled) != nil {
-            pinManager.defaultPinShadowEnabled = defaults.bool(forKey: PrefKey.defaultPinShadowEnabled)
-        }
+        let prefs = appPreferencesStore.load()
+        captureManager.isMagnifierEnabled = prefs.magnifierEnabled
+        captureManager.isWindowSnappingEnabled = prefs.windowSnappingEnabled
+        captureManager.isCopyAsFileEnabled = prefs.copyAsFileEnabled
+        delayedCaptureSeconds = prefs.delayedCaptureSeconds
+        pinManager.defaultPinShadowEnabled = prefs.defaultPinShadowEnabled
+    }
+
+    func currentAppPreferences() -> AppPreferences {
+        AppPreferences(
+            magnifierEnabled: captureManager.isMagnifierEnabled,
+            windowSnappingEnabled: captureManager.isWindowSnappingEnabled,
+            copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
+            delayedCaptureSeconds: delayedCaptureSeconds,
+            defaultPinShadowEnabled: pinManager.defaultPinShadowEnabled
+        )
+    }
+
+    func persistAppPreferences() {
+        appPreferencesStore.save(currentAppPreferences())
     }
 
     private func setupPinCallbacks() {
         pinManager.onCopyImage = { [weak self] image, pointSize in
-            if self?.pasteboardService.writeImage(image, pointSize: pointSize) == false {
-                self?.showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+            guard let self else { return }
+            if pasteboardService.writeImage(image, pointSize: pointSize) {
+                autoSaveExportedImage(image)
+            } else {
+                showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("common.clipboardWriteFailed"))
             }
         }
         pinManager.onCopyText = { [weak self] text in
             if self?.pasteboardService.writeString(text) == false {
-                self?.showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+                self?.showAlert(
+                    title: L10n.tr("common.copyFailedTitle"),
+                    message: L10n.tr("common.clipboardWriteFailed")
+                )
             }
         }
         pinManager.onBeautifyCodeText = { [weak self] text in
             self?.openCodeCard(initialCode: text, title: "", language: .auto)
         }
-        pinManager.onSavePNG = { [weak self, imageSaveService] image in
-            Task { [weak self] in
-                let result = await imageSaveService.saveImageWithPanelAsync(image)
-                if case let .failed(message) = result {
-                    self?.showAlert(title: "保存失败", message: message)
-                }
-            }
-        }
         pinManager.onSaveImage = { [weak self, imageSaveService] image in
             Task { [weak self] in
                 let result = await imageSaveService.saveImageWithPanelAsync(image)
                 if case let .failed(message) = result {
-                    self?.showAlert(title: "保存失败", message: message)
+                    self?.showAlert(title: L10n.tr("common.saveFailedTitle"), message: message)
                 }
             }
         }
@@ -196,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.handlePermissionDenied() }
         }
         captureManager.onCaptureError = { [weak self] msg in
-            DispatchQueue.main.async { self?.showAlert(title: "截图未完成", message: msg) }
+            DispatchQueue.main.async { self?.showAlert(title: L10n.tr("capture.error.title"), message: msg) }
         }
         captureManager.onStatusMessage = { [weak self] msg in
             self?.statusBarController?.showTransientStatusTooltip(msg)

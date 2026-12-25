@@ -266,21 +266,9 @@ extension SelectionView {
     }
 
     func minSelectionPointSize() -> CGSize {
-        let activeScreen = replayState?.baseRect.size ?? screenSize
-        let activePixels = replayState.map {
-            CGSize(width: $0.entry.croppedBaseImage.width, height: $0.entry.croppedBaseImage.height)
-        } ?? imagePixelSize
-        return CGSize(
-            width: CoordinateConverter.pointDelta(
-                forPixelDelta: 2,
-                imagePixels: activePixels.width,
-                screenPoints: activeScreen.width
-            ),
-            height: CoordinateConverter.pointDelta(
-                forPixelDelta: 2,
-                imagePixels: activePixels.height,
-                screenPoints: activeScreen.height
-            )
+        coordinateContext.minSelectionPointSize(
+            for: selectionRect,
+            selectionIsValid: hasValidSelection
         )
     }
 

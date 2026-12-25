@@ -123,7 +123,7 @@ private final class PinTextScrollView: NSScrollView {
 final class TextCardPinView: NSView {
     private let scrollView = PinTextScrollView()
     private let textView = NSTextView()
-    private let truncationBanner = NSTextField(labelWithString: "仅显示部分内容，右键可复制完整文本")
+    private let truncationBanner = NSTextField(labelWithString: L10n.tr("pin.text.truncatedBanner"))
 
     init(text: String) {
         super.init(frame: .zero)

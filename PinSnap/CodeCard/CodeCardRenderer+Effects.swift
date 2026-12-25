@@ -48,7 +48,6 @@ extension CodeCardRenderer {
     static func drawTruncationFooter(metrics: CodeCardMetrics, theme: CodeCardTheme, in context: CGContext) {
         let text = L10n.format(
             "codeCard.truncated",
-            fallback: "已截断显示前 %d 行（共 %d 行）",
             metrics.renderedSourceLineCount,
             metrics.totalSourceLines
         )

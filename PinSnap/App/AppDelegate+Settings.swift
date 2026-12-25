@@ -24,7 +24,8 @@ extension AppDelegate {
             } else {
                 let failures = hotKeyManager.update(shortcuts: shortcutStore.allShortcuts, rollbackOnFailure: true)
                 if !failures.isEmpty {
-                    logger.error("恢复全局热键失败: \(failures.joined(separator: ","), privacy: .public)")
+                    logger
+                        .error("Failed to restore global hotkeys: \(failures.joined(separator: ","), privacy: .public)")
                 }
             }
         }
@@ -71,17 +72,21 @@ extension AppDelegate {
         do {
             preparedBookmark = try prepareDirectoryBookmark(snapshot.defaultDirectoryChange)
         } catch {
-            showAlert(title: "设置未保存", message: "默认保存目录无效或无法授权，请重新选择本地目录。")
+            showAlert(title: L10n.tr("settings.error.saveTitle"), message: L10n.tr("settings.error.invalidDirectory"))
             return false
         }
         let failures = hotKeyManager.update(shortcuts: snapshot.shortcuts, rollbackOnFailure: true)
         if !failures.isEmpty {
             let rollbackMessage = hotKeyManager.lastUpdateRolledBackCleanly
-                ? "已保留原快捷键。"
-                : "且原快捷键也无法完全恢复，请在快捷键设置中重新配置。"
+                ? L10n.tr("settings.error.hotkeyRollbackKept")
+                : L10n.tr("settings.error.hotkeyRollbackFailed")
             showAlert(
-                title: "设置未保存",
-                message: "\(failures.joined(separator: "、")) 注册失败，可能与其他应用冲突。本次所有设置修改均未保存。\(rollbackMessage)"
+                title: L10n.tr("settings.error.saveTitle"),
+                message: L10n.format(
+                    "settings.error.hotkeyConflict",
+                    failures.joined(separator: L10n.tr("common.listSeparator")),
+                    rollbackMessage
+                )
             )
             return false
         }
@@ -89,8 +94,8 @@ extension AppDelegate {
             shortcutStore.setShortcut(snapshot.shortcuts[action], for: action)
         }
         shortcutStore.ignoredBundleIdentifiers = snapshot.ignoredBundleIDs
-        let defaults = UserDefaults.standard
         captureManager.isCopyAsFileEnabled = snapshot.copyAsFileEnabled
+        captureManager.scrollCaptureCoordinator.updateCopyAsFileEnabled(snapshot.copyAsFileEnabled)
         captureManager.isMagnifierEnabled = snapshot.magnifierEnabled
         captureManager.isWindowSnappingEnabled = snapshot.windowSnappingEnabled
         updateService.setAutoCheckEnabled(snapshot.autoCheckUpdatesEnabled)
@@ -100,14 +105,10 @@ extension AppDelegate {
         whiteboardPreferencesStore.save(snapshot.whiteboardPreferences)
         L10n.savePreference(snapshot.appLanguage)
         commitDirectoryChange(snapshot.defaultDirectoryChange, prepared: preparedBookmark)
-        defaults.set(snapshot.copyAsFileEnabled, forKey: PrefKey.copyAsFileEnabled)
-        defaults.set(snapshot.magnifierEnabled, forKey: PrefKey.magnifierEnabled)
-        defaults.set(snapshot.windowSnappingEnabled, forKey: PrefKey.windowSnappingEnabled)
-        defaults.set(delayedCaptureSeconds, forKey: PrefKey.delayedCaptureSeconds)
-        defaults.set(snapshot.defaultPinShadowEnabled, forKey: PrefKey.defaultPinShadowEnabled)
+        persistAppPreferences()
         if !snapshot.copyAsFileEnabled {
-            captureManager.cancelPendingFileCopies()
             cancelPendingCodeCardFileCopy()
+            captureManager.cancelPendingFileCopies()
             pasteboardService.tempFileStore.cleanupAll()
         }
         statusBarController?.refreshMenu()

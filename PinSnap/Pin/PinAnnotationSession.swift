@@ -62,7 +62,7 @@ final class PinAnnotationSession {
     func confirm() {
         guard !isFinished else { return }
         guard let bakedResult = canvasView.bakedImage() else {
-            item.window.showHUD("标注渲染失败，未应用修改")
+            item.window.showHUD(L10n.tr("pin.annotation.renderFailed"))
             return
         }
         let callback = onConfirm

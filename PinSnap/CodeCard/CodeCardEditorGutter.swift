@@ -273,12 +273,12 @@ final class CodeLineGutterRulerView: NSRulerView {
         let selected = selectedLinesProvider?() ?? []
         menuTargetLines = selected.contains(line) && !selected.isEmpty ? selected : Set([line])
         let menu = NSMenu()
-        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.highlight", fallback: "高亮"), #selector(menuHighlight)))
-        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.blur", fallback: "模糊"), #selector(menuBlur)))
+        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.highlight"), #selector(menuHighlight)))
+        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.blur"), #selector(menuBlur)))
         menu.addItem(makeMenuItem("Diff +", #selector(menuDiffAdd)))
         menu.addItem(makeMenuItem("Diff -", #selector(menuDiffRemove)))
         menu.addItem(.separator())
-        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.clear", fallback: "清除"), #selector(menuClear)))
+        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.clear"), #selector(menuClear)))
         NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 

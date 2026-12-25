@@ -135,6 +135,8 @@ final class ScrollCaptureCoordinator {
     let pasteboardService: PasteboardService
     let pinManager: PinManager
     let imageSaveService: ImageSaveService
+    let fileCopyService: ImageFileCopyService
+    let exportPostProcessor: ExportPostProcessor
     let limits: ScrollStitchLimits
     let pollInterval: Duration
     let maxConsecutiveNoOverlapFrames: Int
@@ -151,7 +153,7 @@ final class ScrollCaptureCoordinator {
     var sessionGeneration: UInt64 = 0
     var isCopyAsFileEnabled = false, isExporting = false, needsBaselineReset = false, showsCaptureUI = true
     var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
-    var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
+
     private var screenObserver: NSObjectProtocol?
 
     var extraExcludedWindowNumbersProvider: (() -> [Int])?
@@ -164,6 +166,7 @@ final class ScrollCaptureCoordinator {
         pasteboardService: PasteboardService,
         pinManager: PinManager,
         imageSaveService: ImageSaveService = ImageSaveService(),
+        fileCopyService: ImageFileCopyService? = nil,
         limits: ScrollStitchLimits = .default,
         pollInterval: Duration = .milliseconds(65),
         maxConsecutiveNoOverlapFrames: Int = 3
@@ -172,6 +175,8 @@ final class ScrollCaptureCoordinator {
         self.pasteboardService = pasteboardService
         self.pinManager = pinManager
         self.imageSaveService = imageSaveService
+        self.fileCopyService = fileCopyService ?? ImageFileCopyService(pasteboardService: pasteboardService)
+        exportPostProcessor = ExportPostProcessor(imageSaveService: imageSaveService)
         self.limits = limits
         self.pollInterval = pollInterval
         self.maxConsecutiveNoOverlapFrames = max(1, maxConsecutiveNoOverlapFrames)
@@ -179,7 +184,7 @@ final class ScrollCaptureCoordinator {
 
     func start(request: ScrollCaptureRequest, copyAsFileEnabled: Bool) {
         guard !isActive else {
-            logger.info("已有进行中的长截图会话，忽略重复启动")
+            logger.info("Scrolling capture already active; ignored duplicate start")
             return
         }
         sessionGeneration &+= 1
@@ -240,11 +245,12 @@ final class ScrollCaptureCoordinator {
         consecutiveUnchangedCount = 0
         isTransientNoOverlapWarning = false
         previewPanel?.setResumeVisible(false)
+        previewPanel?.setExportEnabled(true)
         borderWindow?.setStatusColor(isWarning ? .systemOrange : .controlAccentColor)
         let statusText = if shouldRebase {
-            "正在以当前画面建立新的接续点…"
+            L10n.tr("scroll.status.rebasing")
         } else {
-            "已恢复采样，请继续向下滚动"
+            L10n.tr("scroll.status.resumed")
         }
         previewPanel?.updatePreview(
             thumbnail: nil,
@@ -285,7 +291,7 @@ final class ScrollCaptureCoordinator {
                 return false
             }
             needsBaselineReset = false
-            onStatusMessage?("已从当前画面重新接续；此前跳过的区域未拼入长图")
+            onStatusMessage?(L10n.tr("scroll.status.rebased"))
             return true
         } catch is CancellationError {
             return false
@@ -320,22 +326,9 @@ final class ScrollCaptureCoordinator {
             thumbnail: nil,
             width: lastStitchedWidth,
             height: lastStitchedHeight,
-            status: "无法获取当前画面作为接续点，可重试或直接导出",
+            status: L10n.tr("scroll.error.baselineFailed"),
             isWarning: true
         )
-    }
-
-    var canResumeAfterExport: Bool {
-        !isLimitReached && !isScreenConfigInvalid && !needsBaselineReset && !Task.isCancelled
-    }
-
-    func isCurrentSession(_ generation: UInt64) -> Bool {
-        isActive && sessionGeneration == generation
-    }
-
-    func stopSamplingTask() {
-        samplingTask?.cancel()
-        samplingTask = nil
     }
 
     private func installScreenObserver() {

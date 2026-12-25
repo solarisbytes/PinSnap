@@ -142,7 +142,7 @@ final class UpdateInstallCoordinator {
         activeUpdate = update
         state = .installing(sessionID)
         onStateChanged?()
-        onStatus?(update, "正在准备下载…", true)
+        onStatus?(update, L10n.tr("update.status.preparingDownload"), true)
         activeTask = Task { [weak self] in
             await self?.run(sessionID: sessionID, update: update, workDirectory: workDirectory)
         }
@@ -154,7 +154,7 @@ final class UpdateInstallCoordinator {
         restorePromptOnCancellation = restorePrompt
         state = .cancelling(sessionID)
         if let activeUpdate {
-            onStatus?(activeUpdate, "正在停止下载并清理临时文件…", false)
+            onStatus?(activeUpdate, L10n.tr("update.status.stopping"), false)
         }
         onStateChanged?()
         activeTask?.cancel()
@@ -208,12 +208,12 @@ final class UpdateInstallCoordinator {
         )
         try Task.checkCancellation()
 
-        onStatus?(update, "正在准备安装位置…", true)
+        onStatus?(update, L10n.tr("update.status.preparingLocation"), true)
         let targetAppURL = targetAppURLProvider()
         let lease = try await accessProvider.acquireAccess(for: targetAppURL)
         do {
             try Task.checkCancellation()
-            onStatus?(update, "正在暂存并校验新版本…", true)
+            onStatus?(update, L10n.tr("update.status.staging"), true)
             let staged = try await driver.prepareReplacement(
                 update: update,
                 extractedAppURL: extractedApp,
@@ -283,20 +283,20 @@ final class UpdateInstallCoordinator {
     ) async {
         state = .rollingBack(sessionID)
         onStateChanged?()
-        onStatus?(update, "无法启动新版本，正在恢复原版本…", false)
+        onStatus?(update, L10n.tr("update.status.rollingBack"), false)
         do {
             try await driver.rollbackInstallation(staged)
             lease.release()
             await Self.removeTemporaryDirectory(workDirectory)
             resetToIdle(sessionID: sessionID)
-            onFailure?(update, "新版本已安装但无法启动，已恢复原版本。请稍后重试或改用浏览器下载。")
+            onFailure?(update, L10n.tr("update.error.launchFailedRestored"))
         } catch {
             // UpdateInstaller 回滚交换失败时故意不删除备份目录，原版本仍在 stagedAppURL 处。
             lease.release()
             await Self.removeTemporaryDirectory(workDirectory)
             let detail = userMessage(for: error)
             resetToIdle(sessionID: sessionID)
-            onFailure?(update, "无法启动新版本且自动恢复未完成。\(detail)")
+            onFailure?(update, L10n.format("update.error.launchFailedRollbackIncomplete", detail))
         }
     }
 
@@ -316,8 +316,8 @@ final class UpdateInstallCoordinator {
 
     private func userMessage(for error: Error) -> String {
         if let installError = error as? UpdateInstallError {
-            return installError.errorDescription ?? "自动安装失败"
+            return installError.errorDescription ?? L10n.tr("update.error.autoInstallFailed")
         }
-        return "下载或安装过程中断，请检查网络与磁盘空间后重试，或使用浏览器下载。"
+        return L10n.tr("update.error.installInterrupted")
     }
 }

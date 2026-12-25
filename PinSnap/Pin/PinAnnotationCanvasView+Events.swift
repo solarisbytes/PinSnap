@@ -286,33 +286,63 @@ extension PinAnnotationCanvasView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        guard activeTextField == nil else {
+            super.scrollWheel(with: event)
+            return
+        }
         let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.008 : event.scrollingDeltaY * 0.05
-        guard abs(delta) > 0.001 else { return }
+        let hasDelta = abs(delta) > 0.001
         if let selected = selectedAnnotation, AnnotationEditing.tool(for: selected).usesOpacity {
+            guard hasDelta || event.phase == .ended || event.phase == .cancelled else { return }
             if opacityScrollBaseline == nil { opacityScrollBaseline = history.annotations }
-            let next = min(max(selected.opacity + delta, 0.1), 1.0)
-            history.previewReplace(id: selected.id, with: AnnotationEditing.updatedStyle(selected, opacity: next))
-            toolbarView.selectedOpacity = next
-            scheduleOpacityCommit()
-            needsDisplay = true
+            if hasDelta {
+                let next = AnnotationEditing.clampedOpacity(selected.opacity + delta)
+                history.previewReplace(id: selected.id, with: AnnotationEditing.updatedStyle(selected, opacity: next))
+                toolbarView.selectedOpacity = next
+                needsDisplay = true
+            }
+            scheduleOpacityCommit(for: event)
         } else if activeTool == .highlighter {
-            activeHighlighterOpacity = min(max(activeHighlighterOpacity + delta, 0.1), 0.9)
+            guard hasDelta else { return }
+            activeHighlighterOpacity = AnnotationEditing.clampedOpacity(activeHighlighterOpacity + delta)
             toolbarView.selectedOpacity = activeHighlighterOpacity
             persistPreferences()
         } else if activeTool.usesOpacity {
-            activeOpacity = min(max(activeOpacity + delta, 0.1), 1.0)
+            guard hasDelta else { return }
+            activeOpacity = AnnotationEditing.clampedOpacity(activeOpacity + delta)
             toolbarView.selectedOpacity = activeOpacity
             persistPreferences()
+        } else {
+            super.scrollWheel(with: event)
         }
     }
 
-    private func scheduleOpacityCommit() {
+    private func scheduleOpacityCommit(for event: NSEvent) {
         opacityScrollCommitWorkItem?.cancel()
+        opacityScrollCommitWorkItem = nil
+        if event.phase == .ended || event.phase == .cancelled {
+            commitPendingOpacityChangeIfNeeded()
+            return
+        }
         let item = DispatchWorkItem { [weak self] in
             self?.commitPendingOpacityChangeIfNeeded()
         }
         opacityScrollCommitWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        if case let .drawAnnotation(tool, start, current, points, _) = dragMode {
+            dragMode = .drawAnnotation(
+                tool: tool,
+                start: start,
+                current: current,
+                points: points,
+                isShiftPressed: event.modifierFlags.contains(.shift)
+            )
+            needsDisplay = true
+        }
+        super.flagsChanged(with: event)
     }
 
     func handleAnnotationKeyEvent(_ event: NSEvent) -> Bool {

@@ -84,7 +84,7 @@ final class HotKeyManager {
             &ref
         )
         guard status == noErr, let ref else {
-            logger.error("临时注册 Esc 热键失败: \(status, privacy: .public)")
+            logger.error("Failed to temporarily register Escape hotkey: \(status, privacy: .public)")
             return false
         }
         temporaryEscapeRef = ref
@@ -133,7 +133,8 @@ final class HotKeyManager {
             unregisterHotKeys()
             let rollbackFailures = register(shortcuts: previousShortcuts)
             lastUpdateRolledBackCleanly = rollbackFailures.isEmpty
-            logger.error("新热键注册失败，回滚旧热键结果: 失败数 \(rollbackFailures.count, privacy: .public)")
+            logger
+                .error("New hotkey registration failed; rollback failures: \(rollbackFailures.count, privacy: .public)")
         }
         return failures
     }
@@ -156,7 +157,7 @@ final class HotKeyManager {
         }
         guard let action = HotKeyAction.from(carbonID: actionID) else { return }
         if shouldIgnoreEvent?() == true {
-            logger.info("前台应用在忽略列表中，已跳过热键动作: \(action.rawValue, privacy: .public)")
+            logger.info("Frontmost app is in ignore list; skipped hotkey action: \(action.rawValue, privacy: .public)")
             return
         }
         onAction?(action)
@@ -183,7 +184,7 @@ final class HotKeyManager {
         )
         if status != noErr {
             Self.registry.removeValue(forKey: token)
-            logger.error("安装全局热键事件处理器失败: \(status, privacy: .public)")
+            logger.error("Failed to install global hotkey event handler: \(status, privacy: .public)")
             return false
         }
         return true
@@ -199,7 +200,10 @@ final class HotKeyManager {
                 hotKeyRefs[action] = ref
             } else {
                 failures.append("\(action.title)(\(shortcut.displayString))")
-                logger.error("注册热键 \(action.rawValue, privacy: .public) 失败: \(status, privacy: .public)")
+                logger
+                    .error(
+                        "Failed to register hotkey \(action.rawValue, privacy: .public): \(status, privacy: .public)"
+                    )
             }
         }
         return failures

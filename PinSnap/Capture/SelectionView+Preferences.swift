@@ -79,7 +79,7 @@ extension SelectionView {
         applyPreferences(next)
         if dragMode == nil { layoutToolbar() }
         needsDisplay = true
-        showHint("已恢复默认标注样式与单位", duration: 1.4)
+        showHint(L10n.tr("selection.hint.resetStyle"), duration: 1.4)
     }
 
     func cycleColorFormat() {
@@ -89,7 +89,7 @@ extension SelectionView {
         if let cursor = lastMagnifierCursorPoint, canRefreshMagnifier {
             refreshMagnifier(at: cursor)
         }
-        showHint("取色格式：\(activeColorFormat.shortLabel)", duration: 1.1)
+        showHint(L10n.format("selection.hint.colorFormat", activeColorFormat.shortLabel), duration: 1.1)
     }
 
     var canRefreshMagnifier: Bool {
@@ -192,11 +192,11 @@ extension SelectionView {
 
     private func adjustDefaultOpacity(delta: CGFloat, for targetTool: AnnotationTool) {
         if targetTool == .highlighter {
-            activeHighlighterOpacity = clampedOpacity(activeHighlighterOpacity + delta)
+            activeHighlighterOpacity = AnnotationEditing.clampedOpacity(activeHighlighterOpacity + delta)
             toolbarView.selectedOpacity = activeHighlighterOpacity
             showOpacityHint(activeHighlighterOpacity)
         } else {
-            activeOpacity = clampedOpacity(activeOpacity + delta)
+            activeOpacity = AnnotationEditing.clampedOpacity(activeOpacity + delta)
             toolbarView.selectedOpacity = activeOpacity
             showOpacityHint(activeOpacity)
         }
@@ -204,11 +204,11 @@ extension SelectionView {
     }
 
     private func clampedOpacity(_ value: CGFloat) -> CGFloat {
-        min(max(value, 0.1), 1.0)
+        AnnotationEditing.clampedOpacity(value)
     }
 
     private func showOpacityHint(_ opacity: CGFloat) {
-        showHint("标注透明度：\(Int((opacity * 100).rounded()))%", duration: 0.9)
+        showHint(L10n.format("selection.hint.opacity", Int((opacity * 100).rounded())), duration: 0.9)
     }
 
     private func scheduleOpacityScrollCommit(for event: NSEvent) {

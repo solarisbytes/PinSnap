@@ -2,21 +2,21 @@ import Cocoa
 
 @MainActor
 final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
-    private let directoryLabel = NSTextField(labelWithString: "未配置")
-    private let clearDirectoryButton = NSButton(title: "清除", target: nil, action: nil)
+    private let directoryLabel = NSTextField(labelWithString: L10n.tr("settings.save.notConfigured"))
+    private let clearDirectoryButton = NSButton(title: L10n.tr("settings.save.clear"), target: nil, action: nil)
     private let formatPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let qualitySlider = NSSlider(value: 90, minValue: 10, maxValue: 100, target: nil, action: nil)
     private let qualityValueLabel = NSTextField(labelWithString: "90%")
     private let templateField = NSTextField(string: SaveFileNameTemplate.defaultTemplate)
     private let previewLabel = NSTextField(labelWithString: "")
     private let dirNote = NSTextField(
-        wrappingLabelWithString: "通过系统“选择文件夹”显式授权后，可使用快捷键 ⌥⌘S 或贴图右键“快捷保存”无弹窗写入。"
+        wrappingLabelWithString: L10n.tr("settings.save.quickSaveNote")
     )
     private let tokenNote = NSTextField(
-        wrappingLabelWithString: "可用占位符：{yyyy} {MM} {dd} {HH} {mm} {ss} {counter}（自动净化非法字符与路径分隔符）"
+        wrappingLabelWithString: L10n.tr("settings.save.templateNote")
     )
     private let autoSaveCheckbox = NSButton(
-        checkboxWithTitle: "复制或贴图时自动保存到默认目录（默认关闭；按住 ⌥ 可单次跳过）",
+        checkboxWithTitle: L10n.tr("settings.save.autoSaveNote"),
         target: nil,
         action: nil
     )
@@ -103,7 +103,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     }
 
     private func buildDirectoryRow() -> NSStackView {
-        let label = NSTextField(labelWithString: "默认保存目录：")
+        let label = NSTextField(labelWithString: L10n.tr("settings.save.defaultDirectory"))
         label.font = .systemFont(ofSize: 12, weight: .medium)
 
         directoryLabel.lineBreakMode = .byTruncatingMiddle
@@ -111,7 +111,11 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         directoryLabel.translatesAutoresizingMaskIntoConstraints = false
         directoryLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 210).isActive = true
 
-        let chooseButton = NSButton(title: "选择目录…", target: self, action: #selector(chooseDirectoryClicked))
+        let chooseButton = NSButton(
+            title: L10n.tr("settings.save.chooseDirectory"),
+            target: self,
+            action: #selector(chooseDirectoryClicked)
+        )
         chooseButton.bezelStyle = .rounded
 
         clearDirectoryButton.bezelStyle = .rounded
@@ -125,7 +129,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     }
 
     private func buildFormatRow() -> NSStackView {
-        let label = NSTextField(labelWithString: "默认导出格式：")
+        let label = NSTextField(labelWithString: L10n.tr("settings.save.defaultFormat"))
         label.font = .systemFont(ofSize: 12, weight: .medium)
         for format in supportedFormats {
             formatPopUp.addItem(withTitle: format.displayTitle)
@@ -139,7 +143,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     }
 
     private func buildQualityRow() -> NSStackView {
-        let label = NSTextField(labelWithString: "有损压缩质量：")
+        let label = NSTextField(labelWithString: L10n.tr("settings.save.quality"))
         label.font = .systemFont(ofSize: 12, weight: .medium)
         qualitySlider.target = self
         qualitySlider.action = #selector(qualityChanged)
@@ -158,7 +162,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         section.alignment = .leading
         section.spacing = 6
 
-        let label = NSTextField(labelWithString: "文件命名模板：")
+        let label = NSTextField(labelWithString: L10n.tr("settings.save.fileNameTemplate"))
         label.font = .systemFont(ofSize: 12, weight: .medium)
         section.addArrangedSubview(label)
 
@@ -182,7 +186,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             directoryLabel.toolTip = path
             clearDirectoryButton.isEnabled = true
         } else {
-            directoryLabel.stringValue = "未配置"
+            directoryLabel.stringValue = L10n.tr("settings.save.notConfigured")
             directoryLabel.toolTip = nil
             clearDirectoryButton.isEnabled = false
         }
@@ -200,7 +204,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             format: preferences.defaultFormat,
             counter: 1
         )
-        previewLabel.stringValue = "预览：\(sampleName)"
+        previewLabel.stringValue = L10n.format("settings.save.preview", sampleName)
     }
 
     func controlTextDidChange(_: Notification) {
@@ -218,19 +222,19 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             panel.canChooseDirectories = true
             panel.allowsMultipleSelection = false
             panel.canCreateDirectories = true
-            panel.prompt = "授权此目录"
-            panel.title = "选择默认保存目录"
+            panel.prompt = L10n.tr("settings.save.authorizeDirectory")
+            panel.title = L10n.tr("settings.save.chooseDefaultDirectory")
             chosenURL = panel.runModal() == .OK ? panel.url : nil
         }
         guard let chosenURL else { return }
         guard chosenURL.isFileURL else {
-            onStatusMessage?("请选择有效的本地目录")
+            onStatusMessage?(L10n.tr("settings.save.invalidDirectory"))
             return
         }
         directoryChange = .set(chosenURL)
         currentDirectoryDisplayPath = chosenURL.path
         updateDirectoryUI()
-        onStatusMessage?("目录将在点击“保存”后完成授权")
+        onStatusMessage?(L10n.tr("settings.save.authorizationPending"))
     }
 
     @objc
@@ -238,7 +242,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         directoryChange = .clear
         currentDirectoryDisplayPath = nil
         updateDirectoryUI()
-        onStatusMessage?("默认保存目录将在点击“保存”后清除")
+        onStatusMessage?(L10n.tr("settings.save.clearPending"))
     }
 
     @objc

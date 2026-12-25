@@ -29,20 +29,77 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
 
     var history = AnnotationHistory()
     var dragMode: DragMode?
-    var activeTool: AnnotationTool = .arrow
-    var activeColor: SRGBColor = .red
-    var activeLineWidth: CGFloat = 4
-    var activeFontSize: CGFloat = 18
-    var activeOpacity: CGFloat = 1.0
-    var activeHighlighterOpacity: CGFloat = 0.4
-    var activeLineStyle: AnnotationLineStyle = .solid
-    var activeArrowStyle: AnnotationArrowStyle = .single
-    var activeShapeFilled = false
-    var activeTextBackgroundEnabled = false
-    var activeTextStrokeEnabled = false
-    var activeMagnifierShape: MagnifierShape = .circle
-    var activeMagnifierFactor: CGFloat = 2.0
-    var activeMagnifierConnectorEnabled = true
+    var annotationState = AnnotationToolState(tool: .arrow)
+
+    var activeTool: AnnotationTool {
+        get { annotationState.tool }
+        set { annotationState.tool = newValue }
+    }
+
+    var activeColor: SRGBColor {
+        get { annotationState.color }
+        set { annotationState.color = newValue }
+    }
+
+    var activeLineWidth: CGFloat {
+        get { annotationState.lineWidth }
+        set { annotationState.lineWidth = newValue }
+    }
+
+    var activeFontSize: CGFloat {
+        get { annotationState.fontSize }
+        set { annotationState.fontSize = newValue }
+    }
+
+    var activeOpacity: CGFloat {
+        get { annotationState.opacity }
+        set { annotationState.opacity = newValue }
+    }
+
+    var activeHighlighterOpacity: CGFloat {
+        get { annotationState.highlighterOpacity }
+        set { annotationState.highlighterOpacity = newValue }
+    }
+
+    var activeLineStyle: AnnotationLineStyle {
+        get { annotationState.lineStyle }
+        set { annotationState.lineStyle = newValue }
+    }
+
+    var activeArrowStyle: AnnotationArrowStyle {
+        get { annotationState.arrowStyle }
+        set { annotationState.arrowStyle = newValue }
+    }
+
+    var activeShapeFilled: Bool {
+        get { annotationState.shapeFilled }
+        set { annotationState.shapeFilled = newValue }
+    }
+
+    var activeTextBackgroundEnabled: Bool {
+        get { annotationState.textBackgroundEnabled }
+        set { annotationState.textBackgroundEnabled = newValue }
+    }
+
+    var activeTextStrokeEnabled: Bool {
+        get { annotationState.textStrokeEnabled }
+        set { annotationState.textStrokeEnabled = newValue }
+    }
+
+    var activeMagnifierShape: MagnifierShape {
+        get { annotationState.magnifierShape }
+        set { annotationState.magnifierShape = newValue }
+    }
+
+    var activeMagnifierFactor: CGFloat {
+        get { annotationState.magnifierFactor }
+        set { annotationState.magnifierFactor = newValue }
+    }
+
+    var activeMagnifierConnectorEnabled: Bool {
+        get { annotationState.magnifierConnectorEnabled }
+        set { annotationState.magnifierConnectorEnabled = newValue }
+    }
 
     var selectedAnnotationID: UUID? {
         didSet { syncToolbarSelectionState() }
@@ -197,27 +254,7 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
     }
 
     private func drawSelectionOverlay(for item: AnnotationItem) {
-        let rect = AnnotationEditing.boundingRect(for: item)
-        guard !rect.isNull else { return }
-        let dash = NSBezierPath(rect: rect.insetBy(dx: -3, dy: -3))
-        dash.lineWidth = 1.5
-        dash.setLineDash([4, 3], count: 2, phase: 0)
-        NSColor.controlAccentColor.setStroke()
-        dash.stroke()
-        for entry in AnnotationEditing.handles(for: item) {
-            let radius: CGFloat = 4.5
-            let oval = NSBezierPath(ovalIn: CGRect(
-                x: entry.point.x - radius,
-                y: entry.point.y - radius,
-                width: radius * 2,
-                height: radius * 2
-            ))
-            NSColor.white.setFill()
-            NSColor.controlAccentColor.setStroke()
-            oval.lineWidth = 1.5
-            oval.fill()
-            oval.stroke()
-        }
+        AnnotationEditing.drawSelectionOverlay(for: item)
     }
 
     func syncHistoryState() {

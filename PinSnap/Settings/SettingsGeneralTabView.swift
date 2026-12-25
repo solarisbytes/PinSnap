@@ -2,17 +2,37 @@ import Cocoa
 
 @MainActor
 final class SettingsGeneralTabView: NSView {
-    private let launchAtLoginCheckbox = NSButton(checkboxWithTitle: "登录 macOS 时自动启动 PinSnap", target: nil, action: nil)
-    private let launchStatusLabel = NSTextField(wrappingLabelWithString: "")
-    private let openLoginItemsButton = NSButton(title: "打开登录项设置", target: nil, action: nil)
-    private let magnifierCheckbox = NSButton(checkboxWithTitle: "截图时启用取色放大镜", target: nil, action: nil)
-    private let windowSnappingCheckbox = NSButton(checkboxWithTitle: "截图时启用窗口自动吸附", target: nil, action: nil)
-    private let copyAsFileCheckbox = NSButton(
-        checkboxWithTitle: "复制截图为文件对象（写入临时 PNG 并复制 file:// URL）",
+    private let launchAtLoginCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.general.launchAtLogin"),
         target: nil,
         action: nil
     )
-    private let autoCheckUpdatesCheckbox = NSButton(checkboxWithTitle: "自动检查应用更新", target: nil, action: nil)
+    private let launchStatusLabel = NSTextField(wrappingLabelWithString: "")
+    private let openLoginItemsButton = NSButton(
+        title: L10n.tr("settings.general.openLoginItems"),
+        target: nil,
+        action: nil
+    )
+    private let magnifierCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.general.magnifier"),
+        target: nil,
+        action: nil
+    )
+    private let windowSnappingCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.general.windowSnapping"),
+        target: nil,
+        action: nil
+    )
+    private let copyAsFileCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.general.copyAsFile"),
+        target: nil,
+        action: nil
+    )
+    private let autoCheckUpdatesCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.general.autoCheckUpdates"),
+        target: nil,
+        action: nil
+    )
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
 
     private let launchAtLoginService: LaunchAtLoginProviding
@@ -103,7 +123,7 @@ final class SettingsGeneralTabView: NSView {
         stack.addArrangedSubview(copyAsFileCheckbox)
 
         let cacheNote = NSTextField(
-            wrappingLabelWithString: "开启“复制为文件对象”时会在沙盒临时目录保留最近 5 张 PNG，关闭或退出应用时自动清理。"
+            wrappingLabelWithString: L10n.tr("settings.general.copyAsFileNote")
         )
         cacheNote.font = .systemFont(ofSize: 11)
         cacheNote.textColor = .secondaryLabelColor
@@ -111,7 +131,7 @@ final class SettingsGeneralTabView: NSView {
 
         stack.addArrangedSubview(autoCheckUpdatesCheckbox)
 
-        let languageLabel = NSTextField(labelWithString: L10n.tr("settings.language.label", fallback: "界面语言："))
+        let languageLabel = NSTextField(labelWithString: L10n.tr("settings.language.label"))
         languageLabel.font = .systemFont(ofSize: 12, weight: .medium)
         for lang in AppLanguage.allCases {
             languagePopUp.addItem(withTitle: lang.displayTitle)
@@ -141,13 +161,13 @@ final class SettingsGeneralTabView: NSView {
             launchStatusLabel.textColor = next == .requiresApproval ? .systemOrange : .secondaryLabelColor
             openLoginItemsButton.isHidden = next != .requiresApproval
             if next == .requiresApproval {
-                onStatusMessage?("请在系统设置的“登录项”中批准 PinSnap")
+                onStatusMessage?(L10n.tr("settings.general.loginApproval"))
             } else {
                 onStatusMessage?("")
             }
         } catch {
             refreshLaunchAtLoginState()
-            onStatusMessage?("更新开机自启失败：\(error.localizedDescription)")
+            onStatusMessage?(L10n.format("settings.general.launchAtLogin.error", error.localizedDescription))
         }
     }
 

@@ -6,7 +6,7 @@ extension SelectionView {
     /// 在选区上方/下方以内联输入条编辑精确宽高，避免 NSAlert 模态窗口层级与焦点问题。
     func beginExactSizeInput() {
         guard let current = selectionRect, hasValidSelection else {
-            showHint("请先选择截图区域")
+            showHint(L10n.tr("common.selectRegionFirst"))
             return
         }
         if isEditingExactSize {
@@ -45,7 +45,7 @@ extension SelectionView {
         container.window?.makeKeyAndOrderFront(nil)
         container.window?.makeFirstResponder(widthField)
         widthField.selectText(nil)
-        showHint("输入精确宽高（\(sizeUnit.rawValue)），Enter 应用，Esc 取消", duration: 2.5)
+        showHint(L10n.format("selection.hint.exactSize", sizeUnit.rawValue), duration: 2.5)
         needsDisplay = true
     }
 
@@ -59,7 +59,7 @@ extension SelectionView {
               let height = Double(rawHeight),
               width.isFinite, height.isFinite, width > 0, height > 0
         else {
-            showHint("请输入有效的正数尺寸")
+            showHint(L10n.tr("selection.error.invalidSize"))
             return false
         }
         applyExactSize(width: width, height: height, current: current, scale: exactSizePixelScale)
@@ -73,19 +73,7 @@ extension SelectionView {
     }
 
     private var exactSizePixelScale: CGSize {
-        let useSelectionScale = multiScreenLayout != nil && replayState == nil
-        if useSelectionScale, let current = selectionRect, current.width > 0, current.height > 0 {
-            let pixels = pixelCropSize
-            return CGSize(width: pixels.width / current.width, height: pixels.height / current.height)
-        }
-        let activeScreen = replayState?.baseRect.size ?? screenSize
-        let activePixels = replayState.map {
-            CGSize(width: $0.entry.croppedBaseImage.width, height: $0.entry.croppedBaseImage.height)
-        } ?? imagePixelSize
-        return CGSize(
-            width: activePixels.width / max(activeScreen.width, 1),
-            height: activePixels.height / max(activeScreen.height, 1)
-        )
+        coordinateContext.pixelScale(for: selectionRect)
     }
 
     private func exactSizeInputText(_ field: NSTextField?) -> String {

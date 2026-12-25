@@ -13,11 +13,11 @@ enum LaunchAtLoginState: Equatable, Sendable {
 
     var statusDescription: String {
         switch self {
-        case .enabled: L10n.tr("login.enabled", fallback: "已在系统登录项中启用")
-        case .disabled: L10n.tr("login.disabled", fallback: "未启用开机自启")
+        case .enabled: L10n.tr("login.enabled")
+        case .disabled: L10n.tr("login.disabled")
         case .requiresApproval:
-            L10n.tr("login.requiresApproval", fallback: "需要在“系统设置 → 通用 → 登录项”中批准允许运行")
-        case .notFound: L10n.tr("login.notFound", fallback: "当前运行位置暂不支持注册登录项")
+            L10n.tr("login.requiresApproval")
+        case .notFound: L10n.tr("login.notFound")
         }
     }
 }

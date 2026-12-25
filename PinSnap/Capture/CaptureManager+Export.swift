@@ -4,7 +4,7 @@ extension CaptureManager {
     func handleSavePNG(from session: CaptureSession) {
         guard activeSession === session else { return }
         guard let cropped = session.croppedImage() else {
-            session.selectionView.showHint("无法生成选区图像")
+            session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
         // 保存面板默认层级低于 .screenSaver，弹出前临时隐藏全部遮罩，防止弹窗被遮挡假死。
@@ -64,7 +64,7 @@ extension CaptureManager {
     func handleQuickSave(from session: CaptureSession) {
         guard activeSession === session else { return }
         guard let cropped = session.croppedImage() else {
-            session.selectionView.showHint("无法生成选区图像")
+            session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
         guard !session.isSaveInProgress else { return }
@@ -89,7 +89,7 @@ extension CaptureManager {
             case let .saved(url):
                 if activeSession === session, !session.isFinished {
                     session.finish(reason: .savePNG)
-                    onStatusMessage?("已保存 \(url.lastPathComponent)")
+                    onStatusMessage?(L10n.format("common.savedPath", url.lastPathComponent))
                 }
             case let .needsDirectorySelection(message), let .failed(message):
                 guard activeSession === session, !session.isFinished else { return }
@@ -101,7 +101,7 @@ extension CaptureManager {
     func pinCurrentSelection() {
         guard let session = activeSession else { return }
         guard !session.isSaveInProgress else {
-            onStatusMessage?("正在保存图像，请完成或取消后再贴图")
+            onStatusMessage?(L10n.tr("capture.saveInProgress"))
             return
         }
         session.selectionView.commitActiveTextIfNeeded()
@@ -110,14 +110,14 @@ extension CaptureManager {
 
     func exportSelection(from session: CaptureSession, reason: CaptureSession.FinishReason) -> String? {
         guard let cropped = session.croppedImage(), let globalRect = session.selectionGlobalRect() else {
-            return "无法生成选区图像，请重新框选后重试。"
+            return L10n.tr("common.cannotGenerateSelectionImageRetry")
         }
         switch reason {
         case .copy:
             // “复制为文件”走 resolveFinishOutcome 中的后台编码路径，这里只处理内存图像复制。
             let success = pasteboardService.writeImage(cropped, pointSize: globalRect.size)
             if !success {
-                return "写入剪贴板失败，请重试。"
+                return L10n.tr("common.clipboardWriteFailed")
             }
             triggerAutoSaveIfNeeded(cropped)
         case .pin:
@@ -130,35 +130,22 @@ extension CaptureManager {
         return nil
     }
 
-    private func triggerAutoSaveIfNeeded(_ image: CGImage) {
-        let skip = NSEvent.modifierFlags.contains(.option)
-        guard !skip, imageSaveService.savePreferencesStore.load().autoSaveEnabled else { return }
-        Task { [weak self, imageSaveService] in
-            guard let result = await imageSaveService.autoSaveIfEnabledAsync(image, skip: skip),
-                  let self else { return }
-            switch result {
-            case let .saved(url):
-                onStatusMessage?("已自动保存 \(url.lastPathComponent)")
-            case let .needsDirectorySelection(message), let .failed(message):
-                onStatusMessage?(message)
-            }
-        }
-    }
+    // 自动保存入口统一由 CaptureManager.triggerAutoSaveIfNeeded 转发到 ExportPostProcessor。
 
     func handleOCR(from session: CaptureSession) {
         guard activeSession === session else { return }
         guard session.selectionView.hasValidSelection else {
-            session.selectionView.showHint("请先选择截图区域")
+            session.selectionView.showHint(L10n.tr("common.selectRegionFirst"))
             return
         }
         guard let cropped = session.croppedImage() else {
-            session.selectionView.showHint("无法生成选区图像")
+            session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
         barcodeTask?.cancel()
         barcodeTask = nil
         barcodeRequestID &+= 1
-        session.selectionView.showHint("正在识别文字…", duration: nil)
+        session.selectionView.showHint(L10n.tr("capture.ocr.progress"), duration: nil)
         ocrTask?.cancel()
         ocrRequestID &+= 1
         let requestID = ocrRequestID
@@ -189,9 +176,9 @@ extension CaptureManager {
         else { return }
         if pasteboardService.writeString(text) {
             guard session.finish(reason: .ocrCopy) else { return }
-            onStatusMessage?("已识别并复制文字")
+            onStatusMessage?(L10n.tr("common.ocrCopied"))
         } else {
-            session.selectionView.showHint("写入剪贴板失败")
+            session.selectionView.showHint(L10n.tr("common.clipboardWriteFailedShort"))
         }
     }
 
@@ -201,13 +188,42 @@ extension CaptureManager {
               !session.isFinished
         else { return }
         if case OCRError.noTextFound = error {
-            session.selectionView.showHint("未识别到文字，剪贴板未修改")
+            session.selectionView.showHint(L10n.tr("common.ocrNone"))
         } else {
-            session.selectionView.showHint("文字识别失败，请重试")
+            session.selectionView.showHint(L10n.tr("capture.ocr.failed"))
         }
     }
 
     private func isCurrentOCRRequest(requestID: UInt64, session: CaptureSession) -> Bool {
         !Task.isCancelled && ocrRequestID == requestID && activeSession === session
+    }
+
+    func cancelActiveSession() {
+        captureRequestID &+= 1
+        captureTask?.cancel()
+        captureTask = nil
+        let hadCaptureSave = savePNGTask != nil || activeSession?.isSaveInProgress == true
+        savePNGRequestID &+= 1
+        savePNGTask?.cancel()
+        savePNGTask = nil
+        quickSaveRequestID &+= 1
+        quickSaveTask?.cancel()
+        quickSaveTask = nil
+        if hadCaptureSave {
+            imageSaveService.cancelActiveSave()
+        }
+        ocrRequestID &+= 1
+        ocrTask?.cancel()
+        ocrTask = nil
+        barcodeRequestID &+= 1
+        barcodeTask?.cancel()
+        barcodeTask = nil
+        isCapturingTransition = false
+        scrollCaptureCoordinator.cancel()
+        if let activeSession {
+            activeSession.finish(reason: .cancel)
+        } else {
+            previousFrontmostApp = nil
+        }
     }
 }

@@ -4,12 +4,12 @@ extension AppDelegate {
     func handleIncomingURLCommand(_ url: URL) {
         do {
             let command = try URLCommandRouter.parse(url)
-            logger.info("收到 URL 命令: \(command.logName, privacy: .public)")
+            logger.info("Received URL command: \(command.logName, privacy: .public)")
             dispatchURLCommand(command)
         } catch let error as URLCommandError {
-            logger.error("已拒绝非法 URL 命令: \(error.errorCode, privacy: .public)")
+            logger.error("Rejected invalid URL command: \(error.errorCode, privacy: .public)")
         } catch {
-            logger.error("已拒绝非法 URL 命令: invalid")
+            logger.error("Rejected invalid URL command: invalid")
         }
     }
 

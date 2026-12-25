@@ -61,20 +61,10 @@ extension PinAnnotationCanvasView {
         strokeEnabled: Bool? = nil,
         baseColor: SRGBColor? = nil
     ) -> AnnotationTextStyle {
-        let bgOn = backgroundEnabled ?? activeTextBackgroundEnabled
-        let strokeOn = strokeEnabled ?? activeTextStrokeEnabled
-        let color = baseColor ?? activeColor
-        let luminance = 0.299 * color.red + 0.587 * color.green + 0.114 * color.blue
-        let contrast: SRGBColor = luminance > 0.65 ? .black : .white
-        return AnnotationTextStyle(
-            backgroundColor: bgOn ? SRGBColor(
-                red: contrast.red,
-                green: contrast.green,
-                blue: contrast.blue,
-                alpha: 0.78
-            ) : nil,
-            strokeColor: strokeOn ? contrast : nil,
-            strokeWidth: strokeOn ? 2.5 : 0
+        annotationState.currentTextStyle(
+            backgroundEnabled: backgroundEnabled,
+            strokeEnabled: strokeEnabled,
+            baseColor: baseColor
         )
     }
 }

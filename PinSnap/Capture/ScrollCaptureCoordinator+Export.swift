@@ -92,7 +92,7 @@ extension ScrollCaptureCoordinator {
                     thumbnail: nil,
                     width: lastStitchedWidth,
                     height: lastStitchedHeight,
-                    status: "快速滚动中，正在重新对齐…",
+                    status: L10n.tr("scroll.status.realigning"),
                     isWarning: true
                 )
                 return true
@@ -115,7 +115,7 @@ extension ScrollCaptureCoordinator {
                     thumbnail: nil,
                     width: lastStitchedWidth,
                     height: lastStitchedHeight,
-                    status: "已恢复对齐，继续向下滚动",
+                    status: L10n.tr("scroll.status.aligned"),
                     isWarning: false
                 )
             }
@@ -133,7 +133,7 @@ extension ScrollCaptureCoordinator {
     }
 
     private func handleSamplingError(_ error: Error) {
-        logger.error("滚动截图帧采集失败: \(error.localizedDescription, privacy: .public)")
+        logger.error("Scroll capture frame sampling failed: \(error.localizedDescription, privacy: .public)")
         isPaused = true
         borderWindow?.setStatusColor(.systemOrange)
         previewPanel?.setResumeVisible(true)
@@ -141,57 +141,9 @@ extension ScrollCaptureCoordinator {
             thumbnail: nil,
             width: lastStitchedWidth,
             height: lastStitchedHeight,
-            status: "采样中断，可点击“继续”重试或直接导出",
+            status: L10n.tr("scroll.status.samplingInterrupted"),
             isWarning: true
         )
-    }
-
-    private struct SnapshotPresentation {
-        let statusText: String
-        let isWarning: Bool
-        let borderColor: NSColor
-        let thumbnail: CGImage?
-    }
-
-    private func presentation(for snapshot: ScrollStitchingWorker.Snapshot) -> SnapshotPresentation? {
-        switch snapshot.status {
-        case .initialized:
-            .init(
-                statusText: "请缓慢向下滚动",
-                isWarning: false,
-                borderColor: .controlAccentColor,
-                thumbnail: snapshot.thumbnail
-            )
-        case .appended:
-            .init(
-                statusText: "已拼接 \(snapshot.frameCount) 帧，继续向下滚动",
-                isWarning: false,
-                borderColor: .controlAccentColor,
-                thumbnail: snapshot.thumbnail
-            )
-        case .unchanged:
-            nil
-        case .scrolledUp:
-            .init(statusText: "检测到向上回滚，已忽略重复内容", isWarning: false, borderColor: .controlAccentColor, thumbnail: nil)
-        case .noOverlap:
-            .init(
-                statusText: "滚动过快已暂停；点击“继续”从当前画面接续（跳过的区域不会拼入）",
-                isWarning: true,
-                borderColor: .systemOrange,
-                thumbnail: nil
-            )
-        case .widthMismatch:
-            .init(statusText: "采集宽度变化，已忽略该帧", isWarning: true, borderColor: .systemOrange, thumbnail: nil)
-        case .invalidFrame:
-            .init(statusText: "帧尺寸异常，已跳过", isWarning: true, borderColor: .systemOrange, thumbnail: nil)
-        case .limitReached:
-            .init(
-                statusText: "已达最大高度上限，请完成导出",
-                isWarning: true,
-                borderColor: .systemOrange,
-                thumbnail: snapshot.thumbnail
-            )
-        }
     }
 
     func applySnapshot(_ snapshot: ScrollStitchingWorker.Snapshot) {
@@ -230,16 +182,17 @@ extension ScrollCaptureCoordinator {
                 if isCurrentSession(generation) {
                     exportTask = nil
                     isExporting = false
+                    previewPanel?.setExportEnabled(true)
                     if wasPausedBeforeExport || needsBaselineReset {
                         isPaused = true
                         previewPanel?.setResumeVisible(!isLimitReached && !isScreenConfigInvalid)
-                        if let recovery, recovery.isWarning {
+                        if let recovery {
                             previewPanel?.updatePreview(
                                 thumbnail: nil,
                                 width: lastStitchedWidth,
                                 height: lastStitchedHeight,
                                 status: recovery.status,
-                                isWarning: true
+                                isWarning: recovery.isWarning
                             )
                         }
                     } else if let recovery {
@@ -252,7 +205,7 @@ extension ScrollCaptureCoordinator {
                 scale: request.screenScale
             ) else {
                 guard isCurrentSession(generation) else { return }
-                reportExportError("无法生成长截图图像，请重试。")
+                reportExportError(L10n.tr("scroll.error.renderFailed"))
                 recovery = defaultResumeRecovery
                 return
             }
@@ -268,7 +221,7 @@ extension ScrollCaptureCoordinator {
             thumbnail: nil,
             width: lastStitchedWidth,
             height: lastStitchedHeight,
-            status: "正在合成长截图…",
+            status: L10n.tr("scroll.status.rendering"),
             isWarning: false
         )
     }
@@ -276,7 +229,7 @@ extension ScrollCaptureCoordinator {
     typealias ExportRecovery = (status: String, isWarning: Bool)
 
     var defaultResumeRecovery: ExportRecovery? {
-        canResumeAfterExport ? ("已恢复采样，请继续向下滚动", false) : nil
+        canResumeAfterExport ? (L10n.tr("scroll.status.resumed"), false) : nil
     }
 
     func reportExportError(_ message: String) {
@@ -316,7 +269,8 @@ extension ScrollCaptureCoordinator {
                 hasBakedShadow: bundle.didApplyStyle && request.exportStyle.shadowEnabled
             )
             finishSession(notify: true)
-            onStatusMessage?("已生成长截图贴图")
+            onStatusMessage?(L10n.tr("scroll.status.pinned"))
+            autoSaveIfNeeded(bundle.image)
             return nil
         case .savePNG:
             return await handleSavePNG(bundle: bundle, generation: generation)
@@ -337,6 +291,12 @@ extension ScrollCaptureCoordinator {
         previewPanel?.orderFrontRegardless()
     }
 
+    func autoSaveIfNeeded(_ image: CGImage) {
+        exportPostProcessor.autoSaveIfNeeded(image) { [weak self] result in
+            self?.onStatusMessage?(ExportPostProcessor.statusMessage(for: result))
+        }
+    }
+
     private func handleSavePNG(
         bundle: ScrollStitchingWorker.ExportBundle,
         generation: UInt64
@@ -346,13 +306,13 @@ extension ScrollCaptureCoordinator {
         let result: ImageSaveResult = if let savePNGHandler {
             await savePNGHandler(bundle.image)
         } else {
-            await imageSaveService.savePNGAsync(bundle.image)
+            await imageSaveService.saveImageWithPanelAsync(bundle.image)
         }
         guard !Task.isCancelled, isCurrentSession(generation) else { return nil }
         switch result {
         case .saved:
             finishSession(notify: true)
-            onStatusMessage?("已保存长截图 PNG")
+            onStatusMessage?(L10n.tr("scroll.status.saved"))
             return nil
         case .cancelled:
             restorePanelsForExport()
@@ -361,12 +321,12 @@ extension ScrollCaptureCoordinator {
                     thumbnail: nil,
                     width: bundle.stitchedWidth,
                     height: bundle.stitchedHeight,
-                    status: "已取消保存，可完成导出",
+                    status: L10n.tr("scroll.status.saveCancelled"),
                     isWarning: false
                 )
                 return nil
             }
-            return ("已恢复采样，请继续向下滚动", false)
+            return (L10n.tr("scroll.status.resumed"), false)
         case let .failed(message):
             restorePanelsForExport()
             guard canResumeAfterExport else {
@@ -374,7 +334,7 @@ extension ScrollCaptureCoordinator {
                 return nil
             }
             onError?(message)
-            return ("已恢复采样（上次保存未完成，可重试导出）", true)
+            return (L10n.tr("scroll.status.resumedAfterFailedSave"), true)
         }
     }
 }

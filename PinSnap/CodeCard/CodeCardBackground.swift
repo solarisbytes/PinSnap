@@ -15,14 +15,14 @@ enum CodeCardGradientPreset: String, CaseIterable, Identifiable, Equatable, Send
 
     var displayName: String {
         switch self {
-        case .hyper: L10n.tr("codeCard.gradient.hyper", fallback: "霓虹紫红")
-        case .sunset: L10n.tr("codeCard.gradient.sunset", fallback: "日落橙粉")
-        case .ocean: L10n.tr("codeCard.gradient.ocean", fallback: "深海青蓝")
-        case .midnight: L10n.tr("codeCard.gradient.midnight", fallback: "午夜极光")
-        case .violet: L10n.tr("codeCard.gradient.violet", fallback: "雾紫蓝")
-        case .emerald: L10n.tr("codeCard.gradient.emerald", fallback: "翡翠青")
-        case .slate: L10n.tr("codeCard.gradient.slate", fallback: "冷峻灰蓝")
-        case .amber: L10n.tr("codeCard.gradient.amber", fallback: "琥珀暖金")
+        case .hyper: L10n.tr("codeCard.gradient.hyper")
+        case .sunset: L10n.tr("codeCard.gradient.sunset")
+        case .ocean: L10n.tr("codeCard.gradient.ocean")
+        case .midnight: L10n.tr("codeCard.gradient.midnight")
+        case .violet: L10n.tr("codeCard.gradient.violet")
+        case .emerald: L10n.tr("codeCard.gradient.emerald")
+        case .slate: L10n.tr("codeCard.gradient.slate")
+        case .amber: L10n.tr("codeCard.gradient.amber")
         }
     }
 
@@ -95,9 +95,9 @@ enum CodeCardWindowChromeStyle: String, CaseIterable, Equatable, Sendable {
 
     var displayTitle: String {
         switch self {
-        case .followTheme: L10n.tr("codeCard.chrome.followTheme", fallback: "跟随主题")
-        case .dark: L10n.tr("codeCard.chrome.dark", fallback: "深色窗口")
-        case .light: L10n.tr("codeCard.chrome.light", fallback: "浅色窗口")
+        case .followTheme: L10n.tr("codeCard.chrome.followTheme")
+        case .dark: L10n.tr("codeCard.chrome.dark")
+        case .light: L10n.tr("codeCard.chrome.light")
         }
     }
 

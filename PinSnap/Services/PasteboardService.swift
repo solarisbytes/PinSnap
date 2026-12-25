@@ -254,11 +254,11 @@ final class PasteboardService {
 
         if let textData = pasteboard.data(forType: .string) {
             guard textData.count <= Self.maxTextByteCount else {
-                lastReadErrorMessage = "剪贴板文本过长（超过 \(Self.maxTextByteCount / 1024) KB），未创建贴图"
+                lastReadErrorMessage = L10n.format("pasteboard.textTooLongPin", Self.maxTextByteCount / 1024)
                 return nil
             }
             guard let string = String(data: textData, encoding: .utf8) else {
-                lastReadErrorMessage = "剪贴板文本编码无法识别，未创建贴图"
+                lastReadErrorMessage = L10n.tr("pasteboard.error.textEncodingPin")
                 return nil
             }
             let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -308,9 +308,9 @@ final class PasteboardService {
             }.value
             return (image, nil)
         } catch PasteboardImageReadError.tooLarge {
-            return (nil, "剪贴板图像尺寸过大，未创建贴图（已限制像素与数据大小）")
+            return (nil, L10n.tr("pasteboard.error.imageTooLarge"))
         } catch {
-            return (nil, "剪贴板图像无法解码，未创建贴图")
+            return (nil, L10n.tr("pasteboard.error.imageDecodeFailed"))
         }
     }
 

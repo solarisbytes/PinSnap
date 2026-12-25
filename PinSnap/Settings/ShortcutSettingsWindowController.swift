@@ -23,10 +23,10 @@ enum SettingsTab: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .general: L10n.tr("settings.tab.general", fallback: "通用")
-        case .capturePin: L10n.tr("settings.tab.capturePin", fallback: "截图与贴图")
-        case .save: L10n.tr("settings.tab.save", fallback: "保存与导出")
-        case .shortcuts: L10n.tr("settings.tab.shortcuts", fallback: "快捷键")
+        case .general: L10n.tr("settings.tab.general")
+        case .capturePin: L10n.tr("settings.tab.capturePin")
+        case .save: L10n.tr("settings.tab.save")
+        case .shortcuts: L10n.tr("settings.tab.shortcuts")
         }
     }
 }
@@ -62,7 +62,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             backing: .buffered,
             defer: false
         )
-        window.title = L10n.tr("settings.window.title", fallback: "偏好设置")
+        window.title = L10n.tr("settings.window.title")
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -70,32 +70,6 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         applySnapshotToViews(snapshot)
         buildContent(initialTab: initialTab)
         window.center()
-    }
-
-    /// 兼容既有调用方与测试的便利构造器（默认切至“快捷键”Tab）。
-    convenience init(
-        shortcuts: [HotKeyAction: HotKeyShortcut],
-        ignoredBundleIDs: [String],
-        copyAsFileEnabled: Bool,
-        onApply: @escaping ([HotKeyAction: HotKeyShortcut], [String], Bool) -> Bool
-    ) {
-        let snapshot = AppSettingsSnapshot(
-            shortcuts: shortcuts,
-            ignoredBundleIDs: ignoredBundleIDs,
-            copyAsFileEnabled: copyAsFileEnabled
-        )
-        self.init(
-            snapshot: snapshot,
-            launchAtLoginService: PassiveLaunchAtLoginService(),
-            savePreferencesStore: SavePreferencesStore(
-                defaults: UserDefaults(suiteName: "io.github.solarisbytes.PinSnap.compat.\(UUID().uuidString)")
-                    ?? .standard
-            ),
-            initialTab: .shortcuts,
-            onApply: { updated in
-                onApply(updated.shortcuts, updated.ignoredBundleIDs, updated.copyAsFileEnabled)
-            }
-        )
     }
 
     @available(*, unavailable)
@@ -122,25 +96,13 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     func reload(snapshot: AppSettingsSnapshot) {
         shortcutsTabView.cancelAllRecording()
         applySnapshotToViews(snapshot)
-        window?.title = L10n.tr("settings.window.title", fallback: "偏好设置")
+        window?.title = L10n.tr("settings.window.title")
         for item in tabView.tabViewItems {
             guard let raw = item.identifier as? String, let tab = SettingsTab(rawValue: raw) else { continue }
             item.label = tab.title
         }
         generalTabView.refreshLaunchAtLoginState()
         statusLabel.stringValue = ""
-    }
-
-    func reload(
-        shortcuts: [HotKeyAction: HotKeyShortcut],
-        ignoredBundleIDs: [String],
-        copyAsFileEnabled: Bool
-    ) {
-        reload(snapshot: AppSettingsSnapshot(
-            shortcuts: shortcuts,
-            ignoredBundleIDs: ignoredBundleIDs,
-            copyAsFileEnabled: copyAsFileEnabled
-        ))
     }
 
     func windowWillClose(_: Notification) {
@@ -215,14 +177,14 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
 
     private func buildButtonsRow() -> NSStackView {
         let resetButton = NSButton(
-            title: L10n.tr("settings.button.reset", fallback: "恢复默认"),
+            title: L10n.tr("settings.button.reset"),
             target: self,
             action: #selector(resetClicked(_:))
         )
         resetButton.bezelStyle = .rounded
 
         let saveButton = NSButton(
-            title: L10n.tr("settings.button.save", fallback: "保存"),
+            title: L10n.tr("settings.button.save"),
             target: self,
             action: #selector(saveClicked(_:))
         )
@@ -267,8 +229,12 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         let shortcuts = shortcutsTabView.currentShortcuts()
         if let conflict = ShortcutStore.findConflict(in: shortcuts) {
             let alert = NSAlert()
-            alert.messageText = "快捷键重复"
-            alert.informativeText = "“\(conflict.0.title)”与“\(conflict.1.title)”的快捷键不能相同，请选择不同的按键。"
+            alert.messageText = L10n.tr("settings.shortcuts.duplicateTitle")
+            alert.informativeText = L10n.format(
+                "settings.shortcuts.duplicateMessage",
+                conflict.0.title,
+                conflict.1.title
+            )
             alert.runModal()
             return
         }
@@ -290,11 +256,4 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             close()
         }
     }
-}
-
-@MainActor
-private final class PassiveLaunchAtLoginService: LaunchAtLoginProviding {
-    var state: LaunchAtLoginState { .disabled }
-    func setEnabled(_: Bool) throws -> LaunchAtLoginState { .disabled }
-    func openLoginItemsSettings() {}
 }

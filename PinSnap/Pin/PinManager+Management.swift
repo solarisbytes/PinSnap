@@ -130,7 +130,7 @@ extension PinManager {
             item.savedPreThumbnailFrame = nil
             item.savedPreThumbnailScale = nil
             item.window.setFrame(clamped, display: true)
-            item.window.showHUD("已恢复原尺寸")
+            item.window.showHUD(L10n.tr("pin.thumbnail.restored"))
         } else {
             item.savedPreThumbnailFrame = item.window.frame
             item.savedPreThumbnailScale = item.scale
@@ -138,19 +138,19 @@ extension PinManager {
             item.window.isThumbnailMode = true
             let thumbFrame = PinGeometry.thumbnailFrame(from: item.window.frame, visibleFrames: visibleFrames)
             item.window.setFrame(thumbFrame, display: true)
-            item.window.showHUD("缩略图模式")
+            item.window.showHUD(L10n.tr("pin.thumbnail.mode"))
         }
     }
 
     @discardableResult
     func toggleShadow(for item: PinItem) -> Bool {
         guard !item.hasBakedShadow else {
-            item.window.showHUD("已含导出阴影")
+            item.window.showHUD(L10n.tr("pin.shadow.baked"))
             return false
         }
         item.isShadowEnabled.toggle()
         item.window.isShadowEnabled = item.isShadowEnabled
-        item.window.showHUD(item.isShadowEnabled ? "已开启窗口阴影" : "已关闭窗口阴影")
+        item.window.showHUD(item.isShadowEnabled ? L10n.tr("pin.shadow.on") : L10n.tr("pin.shadow.off"))
         return true
     }
 
@@ -198,7 +198,7 @@ extension PinManager {
         item.window.isShadowEnabled = defaultPinShadowEnabled
         item.window.updateContent(resolved.content, baseSize: resolved.size, hasBakedShadow: false)
         item.window.setFrame(finalFrame, display: true)
-        item.window.showHUD("已替换贴图内容")
+        item.window.showHUD(L10n.tr("pin.content.replaced"))
         onPinsStateChanged?()
     }
 
@@ -227,7 +227,7 @@ extension PinManager {
             item.baseSize = rotatedBase
             item.orientation = .identity
             item.window.updateImageOnly(bakedImage, newBaseSize: rotatedBase)
-            item.window.showHUD("已应用标注")
+            item.window.showHUD(L10n.tr("pin.annotation.applied"))
         }
         session.onCancel = { [weak self] in
             self?.activeAnnotationSession = nil
@@ -301,7 +301,7 @@ extension PinManager {
         )
         item.window.currentScale = item.scale
         item.window.setFrame(restoredFrame, display: true)
-        item.window.showHUD(L10n.tr("whiteboard.cleared", fallback: "已清空画布"))
+        item.window.showHUD(L10n.tr("whiteboard.cleared"))
         return true
     }
 

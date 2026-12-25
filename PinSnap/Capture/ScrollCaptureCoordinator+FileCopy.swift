@@ -2,6 +2,28 @@ import AppKit
 import Foundation
 
 extension ScrollCaptureCoordinator {
+    var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)? {
+        get { fileCopyService.temporaryPNGWriter }
+        set { fileCopyService.temporaryPNGWriter = newValue }
+    }
+
+    func updateCopyAsFileEnabled(_ enabled: Bool) {
+        isCopyAsFileEnabled = enabled
+    }
+
+    var canResumeAfterExport: Bool {
+        !isLimitReached && !isScreenConfigInvalid && !needsBaselineReset && !Task.isCancelled
+    }
+
+    func isCurrentSession(_ generation: UInt64) -> Bool {
+        isActive && sessionGeneration == generation
+    }
+
+    func stopSamplingTask() {
+        samplingTask?.cancel()
+        samplingTask = nil
+    }
+
     func handleScreenParametersChanged() {
         guard isActive, let request = activeRequest else { return }
         let matched = NSScreen.screens.first(where: { screen in
@@ -21,7 +43,7 @@ extension ScrollCaptureCoordinator {
                 thumbnail: nil,
                 width: lastStitchedWidth,
                 height: lastStitchedHeight,
-                status: "显示器已变化，请导出或取消",
+                status: L10n.tr("scroll.status.displayChanged"),
                 isWarning: true
             )
             if let fallbackVisible = NSScreen.screens.first?.visibleFrame, let panel = previewPanel {
@@ -51,56 +73,43 @@ extension ScrollCaptureCoordinator {
                 height: CGFloat(bundle.image.height) / max(request.screenScale, 1)
             )
             guard pasteboardService.writeImage(bundle.image, pointSize: pointSize) else {
-                reportExportError("写入剪贴板失败，请重试。")
+                reportExportError(L10n.tr("common.clipboardWriteFailed"))
                 return defaultResumeRecovery
             }
             finishSession(notify: true)
             onStatusMessage?(copySuccessMessage(forHeight: bundle.image.height))
+            autoSaveIfNeeded(bundle.image)
             return nil
         }
 
-        let expectedChangeCount = pasteboardService.changeCount
-        let url: URL? = if let temporaryPNGWriter {
-            await temporaryPNGWriter(bundle.image)
-        } else {
-            await pasteboardService.writeTemporaryPNGAsync(bundle.image)
-        }
-        guard let url else {
-            guard !Task.isCancelled, isCurrentSession(generation) else { return nil }
-            reportExportError("写入剪贴板失败，请重试。")
-            return defaultResumeRecovery
-        }
-        // 后台编码完成后必须再次确认会话未取消且未结束，才允许触碰用户剪贴板。
-        guard !Task.isCancelled, isCurrentSession(generation) else {
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-            return nil
-        }
-        switch pasteboardService.writeImageFileURLIfUnchanged(
-            url,
-            expectedChangeCount: expectedChangeCount
-        ) {
+        let outcome = await fileCopyService.copyAsFile(bundle.image, shouldCommit: { [weak self] in
+            self?.isCopyAsFileEnabled ?? true
+        })
+        guard !Task.isCancelled, isCurrentSession(generation) else { return nil }
+        switch outcome {
         case .written:
             finishSession(notify: true)
             onStatusMessage?(copySuccessMessage(forHeight: bundle.image.height))
+            autoSaveIfNeeded(bundle.image)
             return nil
         case .superseded:
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-            reportExportError("剪贴板已有更新的内容，本次长图未覆盖剪贴板")
+            reportExportError(L10n.tr("scroll.fileCopy.superseded"))
             return defaultResumeRecovery
-        case .failed:
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-            reportExportError("写入剪贴板失败，请重试。")
+        case .encodeFailed, .writeFailed:
+            reportExportError(L10n.tr("common.clipboardWriteFailed"))
             return defaultResumeRecovery
+        case .cancelled:
+            return (L10n.tr("scroll.status.copyCancelled"), false)
         }
     }
 
     private func copySuccessMessage(forHeight height: Int) -> String {
         if height > ScrollStitchLimits.oversizedClipboardHeight {
-            return "已复制长图（尺寸较大，部分应用可能限制粘贴）"
+            return L10n.tr("scroll.copy.oversized")
         }
         if isCopyAsFileEnabled {
-            return "已复制长截图文件"
+            return L10n.tr("scroll.copy.file")
         }
-        return "已复制长截图"
+        return L10n.tr("scroll.copy.image")
     }
 }

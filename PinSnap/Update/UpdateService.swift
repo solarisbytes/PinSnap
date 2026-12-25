@@ -16,10 +16,10 @@ enum UpdateFetchError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalidManifestEndpoint: "更新检查地址无效"
-        case .invalidResponse: "更新服务器返回了无效响应"
-        case .manifestTooLarge: "更新清单体积超出安全限制"
-        case let .badHTTPStatus(code): "检查更新失败（HTTP \(code)）"
+        case .invalidManifestEndpoint: L10n.tr("update.error.invalidEndpoint")
+        case .invalidResponse: L10n.tr("update.error.invalidResponse")
+        case .manifestTooLarge: L10n.tr("update.error.manifestTooLarge")
+        case let .badHTTPStatus(code): L10n.format("update.error.badHTTPStatusCheck", code)
         }
     }
 }
@@ -181,7 +181,7 @@ final class UpdateService {
         } catch is CancellationError {
             return
         } catch {
-            logger.error("更新检查失败: \(error.localizedDescription, privacy: .private)")
+            logger.error("Update check failed: \(error.localizedDescription, privacy: .private)")
             if manual {
                 onManualResult?(.failed(message: userFacingErrorMessage(for: error)))
             }
@@ -195,7 +195,7 @@ final class UpdateService {
         if let validationError = error as? UpdateValidationError, let message = validationError.errorDescription {
             return message
         }
-        return "检查更新失败，请检查网络连接后重试。"
+        return L10n.tr("update.error.checkFailed")
     }
 
     private func fetchAndValidateLatest() async throws -> ValidatedReleaseUpdate {

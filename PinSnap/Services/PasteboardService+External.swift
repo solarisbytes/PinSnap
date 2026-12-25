@@ -46,7 +46,7 @@ extension PasteboardService {
 
     private func readImageFromFileURLs(_ fileURLs: [URL]) async -> ImageReadAttempt {
         guard fileURLs.count == 1, let candidate = fileURLs.first else {
-            let tip = "请将图片文件拖放到菜单栏图标或已有贴图上创建贴图"
+            let tip = L10n.tr("pasteboard.dropTip")
             return ImageReadAttempt(failureMessage: tip, blockedByFileURLMessage: tip)
         }
         if let fileData = readOwnTempPNGFileData(candidate) {
@@ -61,7 +61,7 @@ extension PasteboardService {
         let external = await Self.decodeExternalImageFile(at: candidate)
         if Task.isCancelled { return ImageReadAttempt() }
         if let image = external.image { return ImageReadAttempt(image: image) }
-        let tip = "沙盒限制无法直接读取剪贴板文件，请将图片文件拖放到菜单栏图标或已有贴图上"
+        let tip = L10n.tr("pasteboard.sandboxFileTip")
         return ImageReadAttempt(failureMessage: tip, blockedByFileURLMessage: tip)
     }
 
@@ -108,7 +108,7 @@ extension PasteboardService {
         }
         guard !Task.isCancelled else { return (nil, nil) }
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-            return (nil, "无法读取图片文件内容")
+            return (nil, L10n.tr("pasteboard.error.readFailed"))
         }
         do {
             let image = try decodeSingleExternalImage(
@@ -119,23 +119,23 @@ extension PasteboardService {
             )
             return (image, nil)
         } catch PasteboardImageReadError.tooLarge {
-            return (nil, "图片尺寸过大，未创建贴图（已限制像素与数据大小）")
+            return (nil, L10n.tr("pasteboard.error.tooLarge"))
         } catch {
-            return (nil, "图片格式不支持或已损坏，未创建贴图")
+            return (nil, L10n.tr("pasteboard.error.unsupported"))
         }
     }
 
     private nonisolated static func externalFileValidationError(for url: URL, maxByteCount: Int) -> String? {
-        guard url.isFileURL else { return "仅支持本地图片文件" }
+        guard url.isFileURL else { return L10n.tr("pasteboard.error.notLocalFile") }
         guard let values = try? url.resourceValues(
             forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey]
         ) else {
-            return "无法读取图片文件，请确认文件存在且已授权访问"
+            return L10n.tr("pasteboard.error.unreadable")
         }
-        guard values.isSymbolicLink != true else { return "安全限制：已拒绝读取符号链接文件" }
-        guard values.isRegularFile == true else { return "仅支持常规图片文件" }
+        guard values.isSymbolicLink != true else { return L10n.tr("pasteboard.error.symlinkRejected") }
+        guard values.isRegularFile == true else { return L10n.tr("pasteboard.error.notRegularFile") }
         guard let fileSize = values.fileSize, fileSize > 0, fileSize <= maxByteCount else {
-            return "图片文件为空或超过大小上限"
+            return L10n.tr("pasteboard.error.emptyOrOversized")
         }
         return nil
     }
@@ -217,10 +217,10 @@ extension PasteboardService {
         }
         guard textData.count <= maxByteCount else {
             let limitKB = maxByteCount / 1024
-            return (nil, "剪贴板文本超过 \(limitKB) KB 上限，已打开空白代码卡片")
+            return (nil, L10n.format("pasteboard.textTooLongCodeCard", limitKB))
         }
         guard let string = String(data: textData, encoding: .utf8) else {
-            return (nil, "剪贴板文本编码无法识别，已打开空白代码卡片")
+            return (nil, L10n.tr("pasteboard.error.textEncodingCodeCard"))
         }
         guard !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return (nil, nil)

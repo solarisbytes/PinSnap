@@ -18,7 +18,6 @@ final class PinManager: PinWindowActionDelegate {
     var onCopyImage: ((CGImage, CGSize) -> Void)?
     var onCopyText: ((String) -> Void)?
     var onBeautifyCodeText: ((String) -> Void)?
-    var onSavePNG: ((CGImage) -> Void)?
     var onSaveImage: ((CGImage) -> Void)?
     var onQuickSaveImage: ((CGImage) -> Void)?
     var onOCR: ((CGImage) -> Void)?

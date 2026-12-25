@@ -20,22 +20,22 @@ nonisolated enum UpdateInstallError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .missingSHA256: "发布清单缺少有效的 SHA256 校验值，已取消自动安装"
-        case .invalidDownloadURL: "更新包下载地址无效"
-        case .invalidDownloadResponse: "下载服务器返回了无效响应"
-        case let .badHTTPStatus(code): "下载更新包失败（HTTP \(code)）"
-        case .packageTooLarge: "更新包体积超出安全限制"
-        case .sha256Mismatch: "更新包 SHA256 校验不匹配，已取消安装，原应用未改动"
-        case .invalidArchive: "更新包解压失败、解压超时或压缩包路径不合法"
-        case .unsupportedArchive: "暂不支持包含加密、分卷或特殊结构的压缩包"
-        case .archiveTooLarge: "解压后的文件体积或数量超出安全限制"
-        case .invalidAppBundle: "更新包中的应用信息不匹配（Bundle ID 或版本不符）"
-        case .signatureInvalid: "更新包中的应用代码签名校验未通过"
-        case .targetInvalid: "当前应用位置不支持自动替换，请使用一键脚本或手动安装"
-        case .destinationNotWritable: "没有应用所在目录的写入权限，请使用一键脚本或浏览器下载更新"
-        case .replacementFailed: "原子替换未成功，原应用未被改动或移动。请稍后重试或使用一键脚本安装"
+        case .missingSHA256: L10n.tr("update.error.missingSHA256")
+        case .invalidDownloadURL: L10n.tr("update.error.invalidDownloadURL")
+        case .invalidDownloadResponse: L10n.tr("update.error.invalidDownloadResponse")
+        case let .badHTTPStatus(code): L10n.format("update.error.badHTTPStatus", code)
+        case .packageTooLarge: L10n.tr("update.error.packageTooLarge")
+        case .sha256Mismatch: L10n.tr("update.error.sha256Mismatch")
+        case .invalidArchive: L10n.tr("update.error.invalidArchive")
+        case .unsupportedArchive: L10n.tr("update.error.unsupportedArchive")
+        case .archiveTooLarge: L10n.tr("update.error.archiveTooLarge")
+        case .invalidAppBundle: L10n.tr("update.error.invalidAppBundle")
+        case .signatureInvalid: L10n.tr("update.error.signatureInvalid")
+        case .targetInvalid: L10n.tr("update.error.targetInvalid")
+        case .destinationNotWritable: L10n.tr("update.error.destinationNotWritable")
+        case .replacementFailed: L10n.tr("update.error.replacementFailed")
         case let .restoreFailed(backupPath):
-            "无法自动恢复原版本。原版本完整保留在：\(backupPath)。请保留该目录并用一键安装脚本修复，或从该目录取回 PinSnap.app"
+            L10n.format("update.error.restoreFailed", backupPath)
         }
     }
 }
@@ -89,7 +89,7 @@ nonisolated struct UpdateInstaller: Sendable {
 
         try Task.checkCancellation()
         try fileOperations.createDirectory(workDirectory, true)
-        await onProgress("正在下载更新包…")
+        await onProgress(L10n.tr("update.progress.downloading"))
         var request = URLRequest(
             url: update.downloadURL,
             cachePolicy: .reloadIgnoringLocalCacheData,
@@ -106,13 +106,13 @@ nonisolated struct UpdateInstaller: Sendable {
             throw UpdateInstallError.packageTooLarge
         }
 
-        await onProgress("正在校验 SHA256…")
+        await onProgress(L10n.tr("update.progress.verifying"))
         guard try sha256Hex(of: archiveURL) == sha256.lowercased() else {
             throw UpdateInstallError.sha256Mismatch
         }
         try Task.checkCancellation()
 
-        await onProgress("正在解压并校验应用签名…")
+        await onProgress(L10n.tr("update.progress.extracting"))
         try UpdateZipValidator.validate(zipURL: archiveURL, maxExtractedBytes: Self.maxExtractedByteCount)
         let extractDirectory = workDirectory.appendingPathComponent("Unpack", isDirectory: true)
         try fileOperations.createDirectory(extractDirectory, true)

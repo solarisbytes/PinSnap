@@ -67,7 +67,7 @@ struct HotKeyShortcut: Equatable, Sendable {
     ]) { current, _ in current }
 
     static func keyName(for keyCode: UInt32) -> String {
-        keyNames[keyCode] ?? "键码 \(keyCode)"
+        keyNames[keyCode] ?? L10n.format("shortcut.keyCode", Int(keyCode))
     }
 
     private func modifierString(for modifiers: UInt32) -> String {
@@ -113,17 +113,17 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .capture: L10n.tr("hotkey.capture", fallback: "开始截图")
-        case .pin: L10n.tr("hotkey.pin", fallback: "剪贴板贴图")
-        case .captureLastRegionCopy: L10n.tr("hotkey.captureLastRegionCopy", fallback: "刷新上次选区并复制")
-        case .captureLastRegionPin: L10n.tr("hotkey.captureLastRegionPin", fallback: "刷新上次选区并贴图")
-        case .captureOCR: L10n.tr("hotkey.captureOCR", fallback: "截图并识别文字")
-        case .togglePinsVisibility: L10n.tr("hotkey.togglePinsVisibility", fallback: "隐藏 / 显示全部贴图")
-        case .restoreAllMouseEvents: L10n.tr("hotkey.restoreAllMouseEvents", fallback: "取消全部鼠标穿透")
-        case .reopenLastClosedPin: L10n.tr("hotkey.reopenLastClosedPin", fallback: "重新打开最近关闭的贴图")
-        case .delayedCapture: L10n.tr("hotkey.delayedCapture", fallback: "延时截图")
-        case .openWhiteboard: L10n.tr("hotkey.openWhiteboard", fallback: "打开白板贴图")
-        case .openCodeCard: L10n.tr("hotkey.openCodeCard", fallback: "打开代码卡片")
+        case .capture: L10n.tr("hotkey.capture")
+        case .pin: L10n.tr("hotkey.pin")
+        case .captureLastRegionCopy: L10n.tr("hotkey.captureLastRegionCopy")
+        case .captureLastRegionPin: L10n.tr("hotkey.captureLastRegionPin")
+        case .captureOCR: L10n.tr("hotkey.captureOCR")
+        case .togglePinsVisibility: L10n.tr("hotkey.togglePinsVisibility")
+        case .restoreAllMouseEvents: L10n.tr("hotkey.restoreAllMouseEvents")
+        case .reopenLastClosedPin: L10n.tr("hotkey.reopenLastClosedPin")
+        case .delayedCapture: L10n.tr("hotkey.delayedCapture")
+        case .openWhiteboard: L10n.tr("hotkey.openWhiteboard")
+        case .openCodeCard: L10n.tr("hotkey.openCodeCard")
         }
     }
 

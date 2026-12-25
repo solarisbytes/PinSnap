@@ -74,7 +74,7 @@ final class MagnifierView: NSView {
     static let primaryReadoutFont = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .semibold)
 
     var readoutHintText: String {
-        canNudgePixel ? "C 复制 · ⇧C 切格式 · WASD 微调" : "C 复制 · ⇧C 切格式"
+        canNudgePixel ? L10n.tr("magnifier.hint.withNudge") : L10n.tr("magnifier.hint.plain")
     }
 
     static let panelSize = CGSize(width: 176, height: 214)

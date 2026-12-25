@@ -43,13 +43,13 @@ extension SelectionView {
     func stepHistoryBackward() {
         guard activeTextField == nil, !isInlineBarActive, dragMode == nil else { return }
         guard let store = historyStore, !store.isEmpty else {
-            showHint("暂无截图历史", duration: 1.2)
+            showHint(L10n.tr("selection.history.none"), duration: 1.2)
             return
         }
         commitPendingOpacityChangeIfNeeded()
         if let current = replayState {
             guard current.index > 0 else {
-                showHint("已是最早一条截图历史 (1/\(store.count))", duration: 1.2)
+                showHint(L10n.format("selection.history.earliest", store.count), duration: 1.2)
                 return
             }
             enterHistoryReplay(
@@ -73,7 +73,7 @@ extension SelectionView {
     func stepHistoryForward() {
         guard activeTextField == nil, !isInlineBarActive, dragMode == nil else { return }
         guard let store = historyStore, let current = replayState else {
-            showHint("当前已是最新截图", duration: 1.2)
+            showHint(L10n.tr("selection.history.latest"), duration: 1.2)
             return
         }
         commitPendingOpacityChangeIfNeeded()
@@ -106,7 +106,7 @@ extension SelectionView {
         hoveredSnapRect = nil
         syncAfterReplayTransition(exportStyle: entry.exportStyle)
         let count = historyStore?.count ?? 0
-        showHint("截图历史 \(index + 1)/\(count)（, / . 切换）", duration: 1.4)
+        showHint(L10n.format("selection.history.position", index + 1, count), duration: 1.4)
     }
 
     private func exitHistoryReplay(restoring liveDraft: LiveCaptureDraft) {
@@ -115,7 +115,7 @@ extension SelectionView {
         history = liveDraft.history
         selectedAnnotationID = liveDraft.selectedAnnotationID
         syncAfterReplayTransition(exportStyle: liveDraft.exportStyle)
-        showHint("已返回当前截图", duration: 1.2)
+        showHint(L10n.tr("selection.history.returned"), duration: 1.2)
     }
 
     private func syncAfterReplayTransition(exportStyle: ExportStyle) {

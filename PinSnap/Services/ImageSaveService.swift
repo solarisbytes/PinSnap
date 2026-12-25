@@ -82,6 +82,11 @@ final class ImageSaveService {
     var panelRunner: (@MainActor (NSSavePanel, @escaping (URL?) -> Void) -> Void)?
     /// 测试可替换激活策略控制器，验证保存面板打开/关闭时的策略恢复语义。
     var activationController: SavePanelActivationControlling?
+    /// 测试可替换静默保存写入实现，验证并发保存串行化与取消语义。
+    var quickSaveWriter: (@MainActor (CGImage, URL) async throws -> Void)?
+
+    private var isQuickSaveInFlight = false
+    private var quickSaveWaiters: [CheckedContinuation<Void, Never>] = []
 
     var hasActiveSavePanel: Bool { pendingSave != nil }
 
@@ -107,11 +112,6 @@ final class ImageSaveService {
         )
     }
 
-    /// 异步选择目标并后台写盘（PNG）；取消会关闭未完成的 panel，并在最终原子替换前再次阻止提交。
-    func savePNGAsync(_ image: CGImage) async -> ImageSaveResult {
-        await performPanelSave(image, allowFormatPicker: false, preferredFormat: .png, quality: 1.0)
-    }
-
     /// 弹出多格式保存面板（默认使用偏好设置中的格式与命名模板）。
     func saveImageWithPanelAsync(
         _ image: CGImage,
@@ -123,7 +123,6 @@ final class ImageSaveService {
         let effectiveQuality = SavePreferences.clampedQuality(quality ?? prefs.compressionQuality)
         return await performPanelSave(
             image,
-            allowFormatPicker: true,
             preferredFormat: format,
             quality: effectiveQuality
         )
@@ -131,13 +130,16 @@ final class ImageSaveService {
 
     /// 使用通过 NSOpenPanel 显式授权的默认目录进行无弹窗静默快捷保存。
     func quickSaveAsync(_ image: CGImage, date: Date = Date()) async -> QuickSaveResult {
+        await acquireQuickSaveSlot()
+        defer { releaseQuickSaveSlot() }
+        guard !Task.isCancelled else { return .failed(L10n.tr("save.error.cancelled")) }
         let prefs = savePreferencesStore.load()
         let format = ImageExportFormat.isSupported(prefs.defaultFormat) ? prefs.defaultFormat : .png
         let quality = SavePreferences.clampedQuality(prefs.compressionQuality)
 
         switch savePreferencesStore.resolveAuthorizedDirectory() {
         case .notConfigured:
-            return .needsDirectorySelection("尚未设置默认保存目录，请在“偏好设置 → 保存与导出”中选择目录。")
+            return .needsDirectorySelection(L10n.tr("save.error.noDefaultDirectory"))
         case let .staleOrInvalid(message):
             return .needsDirectorySelection(message)
         case let .authorized(directoryURL, stopAccessing):
@@ -148,7 +150,7 @@ final class ImageSaveService {
                 date: date,
                 format: format
             ) else {
-                return .failed("无法生成唯一文件名，请检查保存目录或命名模板。")
+                return .failed(L10n.tr("save.error.uniqueName"))
             }
             return await writeQuickSave(image, to: targetURL, format: format, quality: quality)
         }
@@ -164,6 +166,25 @@ final class ImageSaveService {
         return await quickSaveAsync(image, date: date)
     }
 
+    private func acquireQuickSaveSlot() async {
+        if !isQuickSaveInFlight {
+            isQuickSaveInFlight = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            quickSaveWaiters.append(continuation)
+        }
+    }
+
+    private func releaseQuickSaveSlot() {
+        if quickSaveWaiters.isEmpty {
+            isQuickSaveInFlight = false
+        } else {
+            let next = quickSaveWaiters.removeFirst()
+            next.resume()
+        }
+    }
+
     private func writeQuickSave(
         _ image: CGImage,
         to url: URL,
@@ -172,9 +193,16 @@ final class ImageSaveService {
     ) async -> QuickSaveResult {
         do {
             try Task.checkCancellation()
-            let writeTask = Task.detached(priority: .userInitiated) {
-                try PerformanceSignpost.measure("QuickSaveImage") {
-                    try ImageExportEncoder.writeImage(image, to: url, format: format, quality: quality)
+            let writer = quickSaveWriter
+            let writeTask: Task<Void, Error> = if let writer {
+                Task { @MainActor in
+                    try await writer(image, url)
+                }
+            } else {
+                Task.detached(priority: .userInitiated) {
+                    try PerformanceSignpost.measure("QuickSaveImage") {
+                        try ImageExportEncoder.writeImage(image, to: url, format: format, quality: quality)
+                    }
                 }
             }
             try await withTaskCancellationHandler {
@@ -185,25 +213,21 @@ final class ImageSaveService {
             try Task.checkCancellation()
             return .saved(url)
         } catch is CancellationError {
-            return .failed("已取消保存。")
+            return .failed(L10n.tr("save.error.cancelled"))
         } catch {
-            return .failed("保存失败：\(error.localizedDescription)")
+            return .failed(L10n.format("save.error.failedWithDetail", error.localizedDescription))
         }
     }
 
     private func performPanelSave(
         _ image: CGImage,
-        allowFormatPicker: Bool,
         preferredFormat: ImageExportFormat,
         quality: Double
     ) async -> ImageSaveResult {
         guard pendingSave == nil else {
-            return .failed("已有保存窗口正在处理，请先完成或关闭该窗口")
+            return .failed(L10n.tr("save.error.panelBusy"))
         }
-        let target = await selectSaveTarget(
-            allowFormatPicker: allowFormatPicker,
-            preferredFormat: preferredFormat
-        )
+        let target = await selectSaveTarget(preferredFormat: preferredFormat)
         guard let target else { return .cancelled }
         defer { target.scopedDirectory?.stopAccessingSecurityScopedResource() }
 
@@ -228,7 +252,7 @@ final class ImageSaveService {
         } catch is CancellationError {
             return .cancelled
         } catch {
-            return .failed("保存失败：\(error.localizedDescription)")
+            return .failed(L10n.format("save.error.failedWithDetail", error.localizedDescription))
         }
     }
 
@@ -241,19 +265,12 @@ final class ImageSaveService {
         pending.panel.close()
     }
 
-    private func selectSaveTarget(
-        allowFormatPicker: Bool,
-        preferredFormat: ImageExportFormat
-    ) async -> SaveTarget? {
+    private func selectSaveTarget(preferredFormat: ImageExportFormat) async -> SaveTarget? {
         guard pendingSave == nil else { return nil }
         let format = ImageExportFormat.isSupported(preferredFormat) ? preferredFormat : .png
-        let panel = makeSavePanel(allowFormatPicker: allowFormatPicker, format: format)
-        let accessory: SaveFormatAccessoryController? = allowFormatPicker
-            ? SaveFormatAccessoryController(panel: panel, initialFormat: format)
-            : nil
-        if let accessory {
-            panel.accessoryView = accessory.containerView
-        }
+        let panel = makeSavePanel(format: format)
+        let accessory = SaveFormatAccessoryController(panel: panel, initialFormat: format)
+        panel.accessoryView = accessory.containerView
 
         let restoredDirectory = PerformanceSignpost.measure("SaveRestoreDir") {
             restoreLastDirectory()
@@ -273,20 +290,20 @@ final class ImageSaveService {
         return await awaitSavePanel(pending)
     }
 
-    private func makeSavePanel(allowFormatPicker: Bool, format: ImageExportFormat) -> NSSavePanel {
+    private func makeSavePanel(format: ImageExportFormat) -> NSSavePanel {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [format.utType]
         panel.allowsOtherFileTypes = false
         panel.canCreateDirectories = true
-        if allowFormatPicker {
-            let template = savePreferencesStore.load().fileNameTemplate
-            panel.nameFieldStringValue = SaveFileNameTemplate.fileName(template: template, format: format)
-            panel.title = "保存截图"
-        } else {
-            panel.nameFieldStringValue = Self.defaultFileName(format: .png)
-            panel.title = "保存截图为 PNG"
-        }
-        panel.prompt = "保存"
+        let template = savePreferencesStore.load().fileNameTemplate
+        let counter: Int? = template.contains("{counter}") ? 1 : nil
+        panel.nameFieldStringValue = SaveFileNameTemplate.fileName(
+            template: template,
+            format: format,
+            counter: counter
+        )
+        panel.title = L10n.tr("save.panel.title")
+        panel.prompt = L10n.tr("save.panel.confirm")
         return panel
     }
 
@@ -347,14 +364,6 @@ final class ImageSaveService {
             pending.scopedDirectory?.stopAccessingSecurityScopedResource()
             continuation.resume(returning: nil)
         }
-    }
-
-    nonisolated static func writePNG(
-        _ image: CGImage,
-        to url: URL,
-        beforeCommit: (() throws -> Void)? = nil
-    ) throws {
-        try ImageExportEncoder.writeImage(image, to: url, format: .png, quality: 1.0, beforeCommit: beforeCommit)
     }
 
     private func restoreLastDirectory() -> URL? {

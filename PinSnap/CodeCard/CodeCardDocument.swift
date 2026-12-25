@@ -21,7 +21,7 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
 
     var displayName: String {
         switch self {
-        case .auto: L10n.tr("codeCard.lang.auto", fallback: "自动识别")
+        case .auto: L10n.tr("codeCard.lang.auto")
         case .swift: "Swift"
         case .python: "Python"
         case .javascript: "JavaScript"
@@ -34,7 +34,7 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .css: "CSS"
         case .sql: "SQL"
         case .cFamily: "C / C++ / Java"
-        case .plainText: L10n.tr("codeCard.lang.plainText", fallback: "纯文本")
+        case .plainText: L10n.tr("codeCard.lang.plainText")
         }
     }
 
@@ -77,10 +77,10 @@ enum CodeCardWidthMode: String, CaseIterable, Equatable, Sendable {
 
     var displayTitle: String {
         switch self {
-        case .auto: L10n.tr("codeCard.width.auto", fallback: "自适应")
-        case .compact: L10n.tr("codeCard.width.compact", fallback: "紧凑 (520)")
-        case .medium: L10n.tr("codeCard.width.medium", fallback: "中等 (680)")
-        case .wide: L10n.tr("codeCard.width.wide", fallback: "宽幅 (880)")
+        case .auto: L10n.tr("codeCard.width.auto")
+        case .compact: L10n.tr("codeCard.width.compact")
+        case .medium: L10n.tr("codeCard.width.medium")
+        case .wide: L10n.tr("codeCard.width.wide")
         }
     }
 }

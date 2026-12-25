@@ -168,12 +168,12 @@ private final class DelayedCaptureBadgeView: NSView {
         path.lineWidth = 1
         path.stroke()
 
-        let title = L10n.format("delay.title", fallback: "%d 秒后截图", remaining) as NSString
+        let title = L10n.format("delay.title", remaining) as NSString
         let titleAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 18, weight: .semibold),
             .foregroundColor: NSColor.white
         ]
-        let hint = L10n.tr("delay.hint", fallback: "按 Esc 或菜单取消") as NSString
+        let hint = L10n.tr("delay.hint") as NSString
         let hintAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 11, weight: .regular),
             .foregroundColor: NSColor(white: 0.85, alpha: 0.9)

@@ -120,9 +120,9 @@ final class InstallationAccessProvider: DirectoryAccessProviding {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.directoryURL = parentDirectory
-        panel.title = "授权更新 PinSnap"
-        panel.message = "请选择 PinSnap.app 所在的文件夹（通常是“应用程序”），授权替换安装。"
-        panel.prompt = "授权更新"
+        panel.title = L10n.tr("update.access.panelTitle")
+        panel.message = L10n.tr("update.access.panelMessage")
+        panel.prompt = L10n.tr("update.access.panelPrompt")
 
         let previousPolicy = activateForPanelIfNeeded()
         let request = PendingDirectoryPanel(panel: panel, previousActivationPolicy: previousPolicy)

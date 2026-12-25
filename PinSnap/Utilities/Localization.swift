@@ -7,8 +7,8 @@ enum AppLanguage: String, CaseIterable, Equatable, Sendable {
 
     var displayTitle: String {
         switch self {
-        case .system: L10n.tr("settings.language.system", fallback: "跟随系统")
-        case .zhHans: "简体中文"
+        case .system: L10n.tr("settings.language.system")
+        case .zhHans: L10n.tr("settings.language.zhHans")
         case .en: "English"
         }
     }
@@ -69,21 +69,21 @@ enum L10n {
         return Bundle(path: path)
     }
 
-    static func tr(_ key: String, fallback: String) -> String {
+    static func tr(_ key: String) -> String {
         let language = effectiveLanguage()
-        return tr(key, language: language, fallback: fallback)
+        return tr(key, language: language)
     }
 
-    static func tr(_ key: String, language: AppLanguage, in bundle: Bundle = .main, fallback: String) -> String {
+    static func tr(_ key: String, language: AppLanguage, in bundle: Bundle = .main) -> String {
         guard let lproj = localizedBundle(for: language, in: bundle) else {
-            return fallback
+            return key
         }
         let value = lproj.localizedString(forKey: key, value: nil, table: nil)
-        return value == key ? fallback : value
+        return value == key ? key : value
     }
 
-    static func format(_ key: String, fallback: String, _ args: CVarArg...) -> String {
-        let template = tr(key, fallback: fallback)
+    static func format(_ key: String, _ args: CVarArg...) -> String {
+        let template = tr(key)
         return String(format: template, locale: currentLocale(), arguments: args)
     }
 

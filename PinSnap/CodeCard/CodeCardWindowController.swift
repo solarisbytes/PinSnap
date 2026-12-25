@@ -52,7 +52,7 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = L10n.tr("codeCard.window.title", fallback: "代码美化卡片")
+        window.title = L10n.tr("codeCard.window.title")
         window.minSize = NSSize(width: 820, height: 520)
         window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -166,19 +166,19 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
 
     private func configureActionBar() {
         let pinButton = makeActionButton(
-            L10n.tr("codeCard.action.pin", fallback: "贴图 (⇧⌘P)"),
+            L10n.tr("codeCard.action.pin"),
             #selector(pinImageClicked)
         )
         let quickSaveButton = makeActionButton(
-            L10n.tr("codeCard.action.quickSave", fallback: "快捷保存 (⇧⌘S)"),
+            L10n.tr("codeCard.action.quickSave"),
             #selector(quickSaveImageClicked)
         )
         let saveButton = makeActionButton(
-            L10n.tr("codeCard.action.save", fallback: "保存… (⌘S)"),
+            L10n.tr("codeCard.action.save"),
             #selector(saveImageClicked)
         )
         let copyButton = makeActionButton(
-            L10n.tr("codeCard.action.copy", fallback: "复制图像 (⌘↩)"),
+            L10n.tr("codeCard.action.copy"),
             #selector(copyImageClicked)
         )
         actionBar.setViews([NSView(), pinButton, quickSaveButton, saveButton, copyButton], in: .leading)
@@ -262,9 +262,9 @@ extension CodeCardWindowController {
                     let elapsedMs = Int((CFAbsoluteTimeGetCurrent() - startedAt) * 1000)
                     let langName = snapshot.resolvedLanguage.rawValue
                     let lineCount = result.metrics.visualLines.count
-                    logger.debug(
-                        "代码卡片渲染完成: lang=\(langName, privacy: .public) lines=\(lineCount) elapsedMs=\(elapsedMs)"
-                    )
+                    let message = "Code card render complete: lang=\(langName) " +
+                        "lines=\(lineCount) elapsedMs=\(elapsedMs)"
+                    logger.debug("\(message, privacy: .public)")
                     previewView.update(result: result, isTransparent: snapshot.style.backgroundStyle.isTransparent)
                 }
             }

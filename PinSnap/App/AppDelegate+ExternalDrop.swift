@@ -32,7 +32,7 @@ extension AppDelegate {
             }
             if truncated {
                 statusBarController?.showTransientStatusTooltip(
-                    "单次最多拖入 \(PasteboardService.maxExternalDropFiles) 个文件，其余已忽略"
+                    L10n.format("externalDrop.limitReached", PasteboardService.maxExternalDropFiles)
                 )
             } else if loadedCount == 0, let lastError {
                 statusBarController?.showTransientStatusTooltip(lastError)

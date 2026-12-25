@@ -11,10 +11,10 @@ enum ImageExportEncoderError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case let .unsupportedFormat(format): "当前系统不支持导出 \(format.displayTitle) 格式。"
-        case .destinationCreationFailed: "无法创建图像导出目标。"
-        case .finalizationFailed: "编码图像数据失败，请重试。"
-        case .opaqueFlattenFailed: "转换不透明背景失败，请重试。"
+        case let .unsupportedFormat(format): L10n.format("save.error.unsupportedFormat", format.displayTitle)
+        case .destinationCreationFailed: L10n.tr("save.error.destinationCreateFailed")
+        case .finalizationFailed: L10n.tr("save.error.finalizeFailed")
+        case .opaqueFlattenFailed: L10n.tr("save.error.flattenFailed")
         }
     }
 }

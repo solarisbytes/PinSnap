@@ -27,7 +27,6 @@ final class CodeCardPreviewView: NSView {
         if result.metrics.wasLineCountTruncated {
             let notice = L10n.format(
                 "codeCard.preview.truncated",
-                fallback: " · 仅渲染前 %d / %d 行",
                 result.metrics.renderedSourceLineCount,
                 result.metrics.totalSourceLines
             )

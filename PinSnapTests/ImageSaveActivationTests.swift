@@ -69,7 +69,7 @@ struct ImageSaveActivationTests {
             controller.events.append("panel")
             completion(targetURL)
         }
-        guard case .saved = await service.savePNGAsync(image) else {
+        guard case .saved = await service.saveImageWithPanelAsync(image, preferredFormat: .png) else {
             Issue.record("期望保存成功")
             return
         }
@@ -80,7 +80,7 @@ struct ImageSaveActivationTests {
             controller.events.append("panel")
             completion(nil)
         }
-        guard case .cancelled = await service.savePNGAsync(image) else {
+        guard case .cancelled = await service.saveImageWithPanelAsync(image, preferredFormat: .png) else {
             Issue.record("期望取消")
             return
         }
@@ -92,7 +92,7 @@ struct ImageSaveActivationTests {
             controller.events.append("panel")
             pendingCompletion = completion
         }
-        let abortTask = Task { await service.savePNGAsync(image) }
+        let abortTask = Task { await service.saveImageWithPanelAsync(image, preferredFormat: .png) }
         for _ in 0 ..< 1000 where pendingCompletion == nil {
             await Task.yield()
         }

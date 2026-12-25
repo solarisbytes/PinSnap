@@ -63,12 +63,6 @@ struct ScrollCaptureCoordinatorTests {
         return image
     }
 
-    private struct TestPasteboardBundle {
-        let service: PasteboardService
-        let pasteboard: NSPasteboard
-        let store: TempScreenshotFileStore
-    }
-
     private func waitUntil(_ condition: @MainActor () async -> Bool) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while await !condition() {
@@ -76,18 +70,6 @@ struct ScrollCaptureCoordinatorTests {
             try? await Task.sleep(for: .milliseconds(2))
         }
         return true
-    }
-
-    private func makePasteboardService() -> TestPasteboardBundle {
-        let pasteboard = NSPasteboard(name: .init("PinSnapTests.Scroll.\(UUID().uuidString)"))
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PinSnapScrollTest-\(UUID().uuidString)", isDirectory: true)
-        let store = TempScreenshotFileStore(directoryURL: tempDir, maxRetainedFiles: 3)
-        return TestPasteboardBundle(
-            service: PasteboardService(pasteboard: pasteboard, tempFileStore: store),
-            pasteboard: pasteboard,
-            store: store
-        )
     }
 
     @Test("滚动采集动态排除自身与 toast 窗口，取消后立即停止采样")
@@ -222,11 +204,14 @@ struct ScrollCaptureCoordinatorTests {
         let service = RecordingScrollCaptureService(frames: [initial])
         let pb = makePasteboardService()
         defer { pb.store.cleanupAll() }
+        let isolated = try makeIsolatedImageSaveService()
+        defer { isolated.cleanup() }
         let pinManager = PinManager()
         let coordinator = ScrollCaptureCoordinator(
             screenCaptureService: service,
             pasteboardService: pb.service,
             pinManager: pinManager,
+            imageSaveService: isolated.service,
             pollInterval: .milliseconds(50)
         )
         let visible = CGRect(x: -1440, y: 0, width: 1440, height: 900)
@@ -266,11 +251,14 @@ struct ScrollCaptureCoordinatorTests {
         let service = RecordingScrollCaptureService(frames: [initial])
         let pb = makePasteboardService()
         defer { pb.store.cleanupAll() }
+        let isolated = try makeIsolatedImageSaveService()
+        defer { isolated.cleanup() }
         let pinManager = PinManager()
         let coordinator = ScrollCaptureCoordinator(
             screenCaptureService: service,
             pasteboardService: pb.service,
             pinManager: pinManager,
+            imageSaveService: isolated.service,
             pollInterval: .milliseconds(50)
         )
         let visible = CGRect(x: -1440, y: 0, width: 1440, height: 900)

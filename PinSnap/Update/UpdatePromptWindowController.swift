@@ -20,8 +20,8 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
     private let notesScrollView = NSTextView.scrollableTextView()
     private let actionButton = NSButton(title: "", target: nil, action: nil)
-    private let releasePageButton = NSButton(title: "发布页", target: nil, action: nil)
-    private let closeButton = NSButton(title: "稍后提醒", target: nil, action: nil)
+    private let releasePageButton = NSButton(title: L10n.tr("update.prompt.releasePage"), target: nil, action: nil)
+    private let closeButton = NSButton(title: L10n.tr("update.prompt.remindLater"), target: nil, action: nil)
 
     private var activeUpdate: ValidatedReleaseUpdate?
     private var currentReleaseNotesURL: URL?
@@ -40,7 +40,7 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "软件更新"
+        window.title = L10n.tr("update.prompt.windowTitle")
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
         super.init(window: window)
@@ -63,19 +63,18 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         actionButton.isHidden = false
         actionButton.isEnabled = true
         releasePageButton.isHidden = true
-        releasePageButton.title = "发布页"
+        releasePageButton.title = L10n.tr("update.prompt.releasePage")
         closeButton.isEnabled = true
         notesScrollView.isHidden = true
-        closeButton.title = "关闭"
+        closeButton.title = L10n.tr("update.prompt.close")
 
         switch presentation {
         case let .updateAvailable(update):
-            titleLabel.stringValue = "发现新版本 v\(update.displayVersion)"
-            detailLabel.stringValue = "自动校验 SHA256 与签名后替换重启（当前 " + currentVersionText()
-                + "）。更新后可能需重新授权屏幕录制。"
-            actionButton.title = "下载并自动安装"
+            titleLabel.stringValue = L10n.format("update.prompt.availableTitle", update.displayVersion)
+            detailLabel.stringValue = L10n.format("update.prompt.availableDetail", currentVersionText())
+            actionButton.title = L10n.tr("update.prompt.install")
             releasePageButton.isHidden = false
-            closeButton.title = "稍后提醒"
+            closeButton.title = L10n.tr("update.prompt.remindLater")
             activeUpdate = update
             currentReleaseNotesURL = update.releaseNotesURL
             if !update.notes.isEmpty {
@@ -83,19 +82,19 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
                 (notesScrollView.documentView as? NSTextView)?.string = update.notes
             }
         case let .upToDate(version):
-            titleLabel.stringValue = "已是最新版本"
-            detailLabel.stringValue = "当前版本 \(version) 已是最新发布版本。"
+            titleLabel.stringValue = L10n.tr("update.prompt.upToDateTitle")
+            detailLabel.stringValue = L10n.format("update.prompt.upToDateDetail", version)
             actionButton.isHidden = true
-            closeButton.title = "好"
+            closeButton.title = L10n.tr("alert.ok")
         case let .requiresNewerSystem(version, minimumSystem):
-            titleLabel.stringValue = "需要更高 macOS 版本"
-            detailLabel.stringValue = "新版本 v\(version) 需要 macOS \(minimumSystem) 或更高版本，当前系统暂不适合安装。"
+            titleLabel.stringValue = L10n.tr("update.prompt.requiresNewerTitle")
+            detailLabel.stringValue = L10n.format("update.prompt.requiresNewerDetail", version, minimumSystem)
             actionButton.isHidden = true
-            closeButton.title = "好"
+            closeButton.title = L10n.tr("alert.ok")
         case let .failed(message):
-            titleLabel.stringValue = "检查更新失败"
+            titleLabel.stringValue = L10n.tr("update.prompt.failedTitle")
             detailLabel.stringValue = message
-            actionButton.title = "重试"
+            actionButton.title = L10n.tr("update.prompt.retry")
             actionButton.isEnabled = retryHandler != nil
         }
 
@@ -106,21 +105,21 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         isInstalling = canCancel
         installRetryHandler = nil
         fallbackDownloadURL = nil
-        titleLabel.stringValue = "正在更新到 v\(update.displayVersion)"
+        titleLabel.stringValue = L10n.format("update.prompt.installingTitle", update.displayVersion)
         detailLabel.stringValue = status
         actionButton.isHidden = true
         releasePageButton.isHidden = true
-        closeButton.title = canCancel ? "取消" : "请稍候"
+        closeButton.title = canCancel ? L10n.tr("alert.cancel") : L10n.tr("update.prompt.pleaseWait")
         closeButton.isEnabled = canCancel
     }
 
     func presentRestarting(version: String) {
         isInstalling = false
-        titleLabel.stringValue = "正在完成更新"
-        detailLabel.stringValue = "新版本 v\(version) 已安装，正在启动新版本并退出当前应用…"
+        titleLabel.stringValue = L10n.tr("update.prompt.restartingTitle")
+        detailLabel.stringValue = L10n.format("update.prompt.restartingDetail", version)
         actionButton.isHidden = true
         releasePageButton.isHidden = true
-        closeButton.title = "请稍候"
+        closeButton.title = L10n.tr("update.prompt.pleaseWait")
         closeButton.isEnabled = false
     }
 
@@ -134,14 +133,14 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         installRetryHandler = retryHandler
         currentReleaseNotesURL = update.releaseNotesURL
         fallbackDownloadURL = update.downloadURL
-        titleLabel.stringValue = "自动安装未完成"
-        detailLabel.stringValue = message + "\n也可以改用浏览器下载 zip 手动安装。"
-        actionButton.title = "重试自动安装"
+        titleLabel.stringValue = L10n.tr("update.prompt.installFailedTitle")
+        detailLabel.stringValue = message + L10n.tr("update.prompt.installFailedDetail")
+        actionButton.title = L10n.tr("update.prompt.retryInstall")
         actionButton.isEnabled = true
         actionButton.isHidden = false
-        releasePageButton.title = "浏览器下载"
+        releasePageButton.title = L10n.tr("update.prompt.browserDownload")
         releasePageButton.isHidden = false
-        closeButton.title = "关闭"
+        closeButton.title = L10n.tr("update.prompt.close")
         closeButton.isEnabled = true
         showWindowAndActivate()
     }
@@ -162,7 +161,8 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func currentVersionText() -> String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "未知"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? L10n
+            .tr("update.prompt.unknownVersion")
     }
 
     private func setupContent(in window: NSWindow) {
@@ -251,8 +251,8 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
 
     private func openInBrowser(_ url: URL) {
         if !NSWorkspace.shared.open(url) {
-            logger.error("无法打开更新链接")
-            detailLabel.stringValue = "无法自动打开浏览器，请手动前往 GitHub Releases 页面下载更新。"
+            logger.error("Unable to open update link")
+            detailLabel.stringValue = L10n.tr("update.prompt.browserOpenFailed")
         }
     }
 }

@@ -151,7 +151,7 @@ final class CodeCardEditorView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     }
 
     private func buildTopBar() -> NSStackView {
-        titleField.placeholderString = L10n.tr("codeCard.title.placeholder", fallback: "窗口标题 / 文件名（如 main.swift）")
+        titleField.placeholderString = L10n.tr("codeCard.title.placeholder")
         titleField.font = .systemFont(ofSize: 12)
         titleField.delegate = self
 
@@ -172,12 +172,12 @@ final class CodeCardEditorView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     }
 
     private func buildDiffBanner() -> NSStackView {
-        let label = NSTextField(labelWithString: L10n.tr("codeCard.diff.detected", fallback: "检测到 Git Diff"))
+        let label = NSTextField(labelWithString: L10n.tr("codeCard.diff.detected"))
         label.font = .systemFont(ofSize: 11, weight: .medium)
         label.textColor = .labelColor
 
         let applyButton = NSButton(
-            title: L10n.tr("codeCard.diff.apply", fallback: "应用标记"),
+            title: L10n.tr("codeCard.diff.apply"),
             target: self,
             action: #selector(applyDetectedDiffClicked)
         )
@@ -241,17 +241,17 @@ final class CodeCardEditorView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     private func buildAnnotationToolbar() -> NSStackView {
         let buttonsRow = NSStackView(views: [
             makeToolbarButton(
-                title: L10n.tr("codeCard.line.highlight", fallback: "高亮"),
+                title: L10n.tr("codeCard.line.highlight"),
                 action: #selector(toggleHighlightClicked)
             ),
             makeToolbarButton(
-                title: L10n.tr("codeCard.line.blur", fallback: "模糊"),
+                title: L10n.tr("codeCard.line.blur"),
                 action: #selector(toggleBlurClicked)
             ),
-            makeToolbarButton(title: "Diff +", action: #selector(toggleDiffAddClicked)),
-            makeToolbarButton(title: "Diff -", action: #selector(toggleDiffRemoveClicked)),
+            makeToolbarButton(title: L10n.tr("codeCard.diff.add"), action: #selector(toggleDiffAddClicked)),
+            makeToolbarButton(title: L10n.tr("codeCard.diff.remove"), action: #selector(toggleDiffRemoveClicked)),
             makeToolbarButton(
-                title: L10n.tr("codeCard.line.clear", fallback: "清除"),
+                title: L10n.tr("codeCard.line.clear"),
                 action: #selector(clearLineMarksClicked)
             )
         ])
@@ -259,12 +259,12 @@ final class CodeCardEditorView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
         buttonsRow.spacing = 4
         buttonsRow.alignment = .centerY
 
-        dimCheckbox.title = L10n.tr("codeCard.line.dimOthers", fallback: "其余变暗")
+        dimCheckbox.title = L10n.tr("codeCard.line.dimOthers")
         dimCheckbox.controlSize = .small
         dimCheckbox.target = self
         dimCheckbox.action = #selector(dimUnfocusedToggled)
 
-        hideDiffCheckbox.title = L10n.tr("codeCard.diff.hideMarkers", fallback: "隐藏 +/-")
+        hideDiffCheckbox.title = L10n.tr("codeCard.diff.hideMarkers")
         hideDiffCheckbox.controlSize = .small
         hideDiffCheckbox.target = self
         hideDiffCheckbox.action = #selector(hideDiffMarkersToggled)

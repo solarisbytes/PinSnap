@@ -5,7 +5,7 @@ extension AppDelegate {
         pinOCRTask?.cancel()
         pinOCRRequestID &+= 1
         let requestID = pinOCRRequestID
-        statusBarController?.showTransientStatusTooltip("正在识别贴图文字…")
+        statusBarController?.showTransientStatusTooltip(L10n.tr("pin.ocr.progress"))
         pinOCRTask = Task { [weak self, ocrService] in
             guard let self else { return }
             defer {
@@ -17,18 +17,18 @@ extension AppDelegate {
                 let text = try await ocrService.recognizeText(in: image)
                 guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
                 if pasteboardService.writeString(text) {
-                    statusBarController?.showTransientStatusTooltip("已识别并复制文字")
+                    statusBarController?.showTransientStatusTooltip(L10n.tr("pin.ocr.copied"))
                 } else {
-                    showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+                    showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("common.clipboardWriteFailed"))
                 }
             } catch is CancellationError {
                 return
             } catch OCRError.noTextFound {
                 guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
-                statusBarController?.showTransientStatusTooltip("未识别到文字，剪贴板未修改")
+                statusBarController?.showTransientStatusTooltip(L10n.tr("pin.ocr.none"))
             } catch {
                 guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
-                showAlert(title: "文字识别失败", message: "无法识别该贴图中的文字，请重试。")
+                showAlert(title: L10n.tr("common.ocrFailedTitle"), message: L10n.tr("common.ocrFailedDetail"))
             }
         }
     }
@@ -37,7 +37,7 @@ extension AppDelegate {
         pinBarcodeTask?.cancel()
         pinBarcodeRequestID &+= 1
         let requestID = pinBarcodeRequestID
-        statusBarController?.showTransientStatusTooltip("正在识别二维码 / 条形码…")
+        statusBarController?.showTransientStatusTooltip(L10n.tr("pin.barcode.progress"))
         pinBarcodeTask = Task { [weak self, barcodeService] in
             guard let self else { return }
             defer {
@@ -51,40 +51,41 @@ extension AppDelegate {
                 let merged = BarcodeService.formatClipboardText(from: payloads)
                 if pasteboardService.writeString(merged) {
                     statusBarController?.showTransientStatusTooltip(
-                        payloads.count > 1 ? "已识别 \(payloads.count) 个条码并复制" : "已识别并复制条码内容"
+                        payloads.count > 1 ? L10n.format("common.barcodeMultiple", payloads.count) : L10n
+                            .tr("common.barcodeSingle")
                     )
                     if let webURL = BarcodeService.webURL(from: payloads) {
                         promptToOpenBarcodeURL(webURL)
                     }
                 } else {
-                    showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+                    showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("common.clipboardWriteFailed"))
                 }
             } catch is CancellationError {
                 return
             } catch BarcodeError.noBarcodeFound {
                 guard !Task.isCancelled, pinBarcodeRequestID == requestID else { return }
-                statusBarController?.showTransientStatusTooltip("未识别到二维码 / 条形码，剪贴板未修改")
+                statusBarController?.showTransientStatusTooltip(L10n.tr("common.barcodeNone"))
             } catch {
                 guard !Task.isCancelled, pinBarcodeRequestID == requestID else { return }
-                showAlert(title: "条码识别失败", message: "无法识别该贴图中的二维码 / 条形码，请重试。")
+                showAlert(title: L10n.tr("common.barcodeFailedTitle"), message: L10n.tr("common.barcodeFailedDetail"))
             }
         }
     }
 
     func promptToOpenBarcodeURL(_ url: URL) {
         guard !isShowingModalAlert else {
-            statusBarController?.showTransientStatusTooltip("已复制链接，可直接在浏览器粘贴打开")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("pin.barcode.copiedLinkTip"))
             return
         }
         isShowingModalAlert = true
         defer { isShowingModalAlert = false }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "已复制链接"
+        alert.messageText = L10n.tr("pin.barcode.copiedLinkTitle")
         alert.informativeText = url.absoluteString
         alert.alertStyle = .informational
-        alert.addButton(withTitle: "打开链接")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L10n.tr("pin.barcode.openLink"))
+        alert.addButton(withTitle: L10n.tr("common.cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
             NSWorkspace.shared.open(url)
         }

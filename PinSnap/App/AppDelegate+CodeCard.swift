@@ -9,7 +9,7 @@ extension AppDelegate {
 
     func openCodeCardFromClipboardOrBlank() {
         guard canOpenCodeCard() else {
-            statusBarController?.showTransientStatusTooltip("已有截图进行中，请先完成或取消")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("common.captureInProgress"))
             return
         }
         delayedCaptureController.cancel()
@@ -51,7 +51,7 @@ extension AppDelegate {
 
     func openCodeCard(initialCode: String?, title: String?, language: CodeLanguage?) {
         guard canOpenCodeCard() else {
-            statusBarController?.showTransientStatusTooltip("已有截图进行中，请先完成或取消")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("common.captureInProgress"))
             return
         }
         delayedCaptureController.cancel()
@@ -62,7 +62,7 @@ extension AppDelegate {
     @discardableResult
     func openCodeCard(fromFileURL url: URL) async -> Bool {
         guard canOpenCodeCard() else {
-            statusBarController?.showTransientStatusTooltip("已有截图进行中，请先完成或取消")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("common.captureInProgress"))
             return false
         }
         delayedCaptureController.cancel()
@@ -74,16 +74,10 @@ extension AppDelegate {
             openCodeCard(initialCode: loaded.code, title: loaded.filename, language: loaded.detectedLanguage)
             return true
         case let .failure(error):
-            logger.info("拒绝载入源码文件: code=\(String(describing: error), privacy: .public)")
+            logger.info("Rejected source file load: code=\(String(describing: error), privacy: .public)")
             statusBarController?.showTransientStatusTooltip(error.userMessage)
             return false
         }
-    }
-
-    func cancelPendingCodeCardFileCopy() {
-        codeCardCopyRequestID &+= 1
-        codeCardCopyTask?.cancel()
-        codeCardCopyTask = nil
     }
 
     private func ensureCodeCardWindowController() -> CodeCardWindowController {
@@ -98,7 +92,7 @@ extension AppDelegate {
             Task { [weak self] in
                 let result = await imageSaveService.saveImageWithPanelAsync(image)
                 if case let .failed(message) = result {
-                    self?.showAlert(title: "保存失败", message: message)
+                    self?.showAlert(title: L10n.tr("common.saveFailedTitle"), message: message)
                 }
             }
         }
@@ -126,58 +120,55 @@ extension AppDelegate {
         }
         if pasteboardService.writeImage(image, pointSize: pointSize) {
             statusBarController?.showTransientStatusTooltip(
-                L10n.tr("codeCard.copied", fallback: "已复制代码卡片图像")
+                L10n.tr("codeCard.copied")
             )
+            autoSaveExportedImage(image)
         } else {
-            showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+            showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("common.clipboardWriteFailed"))
         }
     }
 
     private func copyCodeCardImageAsFile(_ image: CGImage) {
-        let expectedChangeCount = pasteboardService.changeCount
         codeCardCopyTask?.cancel()
         codeCardCopyRequestID &+= 1
         let requestID = codeCardCopyRequestID
-        codeCardCopyTask = Task { [weak self] in
+        let task = Task { [weak self] in
             guard let self else { return }
             defer {
                 if self.codeCardCopyRequestID == requestID {
                     self.codeCardCopyTask = nil
                 }
             }
-            guard let url = await pasteboardService.writeTemporaryPNGAsync(image) else {
-                if !Task.isCancelled, codeCardCopyRequestID == requestID {
-                    showAlert(title: "复制失败", message: "写入临时图像文件失败，请重试。")
+            let outcome = await captureManager.fileCopyService.copyAsFile(
+                image,
+                shouldCommit: { [weak self] in
+                    self?.captureManager.isCopyAsFileEnabled ?? false
                 }
-                return
-            }
-            guard !Task.isCancelled,
-                  codeCardCopyRequestID == requestID,
-                  captureManager.isCopyAsFileEnabled
-            else {
-                pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-                return
-            }
-            handleCodeCardFileCopyResult(
-                pasteboardService.writeImageFileURLIfUnchanged(url, expectedChangeCount: expectedChangeCount),
-                url: url
             )
+            guard !Task.isCancelled, codeCardCopyRequestID == requestID else { return }
+            switch outcome {
+            case .written:
+                statusBarController?.showTransientStatusTooltip(
+                    L10n.tr("codeCard.copied")
+                )
+                autoSaveExportedImage(image)
+            case .superseded:
+                statusBarController?.showTransientStatusTooltip(L10n.tr("codecard.copySuperseded"))
+            case .encodeFailed:
+                showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("codecard.tempFileWriteFailed"))
+            case .writeFailed:
+                showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("common.clipboardWriteFailed"))
+            case .cancelled:
+                break
+            }
         }
+        codeCardCopyTask = task
     }
 
-    private func handleCodeCardFileCopyResult(_ result: PasteboardFileWriteResult, url: URL) {
-        switch result {
-        case .written:
-            statusBarController?.showTransientStatusTooltip(
-                L10n.tr("codeCard.copied", fallback: "已复制代码卡片图像")
-            )
-        case .superseded:
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-            statusBarController?.showTransientStatusTooltip("剪贴板已更新，已取消旧复制")
-        case .failed:
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-            showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
-        }
+    func cancelPendingCodeCardFileCopy() {
+        codeCardCopyRequestID &+= 1
+        codeCardCopyTask?.cancel()
+        codeCardCopyTask = nil
     }
 
     private func pinCodeCardImage(_ image: CGImage, pointSize: CGSize, hasBakedShadow: Bool) {
@@ -195,7 +186,8 @@ extension AppDelegate {
         pinManager.cascadeIndex += 1
         pinManager.addPin(image: image, frame: frame, hasBakedShadow: hasBakedShadow)
         statusBarController?.showTransientStatusTooltip(
-            L10n.tr("codeCard.pinned", fallback: "已创建代码卡片贴图")
+            L10n.tr("codeCard.pinned")
         )
+        autoSaveExportedImage(image)
     }
 }

@@ -41,7 +41,7 @@ extension SelectionView {
             if selectionRect == nil {
                 handleMagnifierWASDKey(keyCode)
             } else {
-                showHint("WASD 微调仅在无选区时可用", duration: 1.2)
+                showHint(L10n.tr("selection.hint.wasdNoSelection"), duration: 1.2)
             }
         default:
             return false

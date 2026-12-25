@@ -14,19 +14,19 @@ enum CodeCardFileLoadError: Error, Equatable, Sendable {
     var userMessage: String {
         switch self {
         case .notFileURL:
-            L10n.tr("codeCard.fileError.notFileURL", fallback: "仅支持本地源码或文本文件")
+            L10n.tr("codeCard.fileError.notFileURL")
         case .symlinkRejected:
-            L10n.tr("codeCard.fileError.symlink", fallback: "安全限制：已拒绝读取符号链接文件")
+            L10n.tr("codeCard.fileError.symlink")
         case .notRegularFile:
-            L10n.tr("codeCard.fileError.notRegular", fallback: "仅支持常规文本文件")
+            L10n.tr("codeCard.fileError.notRegular")
         case .fileTooLarge:
-            L10n.tr("codeCard.fileError.tooLarge", fallback: "文件超过 256 KB 大小上限，未载入")
+            L10n.tr("codeCard.fileError.tooLarge")
         case .binaryFileRejected:
-            L10n.tr("codeCard.fileError.binary", fallback: "检测到二进制文件，已拒绝载入")
+            L10n.tr("codeCard.fileError.binary")
         case .invalidEncoding:
-            L10n.tr("codeCard.fileError.encoding", fallback: "仅支持 UTF-8 编码的文本文件")
+            L10n.tr("codeCard.fileError.encoding")
         case .unreadable:
-            L10n.tr("codeCard.fileError.unreadable", fallback: "无法读取文件，请确认文件存在且已授权访问")
+            L10n.tr("codeCard.fileError.unreadable")
         }
     }
 }

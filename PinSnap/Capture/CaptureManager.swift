@@ -31,6 +31,8 @@ final class CaptureManager {
     let barcodeService: BarcodeService
     let scrollCaptureCoordinator: ScrollCaptureCoordinator
     let imageSaveService: ImageSaveService
+    let fileCopyService: ImageFileCopyService
+    let exportPostProcessor: ExportPostProcessor
     let historyStore: CaptureHistoryStore
     let preferencesStore: CapturePreferencesStore?
 
@@ -50,7 +52,11 @@ final class CaptureManager {
     var quickSaveRequestID: UInt64 = 0
     var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
     var quickSaveHandler: (@MainActor (CGImage) async -> QuickSaveResult)?
-    var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
+    var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)? {
+        get { fileCopyService.temporaryPNGWriter }
+        set { fileCopyService.temporaryPNGWriter = newValue }
+    }
+
     var fileCopyTasks: [UInt64: Task<Void, Never>] = [:]
     var fileCopyRequestID: UInt64 = 0
     var ocrTask: Task<Void, Never>?
@@ -93,11 +99,15 @@ final class CaptureManager {
         self.imageSaveService = imageSaveService
         self.preferencesStore = preferencesStore
         self.historyStore = historyStore
+        let copyService = ImageFileCopyService(pasteboardService: pasteboardService)
+        fileCopyService = copyService
+        exportPostProcessor = ExportPostProcessor(imageSaveService: imageSaveService)
         scrollCaptureCoordinator = ScrollCaptureCoordinator(
             screenCaptureService: screenCaptureService,
             pasteboardService: pasteboardService,
             pinManager: pinManager,
-            imageSaveService: imageSaveService
+            imageSaveService: imageSaveService,
+            fileCopyService: copyService
         )
         scrollCaptureCoordinator.onStatusMessage = { [weak self] message in
             self?.onStatusMessage?(message)
@@ -119,7 +129,7 @@ final class CaptureManager {
     private func startCapture(autoOCR: Bool) {
         // 默认“忽略重复触发”：已有会话或正在异步截图时均不叠加会话。
         guard !hasActiveSession, !isCapturingTransition else {
-            logger.info("忽略重复截图触发")
+            logger.info("Ignored duplicate capture trigger")
             return
         }
         guard permissionService.isGranted else {
@@ -167,7 +177,7 @@ final class CaptureManager {
     private func resolveCaptureScreen() -> CaptureScreenSnapshot? {
         if let injected = screenSnapshotProvider {
             guard let snapshot = injected() else {
-                onCaptureError?("未找到可用显示器。")
+                onCaptureError?(L10n.tr("capture.error.noScreen"))
                 return nil
             }
             return snapshot
@@ -176,12 +186,12 @@ final class CaptureManager {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
             ?? NSScreen.main ?? NSScreen.screens.first
         else {
-            onCaptureError?("未找到可用显示器。")
+            onCaptureError?(L10n.tr("capture.error.noScreen"))
             return nil
         }
         guard let displayNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
         else {
-            onCaptureError?("无法识别当前显示器。")
+            onCaptureError?(L10n.tr("capture.error.unknownDisplay"))
             return nil
         }
         return CaptureScreenSnapshot(
@@ -225,38 +235,9 @@ final class CaptureManager {
             } catch {
                 guard !Task.isCancelled, captureRequestID == requestID else { return }
                 previousFrontmostApp = nil
-                logger.error("截图失败: \(error.localizedDescription, privacy: .public)")
-                onCaptureError?("截图失败，请确认屏幕录制权限已开启后重试。")
+                logger.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+                onCaptureError?(L10n.tr("capture.failed.permission"))
             }
-        }
-    }
-
-    func cancelActiveSession() {
-        captureRequestID &+= 1
-        captureTask?.cancel()
-        captureTask = nil
-        let hadCaptureSave = savePNGTask != nil || activeSession?.isSaveInProgress == true
-        savePNGRequestID &+= 1
-        savePNGTask?.cancel()
-        savePNGTask = nil
-        quickSaveRequestID &+= 1
-        quickSaveTask?.cancel()
-        quickSaveTask = nil
-        if hadCaptureSave {
-            imageSaveService.cancelActiveSave()
-        }
-        ocrRequestID &+= 1
-        ocrTask?.cancel()
-        ocrTask = nil
-        barcodeRequestID &+= 1
-        barcodeTask?.cancel()
-        barcodeTask = nil
-        isCapturingTransition = false
-        scrollCaptureCoordinator.cancel()
-        if let activeSession {
-            activeSession.finish(reason: .cancel)
-        } else {
-            previousFrontmostApp = nil
         }
     }
 
@@ -281,7 +262,7 @@ final class CaptureManager {
         }
         activeSession = session
         if pendingAutoOCR {
-            session.selectionView.showHint("框选区域后按 Enter 自动识别文字", duration: 2.0)
+            session.selectionView.showHint(L10n.tr("capture.autoOCR.hint"), duration: 2.0)
             session.selectionView.onConfirmCopy = { [weak self, weak session] in
                 guard let self, let session else { return }
                 handleOCR(from: session)

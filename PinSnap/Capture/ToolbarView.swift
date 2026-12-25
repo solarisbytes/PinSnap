@@ -149,20 +149,24 @@ final class ToolbarView: NSView {
         root.addArrangedSubview(stackView)
 
         let toolSpecs: [ToolSpec] = [
-            .init(tool: .select, symbol: "cursorarrow", tooltip: "选择 / 移动选区"),
-            .init(tool: .rectangle, symbol: "rectangle", tooltip: "矩形（按住 Shift 绘制正方形）"),
-            .init(tool: .roundedRectangle, symbol: "rectangle.roundedtop", tooltip: "圆角矩形（Shift 正方形）"),
-            .init(tool: .ellipse, symbol: "circle", tooltip: "椭圆（Shift 正圆）"),
-            .init(tool: .line, symbol: "line.diagonal", tooltip: "直线（Shift 吸附 45°）"),
-            .init(tool: .arrow, symbol: "arrow.up.right", tooltip: "箭头（Shift 吸附 45°）"),
-            .init(tool: .freehand, symbol: "pencil", tooltip: "画笔"),
-            .init(tool: .highlighter, symbol: "highlighter", tooltip: "荧光笔 / 高亮"),
-            .init(tool: .text, symbol: "textformat", tooltip: "文字"),
-            .init(tool: .stepCounter, symbol: "1.circle", tooltip: "序号标注"),
-            .init(tool: .magnifier, symbol: "magnifyingglass.circle", tooltip: "放大镜标注"),
-            .init(tool: .mosaic, symbol: "checkerboard.rectangle", tooltip: "马赛克"),
-            .init(tool: .blur, symbol: "aqi.medium", tooltip: "高斯模糊"),
-            .init(tool: .eraser, symbol: "eraser", tooltip: "橡皮擦（点击/划过删除标注）")
+            .init(tool: .select, symbol: "cursorarrow", tooltip: L10n.tr("toolbar.tool.select")),
+            .init(tool: .rectangle, symbol: "rectangle", tooltip: L10n.tr("toolbar.tool.rectangle")),
+            .init(
+                tool: .roundedRectangle,
+                symbol: "rectangle.roundedtop",
+                tooltip: L10n.tr("toolbar.tool.roundedRectangle")
+            ),
+            .init(tool: .ellipse, symbol: "circle", tooltip: L10n.tr("toolbar.tool.ellipse")),
+            .init(tool: .line, symbol: "line.diagonal", tooltip: L10n.tr("toolbar.tool.line")),
+            .init(tool: .arrow, symbol: "arrow.up.right", tooltip: L10n.tr("toolbar.tool.arrow")),
+            .init(tool: .freehand, symbol: "pencil", tooltip: L10n.tr("toolbar.tool.freehand")),
+            .init(tool: .highlighter, symbol: "highlighter", tooltip: L10n.tr("toolbar.tool.highlighter")),
+            .init(tool: .text, symbol: "textformat", tooltip: L10n.tr("toolbar.tool.text")),
+            .init(tool: .stepCounter, symbol: "1.circle", tooltip: L10n.tr("toolbar.tool.stepCounter")),
+            .init(tool: .magnifier, symbol: "magnifyingglass.circle", tooltip: L10n.tr("toolbar.tool.magnifier")),
+            .init(tool: .mosaic, symbol: "checkerboard.rectangle", tooltip: L10n.tr("toolbar.tool.mosaic")),
+            .init(tool: .blur, symbol: "aqi.medium", tooltip: L10n.tr("toolbar.tool.blur")),
+            .init(tool: .eraser, symbol: "eraser", tooltip: L10n.tr("toolbar.tool.eraser"))
         ]
         for spec in toolSpecs {
             let button = makeIconButton(symbol: spec.symbol, tooltip: spec.tooltip)
@@ -179,13 +183,13 @@ final class ToolbarView: NSView {
     }
 
     private func addHistoryAndSizeButtons() {
-        configureIconButton(undoButton, symbol: "arrow.uturn.backward", tooltip: "撤销 (⌘Z)")
+        configureIconButton(undoButton, symbol: "arrow.uturn.backward", tooltip: L10n.tr("toolbar.undo"))
         undoButton.target = self
         undoButton.action = #selector(undoClicked)
         undoButton.isEnabled = false
         stackView.addArrangedSubview(undoButton)
 
-        configureIconButton(redoButton, symbol: "arrow.uturn.forward", tooltip: "重做 (⇧⌘Z)")
+        configureIconButton(redoButton, symbol: "arrow.uturn.forward", tooltip: L10n.tr("toolbar.redo"))
         redoButton.target = self
         redoButton.action = #selector(redoClicked)
         redoButton.isEnabled = false
@@ -194,17 +198,21 @@ final class ToolbarView: NSView {
         guard mode == .capture else { return }
         stackView.addArrangedSubview(makeSeparator())
 
-        configureTextActionButton(aspectRatioButton, title: "自由", tooltip: "切换选区长宽比锁定")
+        configureTextActionButton(
+            aspectRatioButton,
+            title: L10n.tr("toolbar.aspect.free"),
+            tooltip: L10n.tr("toolbar.aspect.tooltip")
+        )
         aspectRatioButton.target = self
         aspectRatioButton.action = #selector(aspectRatioClicked)
         stackView.addArrangedSubview(aspectRatioButton)
 
-        configureTextActionButton(sizeUnitButton, title: "px", tooltip: "切换尺寸单位 px / pt (U)")
+        configureTextActionButton(sizeUnitButton, title: "px", tooltip: L10n.tr("toolbar.sizeUnit.tooltip"))
         sizeUnitButton.target = self
         sizeUnitButton.action = #selector(sizeUnitClicked)
         stackView.addArrangedSubview(sizeUnitButton)
 
-        configureIconButton(exactSizeButton, symbol: "ruler", tooltip: "输入精确尺寸 (⇧⌘E)")
+        configureIconButton(exactSizeButton, symbol: "ruler", tooltip: L10n.tr("toolbar.exactSize.tooltip"))
         exactSizeButton.target = self
         exactSizeButton.action = #selector(exactSizeClicked)
         stackView.addArrangedSubview(exactSizeButton)
@@ -212,26 +220,42 @@ final class ToolbarView: NSView {
 
     private func addActionButtons() {
         if mode == .capture {
-            addActionIcon(symbol: "text.viewfinder", tooltip: "识别文字 (OCR)", action: #selector(ocrClicked))
-            addActionIcon(symbol: "qrcode.viewfinder", tooltip: "识别二维码 / 条形码", action: #selector(barcodeClicked))
-            configureIconButton(exportStyleButton, symbol: "square.on.square.dashed", tooltip: "导出样式：圆角与阴影")
+            addActionIcon(
+                symbol: "text.viewfinder",
+                tooltip: L10n.tr("toolbar.ocr.tooltip"),
+                action: #selector(ocrClicked)
+            )
+            addActionIcon(
+                symbol: "qrcode.viewfinder",
+                tooltip: L10n.tr("toolbar.barcode.tooltip"),
+                action: #selector(barcodeClicked)
+            )
+            configureIconButton(
+                exportStyleButton,
+                symbol: "square.on.square.dashed",
+                tooltip: L10n.tr("toolbar.exportStyle.tooltip")
+            )
             exportStyleButton.target = self
             exportStyleButton.action = #selector(exportStyleClicked)
             stackView.addArrangedSubview(exportStyleButton)
             addActionIcon(
                 symbol: "rectangle.expand.vertical",
-                tooltip: "滚动长截图",
+                tooltip: L10n.tr("toolbar.scrollCapture.tooltip"),
                 action: #selector(scrollCaptureClicked)
             )
-            addActionIcon(symbol: "square.and.arrow.down", tooltip: "保存 PNG (⌘S)", action: #selector(saveClicked))
-            addActionIcon(symbol: "pin.fill", tooltip: "贴图 (F3)", action: #selector(pinClicked))
+            addActionIcon(
+                symbol: "square.and.arrow.down",
+                tooltip: L10n.tr("toolbar.save.tooltip"),
+                action: #selector(saveClicked)
+            )
+            addActionIcon(symbol: "pin.fill", tooltip: L10n.tr("toolbar.pin.tooltip"), action: #selector(pinClicked))
         }
         let cancelTip = mode == .pinAnnotation
-            ? L10n.tr("toolbar.cancelAnnotation", fallback: "取消标注 (Esc)")
-            : L10n.tr("toolbar.cancel", fallback: "取消 (Esc)")
+            ? L10n.tr("toolbar.cancelAnnotation")
+            : L10n.tr("toolbar.cancel")
         let doneTip = mode == .pinAnnotation
-            ? L10n.tr("toolbar.doneAnnotation", fallback: "应用标注 (Enter / Space)")
-            : L10n.tr("toolbar.done", fallback: "复制并完成 (Enter)")
+            ? L10n.tr("toolbar.doneAnnotation")
+            : L10n.tr("toolbar.done")
         addActionIcon(symbol: "xmark", tooltip: cancelTip, action: #selector(cancelClicked))
         let doneBtn = makeIconButton(symbol: "checkmark", tooltip: doneTip)
         doneBtn.contentTintColor = .systemGreen
@@ -245,32 +269,6 @@ final class ToolbarView: NSView {
         btn.target = self
         btn.action = action
         stackView.addArrangedSubview(btn)
-    }
-
-    func loadCustomPalette() {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.customPaletteDefaultsKey) ?? []
-        customPalette = saved.compactMap { ColorConversion.parseHex($0)?.color }.prefix(maxCustomColors).map(\.self)
-    }
-
-    func saveCustomPalette() {
-        UserDefaults.standard.set(customPalette.map(\.hexString), forKey: Self.customPaletteDefaultsKey)
-    }
-
-    func configureTextActionButton(_ button: NSButton, title: String, tooltip: String) {
-        button.bezelStyle = .regularSquare
-        button.isBordered = false
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 5
-        button.title = title
-        button.font = .systemFont(ofSize: 11, weight: .medium)
-        button.contentTintColor = .white
-        button.toolTip = tooltip
-        button.setAccessibilityLabel(tooltip)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(equalToConstant: 22),
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34)
-        ])
     }
 
     private func makeIconButton(symbol: String, tooltip: String) -> NSButton {
@@ -306,10 +304,6 @@ final class ToolbarView: NSView {
             view.heightAnchor.constraint(equalToConstant: 18)
         ])
         return view
-    }
-
-    func updateExportStyleButton() {
-        setToggleHighlight(exportStyleButton, active: isExportStyleEnabled)
     }
 
     static func preferredFrame(

@@ -3,27 +3,29 @@ import AppKit
 extension AppDelegate {
     func restoreAllMouseEvents() {
         let restoredCount = pinManager.restoreAllMouseEvents()
-        logger.info("恢复鼠标穿透交互完成，恢复贴图数量: \(restoredCount, privacy: .public)")
-        let tip = restoredCount > 0 ? "已恢复 \(restoredCount) 个贴图交互" : "没有需要恢复的穿透贴图"
+        logger.info("Restored mouse interaction; restored pins: \(restoredCount, privacy: .public)")
+        let tip = restoredCount > 0 ? L10n.format("pin.restoreMouse.restored", restoredCount) : L10n
+            .tr("pin.restoreMouse.none")
         statusBarController?.showTransientStatusTooltip(tip)
         statusBarController?.refreshMenu()
     }
 
     func toggleAllPinsVisibility() {
         guard !pinManager.items.isEmpty else {
-            statusBarController?.showTransientStatusTooltip("当前没有贴图")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("pin.none"))
             return
         }
         let hidden = pinManager.toggleAllPinsVisibility()
-        statusBarController?.showTransientStatusTooltip(hidden ? "已隐藏全部贴图" : "已显示全部贴图")
+        statusBarController?
+            .showTransientStatusTooltip(hidden ? L10n.tr("pin.visibility.hidden") : L10n.tr("pin.visibility.shown"))
         statusBarController?.refreshMenu()
     }
 
     func reopenLastClosedPin() {
         if pinManager.reopenLastClosedPin() != nil {
-            statusBarController?.showTransientStatusTooltip("已重新打开最近关闭的贴图")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("pin.reopen.success"))
         } else {
-            statusBarController?.showTransientStatusTooltip("没有可恢复的已关闭贴图")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("pin.reopen.none"))
         }
         statusBarController?.refreshMenu()
     }
@@ -32,15 +34,15 @@ extension AppDelegate {
         let count = pinManager.items.count
         guard count > 0 else { return }
         pinManager.closeAll(recordForReopen: true)
-        statusBarController?.showTransientStatusTooltip("已关闭 \(count) 个贴图")
+        statusBarController?.showTransientStatusTooltip(L10n.format("pin.closeAll.count", count))
         statusBarController?.refreshMenu()
     }
 
     func openWhiteboard(colorHex: String? = nil, width: Int? = nil, height: Int? = nil) {
         guard let screen = activeMouseScreen() else {
             showAlert(
-                title: L10n.tr("whiteboard.error.title", fallback: "白板贴图失败"),
-                message: L10n.tr("whiteboard.error.noScreen", fallback: "未找到可用显示器。")
+                title: L10n.tr("whiteboard.error.title"),
+                message: L10n.tr("whiteboard.error.noScreen")
             )
             return
         }
@@ -60,12 +62,12 @@ extension AppDelegate {
             guard let self else { return }
             switch result {
             case let .saved(url):
-                statusBarController?.showTransientStatusTooltip("已保存 \(url.lastPathComponent)")
+                statusBarController?.showTransientStatusTooltip(L10n.format("common.savedPath", url.lastPathComponent))
             case let .needsDirectorySelection(message):
                 statusBarController?.showTransientStatusTooltip(message)
                 openShortcutSettings(initialTab: .save)
             case let .failed(message):
-                showAlert(title: "保存失败", message: message)
+                showAlert(title: L10n.tr("common.saveFailedTitle"), message: message)
             }
         }
     }
@@ -74,7 +76,7 @@ extension AppDelegate {
         Task { [weak self] in
             guard let self else { return }
             guard let payload = await pasteboardService.readPinPayload() else {
-                let message = pasteboardService.lastReadErrorMessage ?? "剪贴板中没有可替换的内容"
+                let message = pasteboardService.lastReadErrorMessage ?? L10n.tr("pin.replace.none")
                 statusBarController?.showTransientStatusTooltip(message)
                 return
             }
@@ -91,7 +93,7 @@ extension AppDelegate {
             return
         }
         if captureManager.scrollCaptureCoordinator.isActive {
-            statusBarController?.showTransientStatusTooltip("长截图进行中，请先完成或取消")
+            statusBarController?.showTransientStatusTooltip(L10n.tr("pin.scrollCaptureBusy"))
             return
         }
         if captureManager.isCapturingTransition { return }
@@ -110,9 +112,9 @@ extension AppDelegate {
     private func createClipboardPinFromPasteboard() async {
         guard let payload = await pasteboardService.readPinPayload() else {
             if !Task.isCancelled {
-                let message = pasteboardService.lastReadErrorMessage ?? "剪贴板中没有可贴图的内容"
+                let message = pasteboardService.lastReadErrorMessage ?? L10n.tr("pin.clipboard.none")
                 statusBarController?.showTransientStatusTooltip(message)
-                logger.info("剪贴板为空、超限或不支持，未创建贴图")
+                logger.info("Clipboard empty, oversized, or unsupported; no pin created")
             }
             return
         }
@@ -122,5 +124,16 @@ extension AppDelegate {
               let screen = activeMouseScreen()
         else { return }
         pinManager.addClipboardPin(payload: payload, on: screen)
+        if case let .image(image) = payload {
+            autoSaveExportedImage(image)
+        }
+    }
+
+    func autoSaveExportedImage(_ image: CGImage) {
+        captureManager.exportPostProcessor.autoSaveIfNeeded(image) { [weak self] result in
+            self?.statusBarController?.showTransientStatusTooltip(
+                ExportPostProcessor.statusMessage(for: result)
+            )
+        }
     }
 }

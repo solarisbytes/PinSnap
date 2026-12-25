@@ -107,4 +107,31 @@ struct SettingsWindowTests {
         }
         return nil
     }
+
+    @Test("应用偏好 store 统一读取旧键、保存并钳制非法延时秒数")
+    func appPreferencesStoreReadsLegacyKeysAndClamps() throws {
+        let suiteName = "PinSnapTests.AppPreferences.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppPreferencesStore(defaults: defaults)
+        #expect(store.load() == AppPreferences())
+
+        defaults.set(false, forKey: "capture.magnifierEnabled")
+        defaults.set(true, forKey: "capture.windowSnappingEnabled")
+        defaults.set(true, forKey: "capture.copyAsFileEnabled")
+        defaults.set(99, forKey: "capture.delayedSeconds")
+        defaults.set(false, forKey: "pin.defaultShadowEnabled")
+        let loaded = store.load()
+        #expect(loaded.magnifierEnabled == false)
+        #expect(loaded.windowSnappingEnabled == true)
+        #expect(loaded.copyAsFileEnabled == true)
+        #expect(loaded.delayedCaptureSeconds == 15)
+        #expect(loaded.defaultPinShadowEnabled == false)
+
+        var updated = loaded
+        updated.delayedCaptureSeconds = 0
+        store.save(updated)
+        #expect(store.load().delayedCaptureSeconds == 1)
+    }
 }

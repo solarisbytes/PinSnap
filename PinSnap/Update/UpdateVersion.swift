@@ -148,11 +148,11 @@ enum UpdateValidationError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .manifestTooLarge: "更新清单体积超出安全限制"
-        case .malformedJSON: "更新信息格式无效"
-        case .invalidVersion: "更新版本号格式无效"
-        case .untrustedDownloadURL: "更新下载地址未通过安全校验"
-        case .invalidSHA256: "更新包校验值格式无效"
+        case .manifestTooLarge: L10n.tr("update.validation.manifestTooLarge")
+        case .malformedJSON: L10n.tr("update.validation.malformedJSON")
+        case .invalidVersion: L10n.tr("update.validation.invalidVersion")
+        case .untrustedDownloadURL: L10n.tr("update.validation.untrustedURL")
+        case .invalidSHA256: L10n.tr("update.validation.invalidSHA256")
         }
     }
 }

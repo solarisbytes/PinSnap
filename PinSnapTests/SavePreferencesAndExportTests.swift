@@ -250,6 +250,21 @@ struct SavePreferencesAndExportTests {
         #expect(store.hasDefaultDirectoryBookmark)
     }
 
+    @Test("旧保存面板目录书签不会被当作默认保存目录授权")
+    func legacyPanelBookmarkIsNotDefaultDirectoryAuthorization() throws {
+        let suiteName = "PinSnapTests.LegacyBookmark.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(Data("legacy-panel-bookmark".utf8), forKey: "save.lastDirectoryBookmark")
+
+        let store = SavePreferencesStore(defaults: defaults)
+        #expect(!store.hasDefaultDirectoryBookmark)
+        guard case .notConfigured = store.resolveAuthorizedDirectory() else {
+            Issue.record("旧面板书签不应被迁移为默认目录授权")
+            return
+        }
+    }
+
     @Test("保存面板结果路径不被静默改写，beforeCommit 失败不破坏已有文件")
     func panelURLAndFailedCommitPreserveExistingData() async throws {
         let suiteName = "PinSnapTests.PanelExactURL.\(UUID().uuidString)"

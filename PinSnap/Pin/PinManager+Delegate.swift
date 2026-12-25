@@ -41,11 +41,7 @@ extension PinManager {
         guard let item = items.first(where: { $0.window === window }),
               let image = exportableImage(for: item)
         else { return }
-        if let onSaveImage {
-            onSaveImage(image)
-        } else {
-            onSavePNG?(image)
-        }
+        onSaveImage?(image)
     }
 
     func pinWindowDidRequestQuickSave(_ window: PinWindow) {
@@ -60,7 +56,7 @@ extension PinManager {
               case let .image(cgImage) = item.content
         else { return }
         guard let rendered = RenderEngine.renderTransformed(image: cgImage, orientation: item.orientation) else {
-            item.window.showHUD("方向转换失败，请重试")
+            item.window.showHUD(L10n.tr("pin.orientation.failed"))
             return
         }
         onOCR?(rendered)
@@ -71,7 +67,7 @@ extension PinManager {
               case let .image(cgImage) = item.content
         else { return }
         guard let rendered = RenderEngine.renderTransformed(image: cgImage, orientation: item.orientation) else {
-            item.window.showHUD("方向转换失败，请重试")
+            item.window.showHUD(L10n.tr("pin.orientation.failed"))
             return
         }
         onBarcode?(rendered)
@@ -144,7 +140,11 @@ extension PinManager {
         let nextOrientation = item.orientation.flippedHorizontally()
         item.orientation = nextOrientation
         window.orientation = nextOrientation
-        window.showHUD(nextOrientation.isFlippedHorizontal ? "水平翻转" : "恢复水平方向")
+        window
+            .showHUD(
+                nextOrientation.isFlippedHorizontal ? L10n.tr("pin.flip.horizontal") : L10n
+                    .tr("pin.flip.horizontalRestored")
+            )
     }
 
     func pinWindowDidFlipVertical(_ window: PinWindow) {
@@ -155,7 +155,11 @@ extension PinManager {
         let nextOrientation = item.orientation.flippedVertically()
         item.orientation = nextOrientation
         window.orientation = nextOrientation
-        window.showHUD(nextOrientation.isFlippedVertical ? "垂直翻转" : "恢复垂直方向")
+        window
+            .showHUD(
+                nextOrientation.isFlippedVertical ? L10n.tr("pin.flip.vertical") : L10n
+                    .tr("pin.flip.verticalRestored")
+            )
     }
 
     func pinWindow(_ window: PinWindow, didZoomToScale scale: CGFloat, anchorInGlobal: CGPoint) {

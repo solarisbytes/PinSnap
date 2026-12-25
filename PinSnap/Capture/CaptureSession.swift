@@ -122,7 +122,7 @@ final class CaptureSession {
 
     func triggerSelectionAction(_ action: (CaptureSession) -> Void) {
         guard selectionView.hasValidSelection else {
-            selectionView.showHint("请先选择截图区域")
+            selectionView.showHint(L10n.tr("common.selectRegionFirst"))
             return
         }
         action(self)
@@ -149,9 +149,18 @@ final class CaptureSession {
         }
     }
 
+    var coordinateContext: SelectionCoordinateContext {
+        SelectionCoordinateContext(
+            screenFrame: screenFrame,
+            imagePixelSize: CGSize(width: image.width, height: image.height),
+            replayState: selectionView.replayState,
+            multiScreenLayout: multiScreenLayout
+        )
+    }
+
     func selectionGlobalRect() -> CGRect? {
         guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
-        let base = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: screenFrame)
+        let base = coordinateContext.globalRect(fromPrimaryLocal: local)
         let style = selectionView.activeExportStyle
         guard !style.isDefault else { return base }
         let pad = style.pointPadding()
@@ -165,47 +174,30 @@ final class CaptureSession {
 
     func croppedImage() -> CGImage? {
         guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
-        if let replay = selectionView.replayState {
-            let relativeSelection = CGRect(
-                x: local.minX - replay.baseRect.minX,
-                y: local.minY - replay.baseRect.minY,
-                width: local.width,
-                height: local.height
-            )
-            let baseImage = replay.entry.croppedBaseImage
-            let pixelRect = CoordinateConverter.pixelCropRect(
-                forLocalAppKit: relativeSelection,
-                screenSize: replay.baseRect.size,
-                imagePixelSize: CGSize(width: baseImage.width, height: baseImage.height)
-            )
+        let context = coordinateContext
+        if let replay = context.replayState {
             let relativeAnnotations = selectionView.annotations.map {
                 AnnotationEditing.translated($0, by: CGPoint(x: -replay.baseRect.minX, y: -replay.baseRect.minY))
             }
             return RenderEngine.render(
-                image: baseImage,
-                pixelRect: pixelRect,
+                image: replay.entry.croppedBaseImage,
+                pixelRect: context.pixelCropRect(for: local),
                 screenSize: replay.baseRect.size,
                 annotations: relativeAnnotations,
                 exportStyle: selectionView.activeExportStyle
             )
         }
-        if let layout = multiScreenLayout {
-            let globalRect = layout.globalRect(fromPrimaryLocal: local)
+        if let layout = context.multiScreenLayout {
             return MultiScreenStitcher.render(
-                selectionGlobalRect: globalRect,
+                selectionGlobalRect: context.globalRect(fromPrimaryLocal: local),
                 layout: layout,
                 annotationsInPrimaryLocal: selectionView.annotations,
                 exportStyle: selectionView.activeExportStyle
             )
         }
-        let pixelRect = CoordinateConverter.pixelCropRect(
-            forLocalAppKit: local,
-            screenSize: screenFrame.size,
-            imagePixelSize: CGSize(width: image.width, height: image.height)
-        )
         return RenderEngine.render(
             image: image,
-            pixelRect: pixelRect,
+            pixelRect: context.pixelCropRect(for: local),
             screenSize: screenFrame.size,
             annotations: selectionView.annotations,
             exportStyle: selectionView.activeExportStyle
@@ -223,7 +215,7 @@ final class CaptureSession {
         switch reason {
         case .copy, .pin, .scrollCapture:
             if !selectionView.hasValidSelection {
-                selectionView.showHint("请先选择截图区域")
+                selectionView.showHint(L10n.tr("common.selectRegionFirst"))
                 return false
             }
         case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG:

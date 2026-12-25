@@ -46,8 +46,8 @@ extension CaptureManager {
             } catch {
                 guard !Task.isCancelled, captureRequestID == requestID else { return }
                 previousFrontmostApp = nil
-                logger.error("跨屏截图失败: \(error.localizedDescription, privacy: .public)")
-                onCaptureError?("截图失败，请确认屏幕录制权限已开启后重试。")
+                logger.error("Multi-screen capture failed: \(error.localizedDescription, privacy: .public)")
+                onCaptureError?(L10n.tr("capture.failed.permission"))
             }
         }
     }

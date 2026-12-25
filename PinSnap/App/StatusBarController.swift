@@ -8,7 +8,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let toastController = StatusToastController()
     private var tooltipResetWorkItem: DispatchWorkItem?
     let baseStatusIcon: NSImage?
-    private var baseToolTip = "PinSnap 截图贴图"
+    private var baseToolTip = L10n.tr("app.defaultTooltip")
     var lastHasUpdateBadge: Bool?
     var lastBadgeIsDark: Bool?
     var lastAvailableUpdateVersion: String?
@@ -22,18 +22,22 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let captureOCRItem = NSMenuItem()
     private let recaptureCopyItem = NSMenuItem()
     private let recapturePinItem = NSMenuItem()
-    private let cancelCaptureItem = NSMenuItem(title: "取消当前截图", action: nil, keyEquivalent: "")
+    private let cancelCaptureItem = NSMenuItem(title: L10n.tr("menu.cancelCapture"), action: nil, keyEquivalent: "")
     private let togglePinsVisibilityItem = NSMenuItem()
     private let reopenClosedPinItem = NSMenuItem()
-    private let closeAllPinsItem = NSMenuItem(title: "关闭全部贴图", action: nil, keyEquivalent: "")
-    private let restoreMouseItem = NSMenuItem(title: "取消所有鼠标穿透", action: nil, keyEquivalent: "")
-    private let magnifierItem = NSMenuItem(title: "取色放大镜", action: nil, keyEquivalent: "")
-    private let snappingItem = NSMenuItem(title: "窗口自动吸附", action: nil, keyEquivalent: "")
-    private let copyAsFileItem = NSMenuItem(title: "复制截图为文件对象", action: nil, keyEquivalent: "")
+    private let closeAllPinsItem = NSMenuItem(title: L10n.tr("menu.pins.closeAll"), action: nil, keyEquivalent: "")
+    private let restoreMouseItem = NSMenuItem(title: L10n.tr("menu.pins.restoreMouse"), action: nil, keyEquivalent: "")
+    private let magnifierItem = NSMenuItem(title: L10n.tr("menu.magnifier"), action: nil, keyEquivalent: "")
+    private let snappingItem = NSMenuItem(title: L10n.tr("menu.snapping"), action: nil, keyEquivalent: "")
+    private let copyAsFileItem = NSMenuItem(title: L10n.tr("menu.copyAsFile"), action: nil, keyEquivalent: "")
     private let updateAvailableItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let currentVersionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let checkForUpdatesItem = NSMenuItem(title: "检查更新…", action: nil, keyEquivalent: "")
-    private let autoCheckUpdatesItem = NSMenuItem(title: "自动检查更新", action: nil, keyEquivalent: "")
+    private let checkForUpdatesItem = NSMenuItem(title: L10n.tr("menu.checkUpdates"), action: nil, keyEquivalent: "")
+    private let autoCheckUpdatesItem = NSMenuItem(
+        title: L10n.tr("menu.autoCheckUpdates"),
+        action: nil,
+        keyEquivalent: ""
+    )
     private let permissionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let shortcutSettingsItem = NSMenuItem(title: "", action: nil, keyEquivalent: ",")
     private let openSettingsItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -120,74 +124,74 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             statusItem.button?.toolTip = baseToolTip
         }
         permissionStatusItem.title = state.permissionGranted
-            ? L10n.tr("menu.permission.granted", fallback: "屏幕录制权限：已授权")
-            : L10n.tr("menu.permission.denied", fallback: "屏幕录制权限：未授权")
+            ? L10n.tr("menu.permission.granted")
+            : L10n.tr("menu.permission.denied")
     }
 
     private func refreshLocalizedPreferenceTitles() {
-        magnifierItem.title = L10n.tr("menu.magnifier", fallback: "取色放大镜")
-        snappingItem.title = L10n.tr("menu.snapping", fallback: "窗口自动吸附")
-        copyAsFileItem.title = L10n.tr("menu.copyAsFile", fallback: "复制截图为文件对象")
-        shortcutSettingsItem.title = L10n.tr("menu.preferences", fallback: "偏好设置…")
-        autoCheckUpdatesItem.title = L10n.tr("menu.autoCheckUpdates", fallback: "自动检查更新")
-        openSettingsItem.title = L10n.tr("menu.permission.openSettings", fallback: "打开系统设置（屏幕录制）")
-        checkPermissionItem.title = L10n.tr("menu.permission.recheck", fallback: "重新检查权限")
-        quitItem.title = L10n.tr("menu.quit", fallback: "退出 PinSnap")
+        magnifierItem.title = L10n.tr("menu.magnifier")
+        snappingItem.title = L10n.tr("menu.snapping")
+        copyAsFileItem.title = L10n.tr("menu.copyAsFile")
+        shortcutSettingsItem.title = L10n.tr("menu.preferences")
+        autoCheckUpdatesItem.title = L10n.tr("menu.autoCheckUpdates")
+        openSettingsItem.title = L10n.tr("menu.permission.openSettings")
+        checkPermissionItem.title = L10n.tr("menu.permission.recheck")
+        quitItem.title = L10n.tr("menu.quit")
     }
 
     private func refreshCaptureMenuItems(state: StatusMenuState) {
-        captureItem.title = menuTitle(base: L10n.tr("menu.capture", fallback: "截图"), action: .capture, state: state)
+        captureItem.title = menuTitle(base: L10n.tr("menu.capture"), action: .capture, state: state)
         if state.isDelayedCaptureCountingDown {
-            delayedCaptureItem.title = L10n.tr("menu.delayedCapture.cancel", fallback: "取消延时截图")
+            delayedCaptureItem.title = L10n.tr("menu.delayedCapture.cancel")
             delayedCaptureItem.submenu = nil
             delayedCaptureItem.action = #selector(cancelDelayedCaptureClicked)
             delayedCaptureItem.target = self
         } else {
-            let base = L10n.format("menu.delayedCapture", fallback: "延时截图 (%d 秒)", state.delayedCaptureSeconds)
+            let base = L10n.format("menu.delayedCapture", state.delayedCaptureSeconds)
             delayedCaptureItem.title = menuTitle(base: base, action: .delayedCapture, state: state)
             delayedCaptureItem.action = #selector(delayedCaptureDefaultClicked)
             delayedCaptureItem.target = self
             delayedCaptureItem.submenu = makeDelayedCaptureSubmenu(defaultSeconds: state.delayedCaptureSeconds)
         }
-        pinItem.title = menuTitle(base: L10n.tr("menu.pin", fallback: "贴图"), action: .pin, state: state)
+        pinItem.title = menuTitle(base: L10n.tr("menu.pin"), action: .pin, state: state)
         whiteboardItem.title = menuTitle(
-            base: L10n.tr("menu.whiteboard", fallback: "新建白板贴图"),
+            base: L10n.tr("menu.whiteboard"),
             action: .openWhiteboard,
             state: state
         )
         let codeCardBase = state.hasClipboardTextForCodeCard
-            ? L10n.tr("menu.codeCard.clipboard", fallback: "新建代码卡片（从剪贴板）")
-            : L10n.tr("menu.codeCard", fallback: "新建代码卡片")
+            ? L10n.tr("menu.codeCard.clipboard")
+            : L10n.tr("menu.codeCard")
         codeCardItem.title = menuTitle(base: codeCardBase, action: .openCodeCard, state: state)
         captureOCRItem.title = menuTitle(
-            base: L10n.tr("menu.captureOCR", fallback: "截图并识别文字"),
+            base: L10n.tr("menu.captureOCR"),
             action: .captureOCR,
             state: state
         )
-        let copyBase = L10n.tr("menu.recaptureCopy", fallback: "刷新上次选区并复制")
-        let pinBase = L10n.tr("menu.recapturePin", fallback: "刷新上次选区并贴图")
+        let copyBase = L10n.tr("menu.recaptureCopy")
+        let pinBase = L10n.tr("menu.recapturePin")
         recaptureCopyItem.title = menuTitle(base: copyBase, action: .captureLastRegionCopy, state: state)
         recapturePinItem.title = menuTitle(base: pinBase, action: .captureLastRegionPin, state: state)
-        cancelCaptureItem.title = L10n.tr("menu.cancelCapture", fallback: "取消当前截图")
+        cancelCaptureItem.title = L10n.tr("menu.cancelCapture")
         cancelCaptureItem.isEnabled = state.hasActiveSession
     }
 
     private func refreshPinMenuItems(state: StatusMenuState) {
         let visibilityBase = state.arePinsHidden
-            ? L10n.tr("menu.pins.showAll", fallback: "显示全部贴图")
-            : L10n.tr("menu.pins.hideAll", fallback: "隐藏全部贴图")
+            ? L10n.tr("menu.pins.showAll")
+            : L10n.tr("menu.pins.hideAll")
         togglePinsVisibilityItem.title = menuTitle(base: visibilityBase, action: .togglePinsVisibility, state: state)
         togglePinsVisibilityItem.isEnabled = state.pinCount > 0
-        let reopenBase = L10n.tr("menu.pins.reopen", fallback: "重新打开最近关闭的贴图")
+        let reopenBase = L10n.tr("menu.pins.reopen")
         reopenClosedPinItem.title = menuTitle(base: reopenBase, action: .reopenLastClosedPin, state: state)
         reopenClosedPinItem.isEnabled = state.canReopenClosedPin
         closeAllPinsItem.title = state.pinCount > 0
-            ? L10n.format("menu.pins.closeAll.count", fallback: "关闭全部贴图 (%d)", state.pinCount)
-            : L10n.tr("menu.pins.closeAll", fallback: "关闭全部贴图")
+            ? L10n.format("menu.pins.closeAll.count", state.pinCount)
+            : L10n.tr("menu.pins.closeAll")
         closeAllPinsItem.isEnabled = state.pinCount > 0
         let restoreBase = state.mouseTransparentCount > 0
-            ? L10n.format("menu.pins.restoreMouse.count", fallback: "取消所有鼠标穿透 (%d)", state.mouseTransparentCount)
-            : L10n.tr("menu.pins.restoreMouse", fallback: "取消所有鼠标穿透")
+            ? L10n.format("menu.pins.restoreMouse.count", state.mouseTransparentCount)
+            : L10n.tr("menu.pins.restoreMouse")
         restoreMouseItem.title = menuTitle(base: restoreBase, action: .restoreAllMouseEvents, state: state)
     }
 
@@ -219,8 +223,8 @@ extension StatusBarController {
         autoCheckUpdatesItem.state = state.autoCheckUpdatesEnabled ? .on : .off
         autoCheckUpdatesItem.isEnabled = !state.isUpdateInstalling
         checkForUpdatesItem.title = state.isCheckingUpdate
-            ? L10n.tr("menu.checkingUpdates", fallback: "正在检查更新…")
-            : L10n.tr("menu.checkUpdates", fallback: "检查更新…")
+            ? L10n.tr("menu.checkingUpdates")
+            : L10n.tr("menu.checkUpdates")
         checkForUpdatesItem.isEnabled = !state.isCheckingUpdate && !state.isUpdateInstalling
         currentVersionItem.title = Self.versionMenuTitle(
             currentVersion: state.currentVersion,
@@ -279,7 +283,7 @@ extension StatusBarController {
     private func makeDelayedCaptureSubmenu(defaultSeconds: Int) -> NSMenu {
         let submenu = NSMenu()
         let defaultItem = NSMenuItem(
-            title: L10n.format("menu.delayedCapture.default", fallback: "默认（%d 秒）", defaultSeconds),
+            title: L10n.format("menu.delayedCapture.default", defaultSeconds),
             action: #selector(delayedCaptureDefaultClicked),
             keyEquivalent: ""
         )
@@ -288,7 +292,7 @@ extension StatusBarController {
         submenu.addItem(.separator())
         for seconds in [3, 5, 10] {
             let item = NSMenuItem(
-                title: L10n.format("menu.delayedCapture.seconds", fallback: "%d 秒后截图", seconds),
+                title: L10n.format("menu.delayedCapture.seconds", seconds),
                 action: #selector(delayedCapturePresetClicked(_:)),
                 keyEquivalent: ""
             )

@@ -5,7 +5,7 @@ final class SettingsCapturePinTabView: NSView {
     private let delayField = NSTextField(string: "3")
     private let delayStepper = NSStepper()
     private let defaultShadowCheckbox = NSButton(
-        checkboxWithTitle: "新贴图默认启用窗口投影（已含导出阴影的贴图自动避免双层阴影）",
+        checkboxWithTitle: L10n.tr("settings.capturePin.defaultShadow"),
         target: nil,
         action: nil
     )
@@ -86,7 +86,7 @@ final class SettingsCapturePinTabView: NSView {
 
         stack.addArrangedSubview(buildDelayRow())
         let delayNote = NSTextField(
-            wrappingLabelWithString: "延时截图倒计时期间按 Esc 或点击菜单可随时取消；截屏时自动排除倒计时浮层。"
+            wrappingLabelWithString: L10n.tr("settings.capturePin.delayedNote")
         )
         delayNote.font = .systemFont(ofSize: 11)
         delayNote.textColor = .secondaryLabelColor
@@ -95,7 +95,7 @@ final class SettingsCapturePinTabView: NSView {
         stack.addArrangedSubview(defaultShadowCheckbox)
         stack.addArrangedSubview(buildWhiteboardRow())
 
-        let ignoreTitle = NSTextField(labelWithString: "忽略热键的应用 Bundle ID（每行一个）：")
+        let ignoreTitle = NSTextField(labelWithString: L10n.tr("settings.capturePin.ignoredBundleIDs"))
         ignoreTitle.font = .systemFont(ofSize: 12, weight: .medium)
         stack.addArrangedSubview(ignoreTitle)
 
@@ -126,12 +126,12 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     private func buildWhiteboardRow() -> NSStackView {
-        let bgLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.preset", fallback: "白板默认底色："))
+        let bgLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.preset"))
         bgLabel.font = .systemFont(ofSize: 12, weight: .medium)
         for preset in WhiteboardBackgroundPreset.allCases {
             whiteboardBgPopUp.addItem(withTitle: preset.displayTitle)
         }
-        let sizeLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.size", fallback: "白板默认尺寸："))
+        let sizeLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.size"))
         sizeLabel.font = .systemFont(ofSize: 12, weight: .medium)
         let timesLabel = NSTextField(labelWithString: "×")
         whiteboardWidthField.alignment = .center
@@ -151,7 +151,7 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     private func buildDelayRow() -> NSStackView {
-        let label = NSTextField(labelWithString: "默认延时截图秒数：")
+        let label = NSTextField(labelWithString: L10n.tr("settings.capturePin.delayedSeconds"))
         label.font = .systemFont(ofSize: 12, weight: .medium)
 
         delayField.alignment = .center
@@ -167,9 +167,9 @@ final class SettingsCapturePinTabView: NSView {
         delayStepper.target = self
         delayStepper.action = #selector(delayStepperChanged)
 
-        let preset3 = makePresetButton(title: "3 秒", tag: 3)
-        let preset5 = makePresetButton(title: "5 秒", tag: 5)
-        let unitLabel = NSTextField(labelWithString: "秒（1–15）")
+        let preset3 = makePresetButton(title: L10n.tr("settings.capturePin.delayedSeconds.3"), tag: 3)
+        let preset5 = makePresetButton(title: L10n.tr("settings.capturePin.delayedSeconds.5"), tag: 5)
+        let unitLabel = NSTextField(labelWithString: L10n.tr("settings.capturePin.delayedSeconds.custom"))
         unitLabel.font = .systemFont(ofSize: 11)
         unitLabel.textColor = .secondaryLabelColor
 

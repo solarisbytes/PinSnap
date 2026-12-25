@@ -56,29 +56,7 @@ extension SelectionView {
     }
 
     func drawAnnotationSelection(for item: AnnotationItem) {
-        let bounds = AnnotationEditing.boundingRect(for: item)
-        guard !bounds.isNull else { return }
-        let dashPath = NSBezierPath(rect: bounds.insetBy(dx: -3, dy: -3))
-        dashPath.lineWidth = 1.5
-        dashPath.setLineDash([4, 3], count: 2, phase: 0)
-        NSColor.controlAccentColor.setStroke()
-        dashPath.stroke()
-
-        for entry in AnnotationEditing.handles(for: item) {
-            let radius: CGFloat = 4.5
-            let handleRect = CGRect(
-                x: entry.point.x - radius,
-                y: entry.point.y - radius,
-                width: radius * 2,
-                height: radius * 2
-            )
-            let oval = NSBezierPath(ovalIn: handleRect)
-            NSColor.white.setFill()
-            NSColor.controlAccentColor.setStroke()
-            oval.lineWidth = 1.5
-            oval.fill()
-            oval.stroke()
-        }
+        AnnotationEditing.drawSelectionOverlay(for: item)
     }
 
     func updateCursor(for point: CGPoint) {
@@ -199,111 +177,16 @@ extension SelectionView {
         points: [CGPoint],
         isShiftPressed: Bool = false
     ) -> AnnotationItem? {
-        let kind = makeAnnotationKind(
-            tool: tool,
-            start: start,
-            end: end,
-            points: points,
-            isShiftPressed: isShiftPressed
-        )
-        return kind.map {
-            let itemOpacity = tool == .highlighter ? activeHighlighterOpacity : (tool.usesOpacity ? activeOpacity : 1.0)
-            return AnnotationItem(
-                kind: $0,
-                color: activeColor,
-                lineWidth: activeLineWidth,
-                opacity: itemOpacity,
-                lineStyle: activeLineStyle,
-                arrowStyle: activeArrowStyle,
-                textStyle: tool == .text ? currentTextStyle() : .none,
-                isFilled: tool.usesFillMode ? activeShapeFilled : false
-            )
-        }
-    }
-
-    private func makeAnnotationKind(
-        tool: AnnotationTool,
-        start: CGPoint,
-        end: CGPoint,
-        points: [CGPoint],
-        isShiftPressed: Bool
-    ) -> AnnotationKind? {
-        let activeBounds = interactionBounds
-        let rect = SelectionGeometry.constrainedRect(
-            from: start,
-            to: end,
-            in: activeBounds,
-            lockSquare: isShiftPressed && tool.usesFillMode
-        )
-        let validRect = rect.width >= 2 && rect.height >= 2
-        switch tool {
-        case .select, .text, .stepCounter, .eraser: return nil
-        case .rectangle: return validRect ? .rectangle(rect: rect) : nil
-        case .roundedRectangle:
-            return validRect ? .roundedRectangle(
-                rect: rect,
-                cornerRadius: AnnotationEditing.defaultRoundedCornerRadius
-            ) : nil
-        case .ellipse: return validRect ? .ellipse(rect: rect) : nil
-        case .mosaic: return validRect ? .mosaic(rect: rect) : nil
-        case .blur: return validRect ? .blur(rect: rect) : nil
-        case .line, .arrow:
-            return makeLinearAnnotationKind(tool: tool, start: start, end: end, snapAngles: isShiftPressed)
-        case .freehand, .highlighter:
-            let clamped = points.map { SelectionGeometry.clamp(point: $0, to: activeBounds) }
-            guard clamped.count >= 2 else { return nil }
-            return tool == .highlighter ? .highlighter(points: clamped) : .freehand(points: clamped)
-        case .magnifier: return makeMagnifierKind(from: rect)
-        }
-    }
-
-    private func makeLinearAnnotationKind(
-        tool: AnnotationTool,
-        start: CGPoint,
-        end: CGPoint,
-        snapAngles: Bool
-    ) -> AnnotationKind? {
-        let clampedStart = SelectionGeometry.clamp(point: start, to: interactionBounds)
-        let clampedEnd = SelectionGeometry.constrainedLineEnd(
-            from: clampedStart,
-            to: end,
-            in: interactionBounds,
-            snapAngles: snapAngles
-        )
-        guard hypot(clampedEnd.x - clampedStart.x, clampedEnd.y - clampedStart.y) >= 4 else { return nil }
-        return tool == .line ? .line(start: clampedStart, end: clampedEnd) : .arrow(
-            start: clampedStart,
-            end: clampedEnd
-        )
-    }
-
-    private func makeMagnifierKind(from rect: CGRect) -> AnnotationKind? {
-        let activeBounds = interactionBounds
-        guard rect.width >= 10, rect.height >= 10 else { return nil }
-        let requestedFactor = min(max(activeMagnifierFactor, 1.5), 4.0)
-        let maxW = min(260, activeBounds.width * 0.45)
-        let maxH = min(260, activeBounds.height * 0.45)
-        let maxUniformFactor = min(maxW / rect.width, maxH / rect.height)
-        let minUniformFactor = max(60 / rect.width, 60 / rect.height)
-        let effectiveFactor = max(min(requestedFactor, maxUniformFactor), min(minUniformFactor, maxUniformFactor))
-        let targetWidth = rect.width * effectiveFactor
-        let targetHeight = rect.height * effectiveFactor
-        let candidateX = rect.maxX + 16
-        let originX = candidateX + targetWidth <= activeBounds.maxX - 8
-            ? candidateX
-            : max(activeBounds.minX + 8, rect.minX - 16 - targetWidth)
-        let originY = min(
-            max(rect.midY - targetHeight / 2, activeBounds.minY + 8),
-            activeBounds.maxY - targetHeight - 8
-        )
-        let targetRect = CGRect(x: originX, y: originY, width: targetWidth, height: targetHeight)
-        return .magnifier(
-            sourceRect: rect,
-            targetRect: targetRect,
-            magnification: effectiveFactor,
-            shape: activeMagnifierShape,
-            showBorder: true,
-            showConnector: activeMagnifierConnectorEnabled
+        AnnotationEditing.makeAnnotationItem(
+            AnnotationDraftInput(
+                tool: tool,
+                start: start,
+                end: end,
+                points: points,
+                isShiftPressed: isShiftPressed
+            ),
+            state: annotationState,
+            in: interactionBounds
         )
     }
 
@@ -371,28 +254,10 @@ extension SelectionView {
     }
 
     private func singlePixelStep(multiplier: CGFloat) -> CGSize {
-        let usesSelectionScale = multiScreenLayout != nil && replayState == nil && hasValidSelection
-        let reference: (screen: CGSize, pixels: CGSize) = if usesSelectionScale, let local = selectionRect {
-            (local.size, pixelCropSize)
-        } else if let replay = replayState {
-            (
-                replay.baseRect.size,
-                CGSize(width: replay.entry.croppedBaseImage.width, height: replay.entry.croppedBaseImage.height)
-            )
-        } else {
-            (screenSize, imagePixelSize)
-        }
-        return CGSize(
-            width: CoordinateConverter.pointDelta(
-                forPixelDelta: multiplier,
-                imagePixels: reference.pixels.width,
-                screenPoints: reference.screen.width
-            ),
-            height: CoordinateConverter.pointDelta(
-                forPixelDelta: multiplier,
-                imagePixels: reference.pixels.height,
-                screenPoints: reference.screen.height
-            )
+        coordinateContext.pointDelta(
+            forPixelDelta: multiplier,
+            selection: selectionRect,
+            selectionIsValid: hasValidSelection
         )
     }
 }

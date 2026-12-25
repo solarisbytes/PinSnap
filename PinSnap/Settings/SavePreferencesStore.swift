@@ -210,7 +210,7 @@ enum SaveDirectoryError: LocalizedError {
     case invalidDirectory
 
     var errorDescription: String? {
-        "所选路径不是有效的本地目录。"
+        L10n.tr("save.error.invalidDirectoryChoice")
     }
 }
 
@@ -327,18 +327,18 @@ final class SavePreferencesStore {
         }
         guard let resolved = try? bookmarkResolver(data) else {
             clearDefaultDirectoryBookmark()
-            return .staleOrInvalid("默认保存目录授权已失效，请重新选择目录。")
+            return .staleOrInvalid(L10n.tr("save.error.bookmarkStale"))
         }
         let url = resolved.url
         let started = accessStarter(url)
         guard started else {
             clearDefaultDirectoryBookmark()
-            return .staleOrInvalid("无法访问默认保存目录，请重新授权。")
+            return .staleOrInvalid(L10n.tr("save.error.bookmarkAccessDenied"))
         }
         guard Self.isValidNonSymlinkDirectory(url) else {
             accessStopper(url)
             clearDefaultDirectoryBookmark()
-            return .staleOrInvalid("默认保存目录已不存在或无效，请重新选择目录。")
+            return .staleOrInvalid(L10n.tr("save.error.bookmarkMissing"))
         }
         if resolved.isStale, let refreshed = try? bookmarkCreator(url) {
             defaults.set(refreshed, forKey: Key.defaultDirectoryBookmark)

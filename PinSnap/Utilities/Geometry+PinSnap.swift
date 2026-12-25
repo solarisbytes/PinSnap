@@ -28,7 +28,7 @@ enum SelectionAspectRatio: String, CaseIterable, Sendable {
 
     var displayTitle: String {
         switch self {
-        case .free: "自由"
+        case .free: L10n.tr("toolbar.aspect.free")
         case .square: "1:1"
         case .fourThree: "4:3"
         case .sixteenNine: "16:9"
