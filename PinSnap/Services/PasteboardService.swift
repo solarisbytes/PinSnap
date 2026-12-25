@@ -146,14 +146,40 @@ enum PasteboardPinPayload {
     case text(String)
 }
 
+enum PasteboardImageReadError: Error, Equatable {
+    case tooLarge
+    case undecodable
+}
+
+enum PasteboardFileWriteResult {
+    case written
+    case superseded
+    case failed
+}
+
 @MainActor
 final class PasteboardService {
-    private let pasteboard: NSPasteboard
-    let tempFileStore: TempScreenshotFileStore
+    /// 限制不可信剪贴板图像的解码像素与输入字节预算，避免解压炸弹卡死主线程或 OOM。
+    nonisolated static let maxImagePixelCount = 40_000_000
+    nonisolated static let maxImageDimension = 32768
+    nonisolated static let maxImageDataByteCount = 128 * 1024 * 1024
+    nonisolated static let maxTextByteCount = 48 * 1024
 
-    init(pasteboard: NSPasteboard = .general, tempFileStore: TempScreenshotFileStore = TempScreenshotFileStore()) {
+    private let pasteboard: NSPasteboard
+    private let changeCountProvider: (() -> Int)?
+    let tempFileStore: TempScreenshotFileStore
+    private(set) var lastReadErrorMessage: String?
+
+    var changeCount: Int { changeCountProvider?() ?? pasteboard.changeCount }
+
+    init(
+        pasteboard: NSPasteboard = .general,
+        tempFileStore: TempScreenshotFileStore = TempScreenshotFileStore(),
+        changeCountProvider: (() -> Int)? = nil
+    ) {
         self.pasteboard = pasteboard
         self.tempFileStore = tempFileStore
+        self.changeCountProvider = changeCountProvider
     }
 
     /// 写入图像，NSImage 的 size 使用屏幕 point 尺寸，保证粘贴到预览等应用时物理尺寸正常。
@@ -167,30 +193,23 @@ final class PasteboardService {
         return pasteboard.writeObjects([nsImage])
     }
 
-    /// 将渲染后的 PNG 写入临时目录并复制 file:// URL 到剪贴板，便于粘贴至 Finder 或聊天工具。
-    @discardableResult
-    func writeImageAsFileURL(_ image: CGImage) -> Bool {
-        guard image.width > 0, image.height > 0,
-              let url = tempFileStore.writeTemporaryPNG(image)
-        else {
-            return false
-        }
-        pasteboard.clearContents()
-        return pasteboard.writeObjects([url as NSURL])
-    }
-
     /// 异步将 PNG 编码写入临时目录并返回文件 URL；此步骤绝不触碰剪贴板，便于取消后安全丢弃结果。
     func writeTemporaryPNGAsync(_ image: CGImage) async -> URL? {
         guard image.width > 0, image.height > 0, !Task.isCancelled else { return nil }
         let directoryURL = tempFileStore.directoryURL
         let maxRetained = tempFileStore.maxRetainedFiles
-        let url = await Task.detached(priority: .userInitiated) {
+        let writerTask = Task.detached(priority: .userInitiated) {
             TempScreenshotFileStore.writeTemporaryPNG(
                 image,
                 directoryURL: directoryURL,
                 maxRetainedFiles: maxRetained
             )
-        }.value
+        }
+        let url = await withTaskCancellationHandler {
+            await writerTask.value
+        } onCancel: {
+            writerTask.cancel()
+        }
         if Task.isCancelled, let url {
             tempFileStore.removeTemporaryPNG(at: url)
             return nil
@@ -198,11 +217,15 @@ final class PasteboardService {
         return url
     }
 
-    /// 在主线程将已生成的临时 PNG 文件 URL 写入剪贴板。
+    /// 仅在剪贴板自后台编码开始后未被修改时写入文件 URL，避免迟到结果覆盖更新内容。
     @discardableResult
-    func writeImageFileURL(_ url: URL) -> Bool {
+    func writeImageFileURLIfUnchanged(
+        _ url: URL,
+        expectedChangeCount: Int
+    ) -> PasteboardFileWriteResult {
+        guard changeCount == expectedChangeCount else { return .superseded }
         pasteboard.clearContents()
-        return pasteboard.writeObjects([url as NSURL])
+        return pasteboard.writeObjects([url as NSURL]) ? .written : .failed
     }
 
     /// 写入纯文本（取色 HEX、OCR 结果、文本卡片复制）。
@@ -214,11 +237,22 @@ final class PasteboardService {
     }
 
     /// 按优先级读取剪贴板内容：图像 → 合法颜色 hex 文本 → 普通纯文本 → nil。
-    func readPinPayload() -> PasteboardPinPayload? {
-        if let cgImage = readImage() {
-            return .image(cgImage)
-        }
-        if let string = pasteboard.string(forType: .string) {
+    /// 依次按需获取图像表示（避免同时物化 PNG 与大 TIFF）；文本先检查原始字节数再解码字符串。
+    func readPinPayload() async -> PasteboardPinPayload? {
+        lastReadErrorMessage = nil
+        let imageResult = await readFirstValidImage()
+        if let image = imageResult.image { return .image(image) }
+        if Task.isCancelled { return nil }
+
+        if let textData = pasteboard.data(forType: .string) {
+            guard textData.count <= Self.maxTextByteCount else {
+                lastReadErrorMessage = "剪贴板文本过长（超过 \(Self.maxTextByteCount / 1024) KB），未创建贴图"
+                return nil
+            }
+            guard let string = String(data: textData, encoding: .utf8) else {
+                lastReadErrorMessage = "剪贴板文本编码无法识别，未创建贴图"
+                return nil
+            }
             let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
             if let parsed = ColorConversion.parseHex(trimmed) {
@@ -226,20 +260,91 @@ final class PasteboardService {
             }
             return .text(string)
         }
+        lastReadErrorMessage = imageResult.failureMessage
         return nil
     }
 
-    private func readImage() -> CGImage? {
-        if let data = pasteboard.data(forType: .png), let image = NSImage(data: data) {
-            return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    private func readFirstValidImage() async -> (image: CGImage?, failureMessage: String?) {
+        var lastFailure: String?
+        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+            guard let data = pasteboard.data(forType: type) else { continue }
+            let result = await decodeImageRepresentation(data, isPNG: type == .png)
+            if Task.isCancelled { return (nil, nil) }
+            if let image = result.image { return (image, nil) }
+            lastFailure = result.failureMessage
         }
-        if let data = pasteboard.data(forType: .tiff), let image = NSImage(data: data) {
-            return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        return (nil, lastFailure)
+    }
+
+    private func decodeImageRepresentation(
+        _ data: Data,
+        isPNG: Bool
+    ) async -> (image: CGImage?, failureMessage: String?) {
+        do {
+            let image = try await Task.detached(priority: .userInitiated) {
+                try Self.decodeImage(
+                    pngData: isPNG ? data : nil,
+                    tiffData: isPNG ? nil : data
+                )
+            }.value
+            return (image, nil)
+        } catch PasteboardImageReadError.tooLarge {
+            return (nil, "剪贴板图像尺寸过大，未创建贴图（已限制像素与数据大小）")
+        } catch {
+            return (nil, "剪贴板图像无法解码，未创建贴图")
         }
-        let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage]
-        if let first = images?.first {
-            return first.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
+    nonisolated static func decodeImage(
+        pngData: Data?,
+        tiffData: Data?,
+        maxPixelCount: Int = maxImagePixelCount,
+        maxDimension: Int = maxImageDimension
+    ) throws -> CGImage {
+        for data in [pngData, tiffData].compactMap(\.self) where !data.isEmpty {
+            do {
+                return try decodeSingleImageData(
+                    data,
+                    maxPixelCount: maxPixelCount,
+                    maxDimension: maxDimension
+                )
+            } catch PasteboardImageReadError.undecodable {
+                continue
+            }
         }
-        return nil
+        throw PasteboardImageReadError.undecodable
+    }
+
+    private nonisolated static func decodeSingleImageData(
+        _ data: Data,
+        maxPixelCount: Int,
+        maxDimension: Int
+    ) throws -> CGImage {
+        guard data.count <= maxImageDataByteCount else { throw PasteboardImageReadError.tooLarge }
+        guard let source = CGImageSourceCreateWithData(
+                  data as CFData,
+                  [kCGImageSourceShouldCache: false] as CFDictionary
+              ), let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+              let height = properties[kCGImagePropertyPixelHeight] as? NSNumber
+        else {
+            throw PasteboardImageReadError.undecodable
+        }
+        let pixelWidth = width.intValue
+        let pixelHeight = height.intValue
+        guard pixelWidth > 0, pixelHeight > 0,
+              pixelWidth <= maxDimension, pixelHeight <= maxDimension,
+              pixelWidth <= maxPixelCount / max(pixelHeight, 1)
+        else {
+            throw PasteboardImageReadError.tooLarge
+        }
+        guard let image = CGImageSourceCreateImageAtIndex(
+            source,
+            0,
+            [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        ) else {
+            throw PasteboardImageReadError.undecodable
+        }
+        return image
     }
 }

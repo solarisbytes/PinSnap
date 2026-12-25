@@ -11,7 +11,7 @@
 - 核心交互窗口使用 AppKit；普通表单/设置页可按局部需要嵌入 SwiftUI。
 - 静态屏幕截图使用 ScreenCaptureKit 的 `SCScreenshotManager` 单帧 API。
 - 全局快捷键使用 Carbon `RegisterEventHotKey`；截图会话内按键交给 key window 处理。
-- 默认使用 `AGENTS.md` 与需求文档规定的统一状态机管理会话，不引入重型全局状态框架。
+- 默认使用统一会话状态机（由 `CaptureManager` / `CaptureSession` 与对应测试守护）管理会话，不引入重型全局状态框架。
 
 ## 后果与取舍
 

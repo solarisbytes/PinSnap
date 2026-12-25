@@ -4,7 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-APP_BINARY=".build/DerivedData/Build/Products/Debug/PinSnap.app/Contents/MacOS/PinSnap"
+# 独立 DerivedData，避免 dev 自动签名构建与 test/analyze/verify 并发改写同一签名产物。
+export DERIVED_DATA_PATH="$ROOT_DIR/.build/DerivedData-Dev"
+APP_BINARY="$DERIVED_DATA_PATH/Build/Products/Debug/PinSnap.app/Contents/MacOS/PinSnap"
 APP_LOG=".build/dev-app.log"
 app_pid=""
 

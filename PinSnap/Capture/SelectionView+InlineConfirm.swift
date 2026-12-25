@@ -98,6 +98,7 @@ extension SelectionView {
     }
 
     func removeInlineConfirmation() {
+        guard inlineConfirmBar != nil else { return }
         inlineConfirmBar?.ownerView = nil
         inlineConfirmBar?.userOnConfirm = nil
         inlineConfirmBar?.userOnCancel = nil

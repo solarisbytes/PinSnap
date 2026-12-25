@@ -69,6 +69,15 @@ struct ScrollCaptureCoordinatorTests {
         let store: TempScreenshotFileStore
     }
 
+    private func waitUntil(_ condition: @MainActor () async -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while await !condition() {
+            if ContinuousClock.now >= deadline { return false }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        return true
+    }
+
     private func makePasteboardService() -> TestPasteboardBundle {
         let pasteboard = NSPasteboard(name: .init("PinSnapTests.Scroll.\(UUID().uuidString)"))
         let tempDir = FileManager.default.temporaryDirectory
@@ -111,9 +120,7 @@ struct ScrollCaptureCoordinatorTests {
         #expect(coordinator.isActive)
         coordinator.start(request: request, copyAsFileEnabled: false)
 
-        for _ in 0 ..< 100 where await service.callCount == 0 {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { await service.callCount > 0 })
         let excluded = await service.lastExcludedWindows
         let borderNumber = try #require(coordinator.borderWindow?.windowNumber)
         let panelNumber = try #require(coordinator.previewPanel?.windowNumber)
@@ -121,13 +128,14 @@ struct ScrollCaptureCoordinatorTests {
         #expect(excluded.contains(panelNumber))
         #expect(excluded.contains(98765))
 
+        let samplingTask = coordinator.samplingTask
         coordinator.cancel()
         coordinator.cancel()
+        await samplingTask?.value
         #expect(!coordinator.isActive)
         #expect(endedCount == 1)
 
         let countAfterCancel = await service.callCount
-        try await Task.sleep(for: .milliseconds(35))
         #expect(await service.callCount == countAfterCancel)
     }
 
@@ -156,19 +164,14 @@ struct ScrollCaptureCoordinatorTests {
         )
 
         coordinator.start(request: request, copyAsFileEnabled: false)
-        for _ in 0 ..< 100 where !coordinator.isPaused {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(coordinator.isPaused)
+        #expect(await waitUntil { coordinator.isPaused })
         #expect(coordinator.lastStitchedHeight == 160)
 
         await service.clearFailure()
         let beforeResume = await service.callCount
         coordinator.resumeSampling()
         #expect(!coordinator.isPaused)
-        for _ in 0 ..< 100 where await service.callCount <= beforeResume {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { await service.callCount > beforeResume })
         #expect(await service.callCount > beforeResume)
         coordinator.cancel()
     }
@@ -205,10 +208,7 @@ struct ScrollCaptureCoordinatorTests {
         )
 
         coordinator.start(request: request, copyAsFileEnabled: false)
-        for _ in 0 ..< 100 where !coordinator.isPaused {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(coordinator.isPaused)
+        #expect(await waitUntil { coordinator.isPaused })
         #expect(coordinator.isLimitReached)
         coordinator.resumeSampling()
         #expect(coordinator.isPaused)
@@ -244,26 +244,18 @@ struct ScrollCaptureCoordinatorTests {
         var statuses: [String] = []
         coordinator.onStatusMessage = { statuses.append($0) }
         coordinator.start(request: request, copyAsFileEnabled: true)
-        for _ in 0 ..< 100 where coordinator.lastStitchedHeight == 0 {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { coordinator.lastStitchedHeight > 0 })
         coordinator.performExport(.copy)
-        for _ in 0 ..< 100 where coordinator.isActive {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { !coordinator.isActive })
         #expect(!coordinator.isActive)
         #expect(statuses.contains("已复制长截图文件"))
         let copiedURLs = pb.pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL]
         #expect(copiedURLs?.isEmpty == false)
 
         coordinator.start(request: request, copyAsFileEnabled: false)
-        for _ in 0 ..< 100 where coordinator.lastStitchedHeight == 0 {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { coordinator.lastStitchedHeight > 0 })
         coordinator.performExport(.pin)
-        for _ in 0 ..< 100 where coordinator.isActive {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { !coordinator.isActive })
         #expect(pinManager.items.count == 1)
         pinManager.closeAll()
     }
@@ -293,13 +285,9 @@ struct ScrollCaptureCoordinatorTests {
             exportStyle: .cardPreset
         )
         coordinator.start(request: styledRequest, copyAsFileEnabled: false)
-        for _ in 0 ..< 100 where coordinator.lastStitchedHeight == 0 {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { coordinator.lastStitchedHeight > 0 })
         coordinator.performExport(.pin)
-        for _ in 0 ..< 100 where coordinator.isActive {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await waitUntil { !coordinator.isActive })
         let styledPin = try #require(pinManager.items.first)
         if case let .image(styledImg) = styledPin.content {
             #expect(styledImg.width > initial.width)
@@ -309,6 +297,48 @@ struct ScrollCaptureCoordinatorTests {
         }
         #expect(!styledPin.window.hasShadow)
         pinManager.closeAll()
+    }
+
+    @Test("滚动过快暂停后可显式以当前画面重建参考并继续拼接")
+    func noOverlapPausesAndResumeRebasesFromCurrentFrame() async throws {
+        let width = 120
+        let frameHeight = 160
+        let f1 = try makeDocumentImage(width: width, height: frameHeight, startY: 0)
+        let jumped = try makeIncoherentImage(width: width, height: frameHeight)
+        let baseline = try makeDocumentImage(width: width, height: frameHeight, startY: 540)
+        let next = try makeDocumentImage(width: width, height: frameHeight, startY: 580)
+        let service = RecordingScrollCaptureService(frames: [jumped, baseline, next])
+        let pb = makePasteboardService()
+        defer { pb.store.cleanupAll() }
+        let coordinator = ScrollCaptureCoordinator(
+            screenCaptureService: service,
+            pasteboardService: pb.service,
+            pinManager: PinManager(),
+            pollInterval: .milliseconds(10)
+        )
+        let request = ScrollCaptureRequest(
+            displayID: CGMainDisplayID(),
+            screenFrame: CGRect(x: 0, y: 0, width: width, height: frameHeight),
+            visibleFrame: CGRect(x: 0, y: 0, width: width, height: frameHeight),
+            screenScale: 1,
+            localSelectionRect: CGRect(x: 0, y: 0, width: width, height: frameHeight),
+            globalSelectionRect: CGRect(x: 0, y: 0, width: width, height: frameHeight),
+            initialCroppedImage: f1,
+            exportStyle: .none
+        )
+        var messages: [String] = []
+        coordinator.onStatusMessage = { messages.append($0) }
+
+        coordinator.start(request: request, copyAsFileEnabled: false)
+        #expect(await waitUntil { coordinator.needsBaselineReset })
+        #expect(coordinator.isPaused)
+        #expect(coordinator.lastStitchedHeight == 160)
+
+        coordinator.resumeSampling()
+        #expect(await waitUntil { coordinator.lastStitchedHeight == 200 })
+        #expect(!coordinator.needsBaselineReset)
+        #expect(messages.contains { $0.contains("已从当前画面重新接续") })
+        coordinator.cancel()
     }
 
     @Test("预览面板优先放置在选区右侧，空间不足时切到左侧并 clamp 在屏幕内")
@@ -325,4 +355,27 @@ struct ScrollCaptureCoordinatorTests {
         #expect(leftFrame.maxX == rightEdgeAnchor.minX - 12)
         #expect(visible.contains(leftFrame))
     }
+}
+
+private func makeIncoherentImage(width: Int, height: Int) throws -> CGImage {
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+    for index in stride(from: 0, to: pixels.count, by: 4) {
+        state = state &* 6_364_136_223_846_793_005 &+ 1
+        let byte = UInt8(truncatingIfNeeded: state >> 32)
+        pixels[index] = byte
+        pixels[index + 1] = byte ^ 0xFF
+        pixels[index + 2] = UInt8(truncatingIfNeeded: state >> 48)
+        pixels[index + 3] = 255
+    }
+    let context = try #require(CGContext(
+        data: &pixels,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: width * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    return try #require(context.makeImage())
 }

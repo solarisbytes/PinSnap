@@ -49,6 +49,20 @@ struct CaptureSessionTests {
         #expect(session.croppedImage()?.height == 20)
     }
 
+    @Test("首次布局工具栏先设置有效尺寸且不产生零高度约束状态")
+    func toolbarInitialLayoutUsesNonZeroFrame() throws {
+        let image = try makeTestImage(width: 800, height: 600)
+        let view = SelectionView(image: image, screenSize: CGSize(width: 800, height: 600))
+        view.selectionRect = CGRect(x: 100, y: 100, width: 200, height: 120)
+        view.layoutToolbar()
+
+        #expect(!view.toolbarView.isHidden)
+        #expect(view.toolbarView.frame.width > 200)
+        #expect(view.toolbarView.frame.height > 20)
+        #expect(abs(view.toolbarView.frame.size.width - view.toolbarView.fittingSize.width) < 1)
+        #expect(abs(view.toolbarView.frame.size.height - view.toolbarView.fittingSize.height) < 1)
+    }
+
     @Test("点击选区手柄外半边或 maxX/maxY 边缘时保持选区不被清空")
     func handleMouseDownPrioritizesHandlesOverContains() throws {
         let image = try makeTestImage(width: 800, height: 600)

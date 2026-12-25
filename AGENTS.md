@@ -41,8 +41,8 @@
 ./Scripts/format.sh             # 实际改写 Swift 源码格式（非只读）
 ./Scripts/lint.sh               # SwiftFormat 检查 + SwiftLint strict（只读源码）
 ./Scripts/check-repo.sh         # Shell/Workflow/Plist/链接/文本卫生检查
-./Scripts/build.sh              # Debug 构建（传 Release 构建发布配置）
-./Scripts/dev.sh                # 监听源码自动重编译并重启 Debug App（等价 make dev）；make run 单次构建重启
+./Scripts/build.sh              # Debug 构建（传 Release 构建发布配置；支持 DERIVED_DATA_PATH 覆盖）
+./Scripts/dev.sh                # 监听源码自动重编译并重启 Debug App（独立 .build/DerivedData-Dev，避免与测试互改签名）
 ./Scripts/install.sh            # 构建 Release 并安装到指定目录（默认 /Applications，等价 make install）
 ./Scripts/uninstall.sh          # 卸载 PinSnap.app 并清理本地偏好（默认 /Applications，等价 make uninstall）
 ./Scripts/package-release.sh    # 打包 Release 通用二进制 zip + update.json（供 GitHub Releases 流水线与本地产物验证）
@@ -53,7 +53,7 @@
 
 约定：
 
-- 脚本使用 `.build/DerivedData`；测试结果写入 `.build/TestResults.xcresult`，二者均被 Git 忽略。
+- 常规脚本使用 `.build/DerivedData`，`dev.sh` 使用 `.build/DerivedData-Dev`；测试结果写入 `.build/TestResults.xcresult`，均被 Git 忽略。
 - 本地构建与测试默认使用 ad hoc 签名（`CODE_SIGN_IDENTITY=-`，即 Sign to Run Locally），不需要 Apple Developer 账号或证书。不要把 Developer ID、公证或付费账号写成日常开发前提。
 - 查看 `.xcresult` 摘要可用 `xcrun xcresulttool`；失败时从完整 `xcodebuild` 输出和结果包定位原因，不只截最后几行报错。
 

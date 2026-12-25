@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 CONFIGURATION="${1:-Debug}"
+DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/.build/DerivedData}"
 if [[ "$CONFIGURATION" != "Debug" && "$CONFIGURATION" != "Release" ]]; then
     echo "error: 配置只能是 Debug 或 Release，收到：$CONFIGURATION" >&2
     exit 1
@@ -37,7 +38,7 @@ BUILD_ARGS=(
     -scheme PinSnap
     -configuration "$CONFIGURATION"
     -destination "platform=macOS,arch=$(uname -m)"
-    -derivedDataPath .build/DerivedData
+    -derivedDataPath "$DERIVED_DATA_PATH"
 )
 
 if [[ -n "${CODE_SIGN_IDENTITY:-}" ]]; then

@@ -80,7 +80,10 @@ final class ToolbarView: NSView {
     let magnifierFactors: [CGFloat] = [2.0, 3.0, 4.0]
 
     override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+        let initialSize = frameRect.width >= 1 && frameRect.height >= 1
+            ? frameRect.size
+            : CGSize(width: 800, height: 60)
+        super.init(frame: CGRect(origin: frameRect.origin, size: initialSize))
         loadCustomPalette()
         setupUI()
         updateControlStates()

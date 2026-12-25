@@ -3,13 +3,20 @@ import AppKit
 import Testing
 
 private actor GateLatch {
-    private(set) var released = false
+    private var released = false
+    private var continuations: [CheckedContinuation<Void, Never>] = []
 
-    func release() { released = true }
+    func release() {
+        released = true
+        let pending = continuations
+        continuations.removeAll()
+        pending.forEach { $0.resume() }
+    }
 
     func waitUntilReleased() async {
-        while !released {
-            try? await Task.sleep(for: .milliseconds(5))
+        if released { return }
+        await withCheckedContinuation { continuation in
+            continuations.append(continuation)
         }
     }
 }
@@ -94,8 +101,10 @@ struct CaptureExportFixTests {
     }
 
     private func waitUntil(_ condition: @MainActor () async -> Bool) async {
-        for _ in 0 ..< 200 where await !condition() {
-            try? await Task.sleep(for: .milliseconds(5))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while await !condition() {
+            if ContinuousClock.now >= deadline { return }
+            try? await Task.sleep(for: .milliseconds(2))
         }
     }
 
@@ -135,14 +144,66 @@ struct CaptureExportFixTests {
         await waitUntil { flag.started }
         #expect(flag.started)
 
+        let exportTask = coordinator.exportTask
         coordinator.cancel()
         #expect(!coordinator.isActive)
         await gate.release()
-        await waitUntil { flag.finished }
-        try await Task.sleep(for: .milliseconds(30))
+        await exportTask?.value
+        #expect(flag.finished)
 
         #expect(pasteboard.string(forType: .string) == "healthy-original-text")
         #expect(!FileManager.default.fileExists(atPath: producedURL.path))
+    }
+
+    @Test("长截图复制为文件编码期间剪贴板被外部更新时不覆盖新内容")
+    func scrollFileCopyDoesNotOverwriteNewerPasteboard() async throws {
+        let initial = try makeImage(width: 80, height: 60)
+        let pasteboard = makeUniquePasteboard()
+        pasteboard.setString("before-copy", forType: .string)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinSnapLongStale-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let gate = GateLatch()
+        let producedURL = tempDir.appendingPathComponent("long.png")
+        var simulatedChangeCount = 200
+        let store = TempScreenshotFileStore(directoryURL: tempDir, maxRetainedFiles: 3)
+        let pasteboardService = PasteboardService(
+            pasteboard: pasteboard,
+            tempFileStore: store,
+            changeCountProvider: { simulatedChangeCount }
+        )
+        let coordinator = ScrollCaptureCoordinator(
+            screenCaptureService: StaticFullScreenCapture(image: initial),
+            pasteboardService: pasteboardService,
+            pinManager: PinManager(),
+            pollInterval: .milliseconds(10)
+        )
+        coordinator.showsCaptureUI = false
+        var writerStarted = false
+        var errors: [String] = []
+        coordinator.onError = { errors.append($0) }
+        coordinator.temporaryPNGWriter = { _ in
+            writerStarted = true
+            await gate.waitUntilReleased()
+            try? Data([4, 5, 6]).write(to: producedURL)
+            return producedURL
+        }
+
+        coordinator.start(request: makeRequest(initial: initial), copyAsFileEnabled: true)
+        coordinator.performExport(.copy)
+        await waitUntil { writerStarted }
+        pasteboard.setString("newer-external-text", forType: .string)
+        simulatedChangeCount += 1
+        let exportTask = coordinator.exportTask
+        await gate.release()
+        await exportTask?.value
+
+        #expect(pasteboard.string(forType: .string) == "newer-external-text")
+        #expect(!FileManager.default.fileExists(atPath: producedURL.path))
+        #expect(errors.contains { $0.contains("未覆盖剪贴板") })
+        coordinator.cancel()
     }
 
     @Test("保存取消与保存失败后均恢复采样循环，不遗留永久暂停且无继续入口状态")

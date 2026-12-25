@@ -33,7 +33,7 @@ struct PerformanceSignpostTests {
     @Test("异步测量返回业务结果")
     func measureAsyncReturnsValue() async {
         let result = await PerformanceSignpost.measureAsync("UnitTestAsyncValue") {
-            try? await Task.sleep(for: .milliseconds(1))
+            await Task.yield()
             return "ok"
         }
 

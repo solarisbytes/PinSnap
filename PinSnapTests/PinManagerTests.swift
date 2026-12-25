@@ -69,23 +69,25 @@ struct PinManagerTests {
     }
 
     @Test("PasteboardService 隔离剪贴板优先级与无效写入保护")
-    func pasteboardPriorityAndValidation() {
+    func pasteboardPriorityAndValidation() async {
         let name = NSPasteboard.Name("io.github.solarisbytes.PinSnap.test.\(UUID().uuidString)")
         let board = NSPasteboard(name: name)
         defer { board.releaseGlobally() }
 
         let service = PasteboardService(pasteboard: board)
-        #expect(service.readPinPayload() == nil)
+        #expect(await service.readPinPayload() == nil)
         #expect(service.writeString("hello"))
         #expect(!service.writeString(""))
-        if case let .text(value) = service.readPinPayload() {
+        let textPayload = await service.readPinPayload()
+        if case let .text(value) = textPayload {
             #expect(value == "hello")
         } else {
             Issue.record("空字符串写入不应破坏原有剪贴板")
         }
 
         #expect(service.writeString("#00FF00"))
-        if case let .color(hex, _) = service.readPinPayload() {
+        let colorPayload = await service.readPinPayload()
+        if case let .color(hex, _) = colorPayload {
             #expect(hex == "#00FF00")
         } else {
             Issue.record("期望解析为颜色载荷")
@@ -93,7 +95,7 @@ struct PinManagerTests {
 
         // 纯空白文本返回 nil
         #expect(service.writeString("   \n\t  "))
-        #expect(service.readPinPayload() == nil)
+        #expect(await service.readPinPayload() == nil)
 
         // 图像优先级高于颜色/文本
         let image = CGContext(
@@ -112,12 +114,32 @@ struct PinManagerTests {
             if let png = rep.representation(using: .png, properties: [:]) {
                 board.setData(png, forType: .png)
             }
-            if case .image = service.readPinPayload() {
+            if case .image = await service.readPinPayload() {
                 // ok
             } else {
                 Issue.record("图像与颜色文本共存时应优先解析为图像载荷")
             }
         }
+    }
+
+    @Test("剪贴板超限图像元数据与超长文本在解码和布局前被拒绝")
+    func oversizedClipboardPayloadsAreRejectedBeforeFullDecode() async throws {
+        let image = try makeTestImage(width: 8, height: 8)
+        let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        #expect(throws: PasteboardImageReadError.tooLarge) {
+            try PasteboardService.decodeImage(pngData: png, tiffData: nil, maxPixelCount: 32)
+        }
+        #expect(throws: PasteboardImageReadError.undecodable) {
+            try PasteboardService.decodeImage(pngData: Data("not an image".utf8), tiffData: nil)
+        }
+
+        let name = NSPasteboard.Name("io.github.solarisbytes.PinSnap.limit.\(UUID().uuidString)")
+        let board = NSPasteboard(name: name)
+        defer { board.releaseGlobally() }
+        board.setString(String(repeating: "a", count: PasteboardService.maxTextByteCount + 1), forType: .string)
+        let service = PasteboardService(pasteboard: board)
+        #expect(await service.readPinPayload() == nil)
+        #expect(service.lastReadErrorMessage?.contains("文本过长") == true)
     }
 
     @Test("贴图透明度限制、穿透通知与旋转后缩放行为正确")
@@ -183,15 +205,79 @@ struct PinManagerTests {
         manager.closeAll()
     }
 
+    @Test("PNG 在最终原子替换前响应取消，保留原目标文件并清理临时文件")
+    func writePNGAbortsBeforeCommitOnCancellation() async throws {
+        let image = try makeTestImage(width: 16, height: 16)
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pinsnap-cancel-write-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("target.png")
+        try Data("healthy-old-file".utf8).write(to: url)
+
+        let worker = Task.detached {
+            try ImageSaveService.writePNG(image, to: url) {
+                withUnsafeCurrentTask { task in task?.cancel() }
+            }
+        }
+        await #expect(throws: CancellationError.self) {
+            _ = try await worker.value
+        }
+
+        #expect(try Data(contentsOf: url) == Data("healthy-old-file".utf8))
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        #expect(files == ["target.png"])
+    }
+
+    @Test("异步保存面板取消后忽略迟到回调且不写目标文件")
+    func asyncSavePanelCancellationClosesPendingPanel() async throws {
+        let suiteName = "PinSnapTests.SavePanel.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let service = ImageSaveService(defaults: defaults)
+        var completionToCall: ((URL?) -> Void)?
+        service.panelRunner = { _, completion in
+            completionToCall = completion
+        }
+
+        let targetURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("should-not-exist-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: targetURL) }
+        let image = try makeTestImage(width: 8, height: 8)
+        let saveTask = Task { await service.savePNGAsync(image) }
+        // panelRunner 在 MainActor 同步调用，Task.yield 后必定已完成首次挂起注册。
+        for _ in 0 ..< 1000 where completionToCall == nil {
+            await Task.yield()
+        }
+        #expect(completionToCall != nil)
+        #expect(service.hasActiveSavePanel)
+
+        service.cancelActiveSave()
+        let result = await saveTask.value
+        guard case .cancelled = result else {
+            Issue.record("期望取消保存面板返回 .cancelled")
+            return
+        }
+        #expect(!service.hasActiveSavePanel)
+        completionToCall?(targetURL)
+        #expect(!FileManager.default.fileExists(atPath: targetURL.path))
+    }
+
     @Test("ImageSaveService.writePNG 原子写出有效 PNG")
     func writePNGAtomically() throws {
         let image = try makeTestImage(width: 16, height: 16)
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pinsnap-test-\(UUID().uuidString).png")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pinsnap-write-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("output.png")
+        defer { try? FileManager.default.removeItem(at: directory) }
 
+        try Data("original file that should be atomically replaced".utf8).write(to: url)
         try ImageSaveService.writePNG(image, to: url)
         let data = try Data(contentsOf: url)
         #expect(data.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        let siblings = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        #expect(!siblings.contains { $0.hasPrefix(".PinSnap-") && $0.hasSuffix(".png") })
     }
 }

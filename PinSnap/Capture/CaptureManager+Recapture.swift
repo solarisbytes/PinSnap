@@ -89,13 +89,15 @@ extension CaptureManager {
         }
         switch action {
         case .copy:
-            let success = isCopyAsFileEnabled
-                ? pasteboardService.writeImageAsFileURL(cropped)
-                : pasteboardService.writeImage(cropped, pointSize: region.globalAppKitRect.size)
-            if success {
-                onStatusMessage?(isCopyAsFileEnabled ? "已刷新上次选区并复制文件" : "已刷新上次选区并复制")
+            if isCopyAsFileEnabled {
+                copyImageAsFileAsync(cropped, successMessage: "已刷新上次选区并复制文件")
             } else {
-                onCaptureError?("写入剪贴板失败，请重试。")
+                let success = pasteboardService.writeImage(cropped, pointSize: region.globalAppKitRect.size)
+                if success {
+                    onStatusMessage?("已刷新上次选区并复制")
+                } else {
+                    onCaptureError?("写入剪贴板失败，请重试。")
+                }
             }
         case .pin:
             pinManager.addPin(image: cropped, frame: region.globalAppKitRect)
@@ -160,16 +162,31 @@ extension CaptureManager {
         var error: String?
         var status: String?
         var scrollRequest: ScrollCaptureRequest?
+        var fileCopyImage: CGImage?
     }
 
     func resolveFinishOutcome(session: CaptureSession, reason: CaptureSession.FinishReason) -> FinishOutcome {
+        let displayID = activeDisplayID
+        let outcome = resolveActionOutcome(session: session, reason: reason)
+        switch reason {
+        case .cancel, .colorPick:
+            break
+        case .copy, .pin, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
+            if let displayID { recordLastRegionIfValid(session: session, displayID: displayID) }
+        }
+        return outcome
+    }
+
+    private func resolveActionOutcome(
+        session: CaptureSession,
+        reason: CaptureSession.FinishReason
+    ) -> FinishOutcome {
         var outcome = FinishOutcome()
-        let finishingDisplayID = activeDisplayID
         switch reason {
         case .cancel, .savePNG, .ocrCopy, .barcodeCopy:
-            break
+            return outcome
         case .scrollCapture:
-            if let displayID = finishingDisplayID {
+            if let displayID = activeDisplayID {
                 outcome.scrollRequest = makeScrollCaptureRequest(from: session, displayID: displayID)
             }
             if outcome.scrollRequest == nil {
@@ -181,16 +198,13 @@ extension CaptureManager {
             } else {
                 outcome.error = "复制色值失败，请重试。"
             }
+        case .copy where isCopyAsFileEnabled:
+            outcome.fileCopyImage = session.croppedImage()
+            if outcome.fileCopyImage == nil {
+                outcome.error = "无法生成选区图像，请重新框选后重试。"
+            }
         case .copy, .pin:
             outcome.error = exportSelection(from: session, reason: reason)
-        }
-        switch reason {
-        case .cancel, .colorPick:
-            break
-        case .copy, .pin, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
-            if let displayID = finishingDisplayID {
-                recordLastRegionIfValid(session: session, displayID: displayID)
-            }
         }
         return outcome
     }
@@ -198,11 +212,52 @@ extension CaptureManager {
     func deliverFinishOutcome(_ outcome: FinishOutcome) {
         if let request = outcome.scrollRequest {
             scrollCaptureCoordinator.start(request: request, copyAsFileEnabled: isCopyAsFileEnabled)
+        } else if let fileCopyImage = outcome.fileCopyImage {
+            copyImageAsFileAsync(fileCopyImage, successMessage: "已复制截图文件")
         } else if let error = outcome.error {
             onCaptureError?(error)
         } else if let status = outcome.status {
             onStatusMessage?(status)
         }
+    }
+
+    /// 后台编码临时 PNG，完成后仅由最新且未遇到后续剪贴板变更的请求写剪贴板。
+    func copyImageAsFileAsync(_ image: CGImage, successMessage: String) {
+        fileCopyRequestID &+= 1
+        let requestID = fileCopyRequestID
+        let expectedChangeCount = pasteboardService.changeCount
+        let writer: @MainActor (CGImage)
+            async -> URL? = temporaryPNGWriter ?? {
+                await self.pasteboardService.writeTemporaryPNGAsync($0)
+            }
+        let task = Task { [weak self, pasteboardService] in
+            defer { self?.fileCopyTasks.removeValue(forKey: requestID) }
+            let url = await writer(image)
+            guard let self, requestID == fileCopyRequestID, let url else {
+                if let url { pasteboardService.tempFileStore.removeTemporaryPNG(at: url) }
+                return
+            }
+            switch pasteboardService.writeImageFileURLIfUnchanged(
+                url,
+                expectedChangeCount: expectedChangeCount
+            ) {
+            case .written:
+                onStatusMessage?(successMessage)
+            case .superseded:
+                pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
+                onStatusMessage?("剪贴板已有更新的内容，已放弃迟到的文件复制")
+            case .failed:
+                pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
+                onCaptureError?("写入剪贴板失败，请重试。")
+            }
+        }
+        fileCopyTasks[requestID] = task
+    }
+
+    func cancelPendingFileCopies() {
+        fileCopyRequestID &+= 1
+        for task in fileCopyTasks.values { task.cancel() }
+        fileCopyTasks.removeAll()
     }
 
     func handleScrollCaptureRequest(from session: CaptureSession) {

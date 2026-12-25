@@ -37,6 +37,8 @@ curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/inst
 
 You can inspect the installer script before running it: [`Scripts/install-latest.sh`](Scripts/install-latest.sh).
 
+The one-line installer verifies the expected bundle ID, ad hoc signature, and official release `update.json` SHA256 before replacing an existing app. Custom download URLs retain macOS quarantine unless you approve them manually; set `PINSNAP_SHA256` to require a specific archive hash for custom URLs.
+
 Or build and install from source:
 
 ```bash
@@ -64,7 +66,7 @@ Requires Xcode 16.0+ (full installation) and [Homebrew](https://brew.sh). Local 
 ./Scripts/verify.sh      # Format check, strict lint, static analysis, and tests
 make run                 # Build Debug and restart PinSnap
 make dev                 # Watch sources, rebuild, and restart on save
-make help                # List all Make targets
+make help                # List all Make targets (make dev uses an isolated DerivedData-Dev)
 ```
 
 `project.yml` is the source of truth; the generated `PinSnap.xcodeproj` is not tracked in Git.

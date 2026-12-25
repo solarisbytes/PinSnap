@@ -19,6 +19,7 @@ final class CaptureSession {
     let selectionView: SelectionView
 
     private(set) var isFinished = false
+    var isSaveInProgress = false
     var onFinish: ((CaptureSession, FinishReason) -> Void)?
     var onRequestSavePNG: ((CaptureSession) -> Void)?
     var onRequestOCR: ((CaptureSession) -> Void)?
@@ -130,6 +131,8 @@ final class CaptureSession {
     /// 所有结束路径的唯一出口；幂等，重复调用只执行一次清理。
     func finish(reason: FinishReason) {
         guard !isFinished else { return }
+        // 后台保存期间禁止 F3 等旧会话导出重入；显式取消或本次保存完成除外。
+        if isSaveInProgress, reason != .savePNG, reason != .cancel { return }
         // 内联精确尺寸输入未回车时，通过全局快捷键（如 F3）导出也需应用已输入的合法尺寸。
         _ = selectionView.commitExactSizeInput()
         switch reason {

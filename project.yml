@@ -21,6 +21,10 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
+  configs:
+    Release:
+      # Release 产物不自动注入 get-task-allow（包括 ad hoc 与 CI 的 Release 构建）。
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
 targets:
   PinSnap:

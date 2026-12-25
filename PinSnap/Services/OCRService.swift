@@ -27,9 +27,16 @@ final class OCRService: Sendable {
 
     func recognizeText(in image: CGImage) async throws -> String {
         try await PerformanceSignpost.measureAsync("RecognizeText") {
-            try await Task.detached(priority: .userInitiated) {
+            let worker = Task.detached(priority: .userInitiated) {
                 try Self.performRecognition(in: image)
-            }.value
+            }
+            let text = try await withTaskCancellationHandler {
+                try await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            try Task.checkCancellation()
+            return text
         }
     }
 

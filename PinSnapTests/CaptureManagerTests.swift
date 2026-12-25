@@ -22,6 +22,25 @@ private final class MockPermissionService: ScreenCapturePermissionProviding {
     }
 }
 
+private actor SaveLatch {
+    private var released = false
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+
+    func release() {
+        released = true
+        let pending = continuations
+        continuations.removeAll()
+        pending.forEach { $0.resume() }
+    }
+
+    func waitUntilReleased() async {
+        if released { return }
+        await withCheckedContinuation { continuation in
+            continuations.append(continuation)
+        }
+    }
+}
+
 private actor ControlledCaptureService: ScreenCapturing {
     enum Outcome: Sendable {
         case image(Int, Int)
@@ -174,9 +193,7 @@ struct CaptureManagerTests {
         manager.onCaptureError = { errorMessages.append($0) }
 
         manager.startCapture()
-        for _ in 0 ..< 5 where manager.isCapturingTransition {
-            await Task.yield()
-        }
+        _ = await waitUntil { !manager.isCapturingTransition }
         #expect(!manager.isCapturingTransition)
         #expect(manager.activeSession == nil)
         #expect(errorMessages.count == 1)
@@ -220,10 +237,154 @@ struct CaptureManagerTests {
         #expect(manager.lastRegion == recorded)
     }
 
-    private func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0 ..< 200 {
-            if condition() { return }
+    @Test("复制为文件后台编码完成后再写剪贴板，连续请求只保留最新结果")
+    func asyncFileCopyOnlyWritesLatestRequest() async throws {
+        let board = NSPasteboard(name: .init("PinSnapTests.FileCopy.\(UUID().uuidString)"))
+        board.setString("original clipboard", forType: .string)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinSnapFileCopyTest-\(UUID().uuidString)", isDirectory: true)
+        let store = TempScreenshotFileStore(directoryURL: tempDir, maxRetainedFiles: 5)
+        let pasteboard = PasteboardService(pasteboard: board, tempFileStore: store)
+        let manager = CaptureManager(
+            permissionService: MockPermissionService(isGranted: true),
+            screenCaptureService: ControlledCaptureService(),
+            pasteboardService: pasteboard,
+            pinManager: PinManager()
+        )
+        var statuses: [String] = []
+        manager.onStatusMessage = { statuses.append($0) }
+
+        try manager.copyImageAsFileAsync(makeSmallImage(value: 40), successMessage: "first")
+        try manager.copyImageAsFileAsync(makeSmallImage(value: 200), successMessage: "second")
+        _ = await waitUntil {
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: tempDir.path)) ?? []
+            return !statuses.isEmpty && files.count == 1
+        }
+
+        #expect(statuses == ["second"])
+        let objects = board.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]
+        let copiedURL = try #require(objects?.first)
+        #expect(FileManager.default.fileExists(atPath: copiedURL.path))
+        let remaining = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)
+        #expect(remaining.count == 1)
+        store.cleanupAll()
+    }
+
+    @Test("复制为文件编码期间若剪贴板被外部更新则不覆盖，并清理临时 PNG")
+    func asyncFileCopyDoesNotOverwriteNewerClipboard() async throws {
+        let board = NSPasteboard(name: .init("PinSnapTests.FileCopyStale.\(UUID().uuidString)"))
+        board.setString("healthy-original", forType: .string)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinSnapFileStaleTest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let store = TempScreenshotFileStore(directoryURL: tempDir, maxRetainedFiles: 5)
+        var simulatedChangeCount = 100
+        let pasteboard = PasteboardService(
+            pasteboard: board,
+            tempFileStore: store,
+            changeCountProvider: { simulatedChangeCount }
+        )
+        let manager = CaptureManager(
+            permissionService: MockPermissionService(isGranted: true),
+            screenCaptureService: ControlledCaptureService(),
+            pasteboardService: pasteboard,
+            pinManager: PinManager()
+        )
+        defer {
+            store.cleanupAll()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let gate = SaveLatch()
+        let producedURL = tempDir.appendingPathComponent("delayed.png")
+        var writerStarted = false
+        var statuses: [String] = []
+        manager.onStatusMessage = { statuses.append($0) }
+        manager.temporaryPNGWriter = { _ in
+            writerStarted = true
+            await gate.waitUntilReleased()
+            try? Data([1, 2, 3]).write(to: producedURL)
+            return producedURL
+        }
+
+        try manager.copyImageAsFileAsync(makeSmallImage(value: 80), successMessage: "should-not-win")
+        _ = await waitUntil { writerStarted }
+        board.setString("newer-user-copy", forType: .string)
+        simulatedChangeCount += 1
+        await gate.release()
+        _ = await waitUntil { statuses.contains { $0.contains("放弃迟到") } }
+
+        #expect(board.string(forType: .string) == "newer-user-copy")
+        #expect(!statuses.contains("should-not-win"))
+        #expect(!FileManager.default.fileExists(atPath: producedURL.path))
+    }
+
+    @Test("PNG 后台保存期间拦截 F3/贴图重入，取消截图不留下隐藏会话或文件")
+    func savingPNGBlocksPinReentryAndCancelFinishesSession() async throws {
+        let permission = MockPermissionService(isGranted: true)
+        let capture = ControlledCaptureService()
+        await capture.setImmediateOutcome(.image(200, 200))
+        let manager = CaptureManager(
+            permissionService: permission,
+            screenCaptureService: capture,
+            pasteboardService: makePasteboardService(),
+            pinManager: PinManager()
+        )
+        var statuses: [String] = []
+        manager.onStatusMessage = { statuses.append($0) }
+        let gate = SaveLatch()
+        manager.savePNGHandler = { _ in
+            await gate.waitUntilReleased()
+            return .cancelled
+        }
+
+        manager.startCapture()
+        _ = await waitUntil { manager.activeSession != nil }
+        let session = try #require(manager.activeSession)
+        session.selectionView.selectionRect = CGRect(x: 10, y: 10, width: 50, height: 40)
+        session.selectionView.onSavePNG?()
+        #expect(session.isSaveInProgress)
+
+        manager.pinCurrentSelection() // 与全局 F3 在会话内的路径一致
+        session.finish(reason: .pin)
+        #expect(manager.activeSession === session)
+        #expect(!session.isFinished)
+        #expect(manager.pinManager.items.isEmpty)
+        #expect(statuses.contains { $0.contains("正在保存 PNG") })
+
+        let saveTask = manager.savePNGTask
+        manager.cancelActiveSession()
+        await gate.release()
+        await saveTask?.value
+
+        #expect(manager.activeSession == nil)
+        #expect(session.isFinished)
+        #expect(!session.overlayWindow.isVisible)
+        #expect(manager.pinManager.items.isEmpty)
+    }
+
+    private func makeSmallImage(value: UInt8) throws -> CGImage {
+        var pixels = [UInt8](repeating: value, count: 32 * 32 * 4)
+        for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
+        let context = try #require(CGContext(
+            data: &pixels,
+            width: 32,
+            height: 32,
+            bitsPerComponent: 8,
+            bytesPerRow: 32 * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        return try #require(context.makeImage())
+    }
+
+    @discardableResult
+    private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while !condition() {
+            if ContinuousClock.now >= deadline { return false }
             try? await Task.sleep(for: .milliseconds(2))
         }
+        return true
     }
 }

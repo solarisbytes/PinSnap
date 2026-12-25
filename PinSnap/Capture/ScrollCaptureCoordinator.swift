@@ -53,6 +53,10 @@ actor ScrollStitchingWorker {
         return makeSnapshot(status: status, includeThumbnail: shouldRenderThumb)
     }
 
+    func rebaseReference(with image: CGImage) -> Bool {
+        stitcher.rebaseReference(to: image)
+    }
+
     func renderExportBundle(style: ExportStyle, scale: CGFloat) -> ExportBundle? {
         PerformanceSignpost.measure("ScrollRenderFinal") {
             guard let stitched = stitcher.renderStitchedImage() else { return nil }
@@ -112,6 +116,7 @@ final class ScrollCaptureCoordinator {
     var sessionGeneration: UInt64 = 0
     var isCopyAsFileEnabled = false
     var isExporting = false
+    var needsBaselineReset = false
     var showsCaptureUI = true
     var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
     var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
@@ -150,6 +155,7 @@ final class ScrollCaptureCoordinator {
         isLimitReached = false
         isScreenConfigInvalid = false
         isExporting = false
+        needsBaselineReset = false
         lastStitchedWidth = request.initialCroppedImage.width
         lastStitchedHeight = request.initialCroppedImage.height
         activeRequest = request
@@ -190,21 +196,65 @@ final class ScrollCaptureCoordinator {
         guard isActive, isPaused, !isLimitReached, !isScreenConfigInvalid, !isExporting,
               let request = activeRequest, let stitchWorker = worker
         else { return }
+        let shouldRebase = needsBaselineReset
+        let isWarning = statusIsWarning || shouldRebase
         isPaused = false
         previewPanel?.setResumeVisible(false)
-        borderWindow?.setStatusColor(statusIsWarning ? .systemOrange : .controlAccentColor)
+        borderWindow?.setStatusColor(isWarning ? .systemOrange : .controlAccentColor)
+        let statusText = if shouldRebase {
+            "正在以当前画面建立新的接续点…"
+        } else {
+            "已恢复采样，请继续向下滚动"
+        }
         previewPanel?.updatePreview(
             thumbnail: nil,
             width: lastStitchedWidth,
             height: lastStitchedHeight,
-            status: statusMessage ?? "已恢复采样，请继续向下滚动",
-            isWarning: statusIsWarning
+            status: statusMessage ?? statusText,
+            isWarning: isWarning
         )
         let generation = sessionGeneration
         stopSamplingTask()
         samplingTask = Task { [weak self] in
             guard let self else { return }
+            if shouldRebase {
+                guard await rebaseBaseline(request: request, worker: stitchWorker, generation: generation)
+                else { return }
+            }
             await runSamplingLoop(request: request, worker: stitchWorker, generation: generation)
+        }
+    }
+
+    private func rebaseBaseline(
+        request: ScrollCaptureRequest,
+        worker: ScrollStitchingWorker,
+        generation: UInt64
+    ) async -> Bool {
+        let pixelSize = CGSize(
+            width: request.screenFrame.width * request.screenScale,
+            height: request.screenFrame.height * request.screenScale
+        )
+        do {
+            let baseline = try await screenCaptureService.captureRegion(
+                displayID: request.displayID,
+                localSelectionRect: request.localSelectionRect,
+                screenSize: request.screenFrame.size,
+                screenPixelSize: pixelSize,
+                excludingWindowNumbers: currentExcludedWindowNumbers()
+            )
+            guard !Task.isCancelled, isCurrentSession(generation) else { return false }
+            guard await worker.rebaseReference(with: baseline) else {
+                handleBaselineResetFailure(generation: generation)
+                return false
+            }
+            needsBaselineReset = false
+            onStatusMessage?("已从当前画面重新接续；此前跳过的区域未拼入长图")
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            handleBaselineResetFailure(generation: generation)
+            return false
         }
     }
 
@@ -220,6 +270,26 @@ final class ScrollCaptureCoordinator {
 
     func cancel() {
         finishSession(notify: true)
+    }
+
+    private func handleBaselineResetFailure(generation: UInt64) {
+        guard isCurrentSession(generation) else { return }
+        isPaused = true
+        needsBaselineReset = true
+        stopSamplingTask()
+        borderWindow?.setStatusColor(.systemOrange)
+        previewPanel?.setResumeVisible(true)
+        previewPanel?.updatePreview(
+            thumbnail: nil,
+            width: lastStitchedWidth,
+            height: lastStitchedHeight,
+            status: "无法获取当前画面作为接续点，可重试或直接导出",
+            isWarning: true
+        )
+    }
+
+    var canResumeAfterExport: Bool {
+        !isLimitReached && !isScreenConfigInvalid && !Task.isCancelled
     }
 
     func isCurrentSession(_ generation: UInt64) -> Bool {
@@ -256,6 +326,7 @@ final class ScrollCaptureCoordinator {
         isActive = false
         isPaused = true
         isExporting = false
+        needsBaselineReset = false
         sessionGeneration &+= 1
         removeScreenObserver()
         stopSamplingTask()

@@ -44,6 +44,15 @@ struct ScrollStitcher: Sendable {
         return max(1, min(limits.maxHeightPixels, pixelCapHeight))
     }
 
+    /// 在用户确认后，以当前屏幕帧作为新的位移参考，但不改变已拼接结果。
+    /// 用于“滚动过快”暂停后的显式恢复，避免继续拿断档前的旧帧做匹配。
+    mutating func rebaseReference(to image: CGImage) -> Bool {
+        guard imageWidth > 0, image.width == imageWidth, image.height == lastFrameHeight,
+              let signature = ScrollFrameSignature.build(from: image) else { return false }
+        lastFrameSignature = signature
+        return true
+    }
+
     mutating func reset() {
         imageWidth = 0
         frameCount = 0

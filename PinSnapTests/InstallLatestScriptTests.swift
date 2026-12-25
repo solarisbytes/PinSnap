@@ -1,10 +1,11 @@
+import CryptoKit
 import Foundation
 @testable import PinSnap
 import Testing
 
 @MainActor
 struct InstallLatestScriptTests {
-    private struct ScriptResult {
+    struct ScriptResult {
         let status: Int32
         let stdout: String
         let stderr: String
@@ -19,7 +20,7 @@ struct InstallLatestScriptTests {
         return script
     }
 
-    private func runBash(
+    func runBash(
         script: URL? = nil,
         arguments: [String],
         environment: [String: String],
@@ -54,7 +55,7 @@ struct InstallLatestScriptTests {
         return ScriptResult(status: process.terminationStatus, stdout: out, stderr: err)
     }
 
-    private func makeTempDir() throws -> URL {
+    func makeTempDir() throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("PinSnapInstallScriptTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -74,7 +75,12 @@ struct InstallLatestScriptTests {
     }
 
     /// 制作一个最小、可通过 codesign --verify 的假 PinSnap.app 并打成 zip，用于隔离测试安装脚本。
-    private func makeFakeAppZip(in root: URL, version: String, marker: String) throws -> URL {
+    func makeFakeAppZip(
+        in root: URL,
+        version: String,
+        marker: String,
+        bundleID: String = "io.github.solarisbytes.PinSnap"
+    ) throws -> URL {
         let bundleRoot = root.appendingPathComponent("bundle-\(version)", isDirectory: true)
         let app = bundleRoot.appendingPathComponent("PinSnap.app", isDirectory: true)
         let macOSDir = app.appendingPathComponent("Contents/MacOS", isDirectory: true)
@@ -83,7 +89,7 @@ struct InstallLatestScriptTests {
         let plist: [String: Any] = [
             "CFBundlePackageType": "APPL",
             "CFBundleExecutable": "PinSnap",
-            "CFBundleIdentifier": "io.github.solarisbytes.PinSnap.testfixture",
+            "CFBundleIdentifier": bundleID,
             "CFBundleShortVersionString": version,
             "CFBundleVersion": "1",
             "CFBundleName": "PinSnap"
@@ -103,13 +109,13 @@ struct InstallLatestScriptTests {
         return zipURL
     }
 
-    private func installOriginalDummyApp(in destDir: URL) throws {
+    func installOriginalDummyApp(in destDir: URL) throws {
         let originalApp = destDir.appendingPathComponent("PinSnap.app/Contents/MacOS", isDirectory: true)
         try FileManager.default.createDirectory(at: originalApp, withIntermediateDirectories: true)
         try Data("healthy-original-binary".utf8).write(to: originalApp.appendingPathComponent("PinSnap"))
     }
 
-    private func assertOriginalUntouched(in destDir: URL) throws {
+    func assertOriginalUntouched(in destDir: URL) throws {
         let marker = destDir.appendingPathComponent("PinSnap.app/Contents/MacOS/PinSnap")
         let content = try String(data: Data(contentsOf: marker), encoding: .utf8)
         #expect(content == "healthy-original-binary")
@@ -166,8 +172,55 @@ struct InstallLatestScriptTests {
     }
 
     /// 通过 Bash 导出的函数环境变量注入桩函数：在 bash 进程内执行，不触发沙盒对临时脚本 execve 的限制。
-    private func funcEnv(_ name: String, _ body: String) -> [String: String] {
+    func funcEnv(_ name: String, _ body: String) -> [String: String] {
         ["BASH_FUNC_\(name)%%": "() {\n\(body)\n}"]
+    }
+
+    @Test("拒绝错误 Bundle ID 或 SHA256 不匹配的包，原有 App 与剪贴目标保持不变")
+    func rejectsUnexpectedBundleIDAndChecksumMismatch() throws {
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let wrongBundleZip = try makeFakeAppZip(
+            in: root,
+            version: "0.2.0",
+            marker: "wrong-bundle",
+            bundleID: "com.example.not-pinsnap"
+        )
+        let dest = root.appendingPathComponent("security-dest", isDirectory: true)
+        try installOriginalDummyApp(in: dest)
+
+        let wrongBundleResult = try runBash(
+            arguments: [dest.path, wrongBundleZip.absoluteString],
+            environment: ["PINSNAP_NO_RESTART": "1"]
+        )
+        #expect(wrongBundleResult.status != 0)
+        #expect(wrongBundleResult.stderr.contains("Bundle ID"))
+        try assertOriginalUntouched(in: dest)
+
+        let goodZip = try makeFakeAppZip(in: root, version: "0.2.1", marker: "verified-sha")
+        let mismatchResult = try runBash(
+            arguments: [dest.path, goodZip.absoluteString],
+            environment: [
+                "PINSNAP_NO_RESTART": "1",
+                "PINSNAP_SHA256": String(repeating: "0", count: 64)
+            ]
+        )
+        #expect(mismatchResult.status != 0)
+        #expect(mismatchResult.stderr.contains("SHA256"))
+        try assertOriginalUntouched(in: dest)
+
+        let zipData = try Data(contentsOf: goodZip)
+        let digest = SHA256.hash(data: zipData).map { String(format: "%02x", $0) }.joined()
+        let verifiedResult = try runBash(
+            arguments: [dest.path, goodZip.absoluteString],
+            environment: [
+                "PINSNAP_NO_RESTART": "1",
+                "PINSNAP_SHA256": digest
+            ]
+        )
+        #expect(verifiedResult.status == 0, "安装失败 stderr: \(verifiedResult.stderr)")
+        let marker = dest.appendingPathComponent("PinSnap.app/Contents/marker.txt")
+        #expect(try String(contentsOf: marker) == "verified-sha")
     }
 
     @Test("故障注入：暂存 cp 写失败时旧 App 完好且不遗留临时目录")

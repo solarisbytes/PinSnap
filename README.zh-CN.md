@@ -35,7 +35,7 @@ curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/inst
 curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- /Applications "https://github.com/solarisbytes/PinSnap/releases/download/v0.2.0/PinSnap.zip"
 ```
 
-安装前可审查脚本：[`Scripts/install-latest.sh`](Scripts/install-latest.sh)。
+安装前可审查脚本：[`Scripts/install-latest.sh`](Scripts/install-latest.sh)。一键安装会校验 Bundle ID、ad hoc 签名和官方 `update.json` 中的 SHA256；自定义下载地址不会自动移除 macOS 隔离属性，可通过 `PINSNAP_SHA256` 指定必须匹配的压缩包哈希。
 
 或从源码编译安装：
 
@@ -64,7 +64,7 @@ make uninstall INSTALL_DIR=~/Applications # 移除自定义目录下的应用
 ./Scripts/verify.sh      # 格式检查、严格 lint、静态分析与测试
 make run                 # 编译 Debug 并重启 PinSnap
 make dev                 # 监听源码改动，自动重编译并重启
-make help                # 查看所有 Make 目标
+make help                # 查看所有 Make 目标（make dev 使用独立的 DerivedData-Dev）
 ```
 
 `project.yml` 是工程配置唯一事实源，生成的 `PinSnap.xcodeproj` 不入库。

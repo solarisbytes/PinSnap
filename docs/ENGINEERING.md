@@ -50,7 +50,7 @@
 open PinSnap.xcodeproj
 ```
 
-所有脚本也可通过 `make help` 查看 Make 入口（如 `make lint`、`make check`、`make release`、`make verify`）。Makefile 只是薄封装，不在其中复制构建逻辑。日常手测可用 `make run`（编译并重启一次）或 `make dev`（即 `Scripts/dev.sh`：监听 `PinSnap/` 与 `project.yml` 变化，自动重编译并重启 App，构建失败时保留旧实例，`Ctrl+C` 关闭由它启动的进程）。本地安装用 `make install`（即 `Scripts/install.sh`）：构建 Release、退出旧实例后用 `ditto` 安装到 `INSTALL_DIR`（默认 `/Applications`，不用 sudo；也可传 `~/Applications`），卸载用 `make uninstall`（即 `Scripts/uninstall.sh`）。
+所有脚本也可通过 `make help` 查看 Make 入口（如 `make lint`、`make check`、`make release`、`make verify`）。Makefile 只是薄封装，不在其中复制构建逻辑。日常手测可用 `make run`（编译并重启一次）或 `make dev`（即 `Scripts/dev.sh`：监听 `PinSnap/` 与 `project.yml` 变化，自动重编译并重启 App，构建失败时保留旧实例，`Ctrl+C` 关闭由它启动的进程）。`Scripts/dev.sh` 使用独立的 `.build/DerivedData-Dev`，避免 dev 监听器的本地签名构建与 `test.sh` / `analyze.sh` 并发改写同一 app 包；`Scripts/build.sh` 支持通过环境变量 `DERIVED_DATA_PATH` 指定构建目录。本地安装用 `make install`（即 `Scripts/install.sh`）：构建 Release、退出旧实例后用 `ditto` 安装到 `INSTALL_DIR`（默认 `/Applications`，不用 sudo；也可传 `~/Applications`），卸载用 `make uninstall`（即 `Scripts/uninstall.sh`）。
 
 ### 可选 pre-commit
 
@@ -94,12 +94,12 @@ open PinSnap.xcodeproj
    - 使用 `PinSnapTests` target。验证依赖 AppKit 的窗口属性、配置、模型转换，但不调用真实截图权限。
 3. **UI / 手工验收**
    - 菜单栏、全局热键、全屏 Space、多显示器、输入法、屏幕录制权限提示对 XCUITest 成本高，放在后续核心链路稳定后少量建设。
-   - 因此刻意不创建“只能启动 App 然后断言 true”的空 UI 测试 target。当前用单元测试验证纯逻辑与启动配置，用 CI 保证可构建和测试，真机交互按需求文档中的手动验证基线验收。
+   - 因此刻意不创建“只能启动 App 然后断言 true”的空 UI 测试 target。当前用单元测试验证纯逻辑与启动配置，用 CI 保证可构建和测试，真机交互按 PR 模板的“需人工真机验证”项与对应 ADR 约束人工验收。
 
 ### 测试纪律
 
 - 测试相互独立、顺序无关、可重复运行；不依赖执行先后或共享文件残留。
-- 时间和异步等待不用大量 `sleep`，优先可控时钟、`expectation` / continuation 或带超时的条件等待。
+- 不用固定 `sleep` 等待竞态（例如固定睡 30ms 后断言后台没做事）：负断言优先 `await task.value` 或可控门闩（continuation），正断言使用带明确超时 deadline 的条件等待（如 2 秒超时）和事件通知。
 - 不为了覆盖率写只测 getter 的低价值断言；优先覆盖会直接导致截错位置、贴错大小、残留窗口、泄漏隐私的逻辑。
 - CI 开启 scheme 覆盖率收集，用于观察趋势，暂不设一刀切百分比门槛（防止为数字写无效测试）。
 
@@ -146,6 +146,8 @@ PerformanceSignpost.emitEvent("CaptureHotKeyPressed")
 ## 8. 签名、权限与 Entitlements
 
 - 仓库开启 App Sandbox，默认使用 **ad hoc 签名**（`CODE_SIGN_IDENTITY = "-"`，即 Xcode 的 Sign to Run Locally）。不需要 Apple ID、付费 Developer 账号或开发者证书，本地可以直接运行、测试并使用沙盒。
+- `Scripts/build.sh` 会读取被 Git 忽略的 `.env.signing.local` 中的 `CODE_SIGN_IDENTITY` / `DEVELOPMENT_TEAM`（显式环境变量优先）来固定本机 TCC 签名身份；这会让本地构建变为开发者证书签名并可能带 `get-task-allow`。核对沙盒或发布权限时应以 `codesign -d --entitlements` 检查实际产物，不能仅凭“本地默认 ad hoc”推断。
+- `project.yml` 对 Release 配置设置 `CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO`（否则 Xcode 对 ad hoc Release 也会注入 `get-task-allow`）；Debug 保持默认可调试。`Scripts/package-release.sh` 同时作为发布产物硬门禁，强制校验预期 Bundle ID、ad hoc 签名、`app-sandbox`、`network.client`、无 `get-task-allow`、`arm64 + x86_64` 通用架构和 `PinSnapReleaseChannel=YES`（策略支持 `--verify-app-policy` 独立测试）。
 - ad hoc 签名下测试屏幕录制权限属于正常本地工作流。如果重新构建后 macOS 要求重新授权，通常与 TCC 识别到的应用代码签名身份/二进制哈希变化有关；在系统设置中移除旧项或重新开关授权后重试即可，不需要为此购买开发者账号。
 - 只声明真正需要的 entitlements。全局热键若使用 Carbon 不应添加 Accessibility 权限；不得为了方便申请全磁盘访问。`com.apple.security.network.client` 仅用于 GitHub Releases 版本检查（见 ADR-0004）。
 - GitHub Releases 产物按 ADR-0004 使用 ad hoc 签名与 App Sandbox，更新机制为客户端周期检查 + 非模态提示 + 浏览器下载，不静默替换自身；Developer ID、Hardened Runtime、notarization 与真正自动替换安装留待后续独立 ADR 决策。
@@ -158,6 +160,8 @@ PerformanceSignpost.emitEvent("CaptureHotKeyPressed")
 - [ ] SwiftFormat 与 SwiftLint strict 无告警，编译器 warnings-as-errors 通过。
 - [ ] 未提交 `.build`、`.xcodeproj`、证书、用户配置或测试敏感截图。
 - [ ] 需求或工程规范变化已同步对应文档（产品规则不改写进 `AGENTS.md`）。
+
+第三方 GitHub Actions 固定到完整 commit SHA（注释保留对应版本 tag 便于阅读），由 Dependabot 定期提交 SHA 更新；不在自托管 runner 上直接执行可变 tag。
 
 CI 与 Release 流水线统一使用仓库自托管 runner（标签 `[self-hosted, macOS, ARM64]`，当前为所有者 Mac 上的 `mac-arm64-01`，避免 GitHub 托管 `macos-*` 池容量排队导致无法合并或发版），工具链随本机 Xcode 更新。自托管 runner 安装于 `<runner-dir>`，以 launchd 服务运行（管理命令：`./svc.sh start|stop|status`）；需保持该机器开机且已登录才能执行流水线。CI 额外执行 Release build 验证编译。
 

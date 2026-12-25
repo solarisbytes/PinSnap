@@ -98,6 +98,12 @@ extension ScrollCaptureCoordinator {
             let snapshot = await worker.appendRegionImage(regionImage)
             guard !Task.isCancelled, isCurrentSession(generation) else { return false }
             applySnapshot(snapshot)
+            if snapshot.status == .noOverlap {
+                needsBaselineReset = true
+                isPaused = true
+                stopSamplingTask()
+                return false
+            }
             if snapshot.isLimitReached {
                 isLimitReached = true
                 isPaused = true
@@ -156,7 +162,12 @@ extension ScrollCaptureCoordinator {
         case .scrolledUp:
             .init(statusText: "检测到向上回滚，已忽略重复内容", isWarning: false, borderColor: .controlAccentColor, thumbnail: nil)
         case .noOverlap:
-            .init(statusText: "滚动过快，请稍慢向下滚动", isWarning: true, borderColor: .systemOrange, thumbnail: nil)
+            .init(
+                statusText: "滚动过快已暂停；点击“继续”从当前画面接续（跳过的区域不会拼入）",
+                isWarning: true,
+                borderColor: .systemOrange,
+                thumbnail: nil
+            )
         case .widthMismatch:
             .init(statusText: "采集宽度变化，已忽略该帧", isWarning: true, borderColor: .systemOrange, thumbnail: nil)
         case .invalidFrame:
@@ -177,6 +188,8 @@ extension ScrollCaptureCoordinator {
         if case .limitReached = snapshot.status {
             isLimitReached = true
             previewPanel?.setResumeVisible(false)
+        } else if snapshot.status == .noOverlap {
+            previewPanel?.setResumeVisible(true)
         }
         guard let panel = previewPanel, let presentation = presentation(for: snapshot) else { return }
         borderWindow?.setStatusColor(presentation.borderColor)
@@ -226,11 +239,11 @@ extension ScrollCaptureCoordinator {
 
     typealias ExportRecovery = (status: String, isWarning: Bool)
 
-    private var defaultResumeRecovery: ExportRecovery? {
+    var defaultResumeRecovery: ExportRecovery? {
         canResumeAfterExport ? ("已恢复采样，请继续向下滚动", false) : nil
     }
 
-    private func reportExportError(_ message: String) {
+    func reportExportError(_ message: String) {
         previewPanel?.setExportEnabled(true)
         previewPanel?.updatePreview(
             thumbnail: nil,
@@ -282,60 +295,6 @@ extension ScrollCaptureCoordinator {
         return matched?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? request.visibleFrame
     }
 
-    private func handleCopyExport(
-        bundle: ScrollStitchingWorker.ExportBundle,
-        request: ScrollCaptureRequest,
-        generation: UInt64
-    ) async -> ExportRecovery? {
-        guard isCopyAsFileEnabled else {
-            let pointSize = CGSize(
-                width: CGFloat(bundle.image.width) / max(request.screenScale, 1),
-                height: CGFloat(bundle.image.height) / max(request.screenScale, 1)
-            )
-            guard pasteboardService.writeImage(bundle.image, pointSize: pointSize) else {
-                reportExportError("写入剪贴板失败，请重试。")
-                return defaultResumeRecovery
-            }
-            finishSession(notify: true)
-            onStatusMessage?(copySuccessMessage(forHeight: bundle.image.height))
-            return nil
-        }
-
-        let url: URL? = if let temporaryPNGWriter {
-            await temporaryPNGWriter(bundle.image)
-        } else {
-            await pasteboardService.writeTemporaryPNGAsync(bundle.image)
-        }
-        guard let url else {
-            guard !Task.isCancelled, isCurrentSession(generation) else { return nil }
-            reportExportError("写入剪贴板失败，请重试。")
-            return defaultResumeRecovery
-        }
-        // 后台编码完成后必须再次确认会话未取消且未结束，才允许触碰用户剪贴板。
-        guard !Task.isCancelled, isCurrentSession(generation) else {
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-            return nil
-        }
-        guard pasteboardService.writeImageFileURL(url) else {
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
-            reportExportError("写入剪贴板失败，请重试。")
-            return defaultResumeRecovery
-        }
-        finishSession(notify: true)
-        onStatusMessage?(copySuccessMessage(forHeight: bundle.image.height))
-        return nil
-    }
-
-    private func copySuccessMessage(forHeight height: Int) -> String {
-        if height > ScrollStitchLimits.oversizedClipboardHeight {
-            return "已复制长图（尺寸较大，部分应用可能限制粘贴）"
-        }
-        if isCopyAsFileEnabled {
-            return "已复制长截图文件"
-        }
-        return "已复制长截图"
-    }
-
     private func restorePanelsForExport() {
         borderWindow?.orderFrontRegardless()
         previewPanel?.setExportEnabled(true)
@@ -381,9 +340,5 @@ extension ScrollCaptureCoordinator {
             onError?(message)
             return ("已恢复采样（上次保存未完成，可重试导出）", true)
         }
-    }
-
-    private var canResumeAfterExport: Bool {
-        !isLimitReached && !isScreenConfigInvalid && !Task.isCancelled
     }
 }

@@ -36,6 +36,11 @@ final class CaptureManager {
     var activeDisplayID: CGDirectDisplayID?
     var pendingAutoOCR = false
     var captureTask: Task<Void, Never>?
+    var savePNGTask: Task<Void, Never>?
+    var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
+    var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
+    var fileCopyTasks: [UInt64: Task<Void, Never>] = [:]
+    var fileCopyRequestID: UInt64 = 0
     var ocrTask: Task<Void, Never>?
     var barcodeTask: Task<Void, Never>?
     var captureRequestID: UInt64 = 0
@@ -177,15 +182,13 @@ final class CaptureManager {
         }
     }
 
-    func pinCurrentSelection() {
-        activeSession?.selectionView.commitActiveTextIfNeeded()
-        activeSession?.finish(reason: .pin)
-    }
-
     func cancelActiveSession() {
         captureRequestID &+= 1
         captureTask?.cancel()
         captureTask = nil
+        savePNGTask?.cancel()
+        savePNGTask = nil
+        imageSaveService.cancelActiveSave()
         ocrTask?.cancel()
         ocrTask = nil
         barcodeTask?.cancel()
@@ -240,18 +243,28 @@ final class CaptureManager {
         }
         // 保存面板默认层级低于 .screenSaver，弹出前临时隐藏遮罩，防止弹窗被遮挡假死。
         let previousLevel = session.overlayWindow.level
+        guard !session.isSaveInProgress else { return }
+        session.isSaveInProgress = true
         session.overlayWindow.level = .normal
         session.overlayWindow.orderOut(nil)
-        let result = imageSaveService.savePNG(cropped)
-        guard activeSession === session, !session.isFinished else { return }
-        switch result {
-        case .saved:
-            session.finish(reason: .savePNG)
-        case .cancelled:
-            restoreOverlay(session, level: previousLevel)
-        case let .failed(message):
-            session.selectionView.showHint(message)
-            restoreOverlay(session, level: previousLevel)
+        savePNGTask?.cancel()
+        let saveAction: @MainActor (CGImage) async -> ImageSaveResult = savePNGHandler ?? {
+            await self.imageSaveService.savePNGAsync($0)
+        }
+        savePNGTask = Task { [weak self, weak session] in
+            let result = await saveAction(cropped)
+            guard let self, let session else { return }
+            session.isSaveInProgress = false
+            guard activeSession === session, !session.isFinished else { return }
+            switch result {
+            case .saved:
+                session.finish(reason: .savePNG)
+            case .cancelled:
+                restoreOverlay(session, level: previousLevel)
+            case let .failed(message):
+                session.selectionView.showHint(message)
+                restoreOverlay(session, level: previousLevel)
+            }
         }
     }
 
@@ -267,6 +280,10 @@ final class CaptureManager {
         ocrTask = nil
         barcodeTask?.cancel()
         barcodeTask = nil
+        if reason != .savePNG {
+            savePNGTask?.cancel()
+            savePNGTask = nil
+        }
         let outcome = resolveFinishOutcome(session: session, reason: reason)
         activeDisplayID = nil
         pendingAutoOCR = false
@@ -289,27 +306,6 @@ final class CaptureManager {
         guard let local = session.selectionView.selectionRect, session.selectionView.hasValidSelection else { return }
         let rawGlobal = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: session.screenFrame)
         lastRegion = LastCaptureRegion(displayID: displayID, globalAppKitRect: rawGlobal)
-    }
-
-    func exportSelection(from session: CaptureSession, reason: CaptureSession.FinishReason) -> String? {
-        guard let cropped = session.croppedImage(), let globalRect = session.selectionGlobalRect() else {
-            return "无法生成选区图像，请重新框选后重试。"
-        }
-        switch reason {
-        case .copy:
-            let success = isCopyAsFileEnabled
-                ? pasteboardService.writeImageAsFileURL(cropped)
-                : pasteboardService.writeImage(cropped, pointSize: globalRect.size)
-            if !success {
-                return "写入剪贴板失败，请重试。"
-            }
-        case .pin:
-            let hasBakedShadow = session.selectionView.activeExportStyle.shadowEnabled
-            pinManager.addPin(image: cropped, frame: globalRect, hasBakedShadow: hasBakedShadow)
-        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
-            break
-        }
-        return nil
     }
 
     private func restorePreviousAppFocus() {

@@ -59,12 +59,14 @@ extension SelectionView {
             toolbarView.isHidden = true
             return
         }
-        toolbarView.layoutSubtreeIfNeeded()
+        // 必须先设置非零尺寸再布局，避免 StackView 在 0x0 容器下产生约束冲突。
+        let toolbarSize = toolbarView.fittingSize
         toolbarView.frame = ToolbarView.preferredFrame(
-            toolbarSize: toolbarView.fittingSize,
+            toolbarSize: toolbarSize,
             forSelection: selection,
             in: bounds
         )
+        toolbarView.layoutSubtreeIfNeeded()
         toolbarView.isHidden = false
     }
 

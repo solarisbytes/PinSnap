@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcutSettingsController: ShortcutSettingsWindowController?
     private var pinOCRTask: Task<Void, Never>?
     private var pinOCRRequestID: UInt64 = 0
+    private var isReadingClipboardForPin = false
     var pinBarcodeTask: Task<Void, Never>?
     var pinBarcodeRequestID: UInt64 = 0
     var isShowingPermissionAlert = false
@@ -76,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pinBarcodeTask?.cancel()
         hotKeyManager.stop()
         captureManager.cancelActiveSession()
+        captureManager.cancelPendingFileCopies()
         pinManager.closeAll()
         pasteboardService.tempFileStore.cleanupAll()
     }
@@ -107,10 +109,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
             }
         }
-        pinManager.onSavePNG = { [weak self] image in
-            guard let self else { return }
-            if case let .failed(message) = imageSaveService.savePNG(image) {
-                showAlert(title: "保存失败", message: message)
+        pinManager.onSavePNG = { [weak self, imageSaveService] image in
+            Task { [weak self] in
+                let result = await imageSaveService.savePNGAsync(image)
+                if case let .failed(message) = result {
+                    self?.showAlert(title: "保存失败", message: message)
+                }
             }
         }
         pinManager.onOCR = { [weak self] image in
@@ -281,11 +285,25 @@ private extension AppDelegate {
             return
         }
         if captureManager.isCapturingTransition { return }
-        guard let payload = pasteboardService.readPinPayload() else {
-            statusBarController?.showTransientStatusTooltip("剪贴板中没有可贴图的内容")
-            logger.info("剪贴板为空或不支持，未创建贴图")
+        guard !isReadingClipboardForPin else { return }
+        isReadingClipboardForPin = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isReadingClipboardForPin = false }
+            await createClipboardPinFromPasteboard()
+        }
+    }
+
+    private func createClipboardPinFromPasteboard() async {
+        guard let payload = await pasteboardService.readPinPayload() else {
+            if !Task.isCancelled {
+                let message = pasteboardService.lastReadErrorMessage ?? "剪贴板中没有可贴图的内容"
+                statusBarController?.showTransientStatusTooltip(message)
+                logger.info("剪贴板为空、超限或不支持，未创建贴图")
+            }
             return
         }
+        guard !Task.isCancelled else { return }
         let mouseLocation = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
             ?? NSScreen.main ?? NSScreen.screens.first

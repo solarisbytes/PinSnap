@@ -11,7 +11,8 @@ struct ScrollStitchLimits: Equatable, Sendable {
 
     static let `default` = ScrollStitchLimits(
         maxHeightPixels: 16384,
-        maxTotalPixels: 64_000_000,
+        // 约 128 MB 的未压缩 RGBA 像素预算，为最终合成、样式叠加和导出峰值留出余量。
+        maxTotalPixels: 32_000_000,
         minShiftPixels: 4,
         minOverlapFraction: 0.12,
         maxOverlapSearchPixels: 160

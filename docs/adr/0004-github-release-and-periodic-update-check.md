@@ -20,6 +20,12 @@ App Sandbox 默认禁止出站网络，但允许按需声明最小 `com.apple.se
   - 后台自动发现新版本只通过非模态 toast 和菜单项提示，不弹窗抢焦点；手动触发或点击版本入口时展示非模态窗口，按钮通过 `NSWorkspace` 在浏览器中打开下载链接/发布页。
 - entitlements 增加最小出站网络权限 `com.apple.security.network.client`（仅用于访问 GitHub 更新清单）。本轮不引入 Developer ID、Hardened Runtime、公证或 Sparkle。
 
+## 后续实现补充（不改变 ad hoc 与手动下载决策）
+
+- CI 与 Release 当前已统一改为自托管 runner（`[self-hosted, macOS, ARM64]`），替代早期正文中的 `macos-latest` 描述；第三方 GitHub Actions 固定到完整 commit SHA。
+- 一键安装脚本除 `codesign --verify` 外，还会核对预期 Bundle ID 与 ad hoc 签名；官方 `latest/download/PinSnap.zip` 默认从同通道 `update.json` 读取 SHA256 与版本号并核对。只有经过该校验的官方直链包才自动清除 quarantine；自定义 URL 包保留隔离属性，不自动去除 Gatekeeper 提示。自定义包也可通过 `PINSNAP_SHA256` 显式要求哈希匹配。
+- `Scripts/package-release.sh` 在打包前硬校验 ad hoc 签名、Bundle ID、沙盒、`network.client` 与无 `get-task-allow` 权限及双架构，避免环境变量误覆盖签名策略；官方安装清单缺 SHA/版本字段时 fail-closed。
+
 ## 后果与取舍
 
 - 收益：零第三方运行依赖、不破坏沙盒与 ad hoc 开发体验，能稳定完成发版、版本号对齐与客户端周期检查；无 GitHub API 限流风险；下载与更新交互全部非模态，避免已证实的 `NSAlert` 玻璃子窗口问题。

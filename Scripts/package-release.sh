@@ -1,11 +1,74 @@
 #!/usr/bin/env bash
 # 本地与 GitHub Release 流水线共用的发布打包脚本：
 # 1) 按版本覆盖 MARKETING_VERSION / CURRENT_PROJECT_VERSION 构建 Release（默认通用 arm64+x86_64、ad hoc 签名）；
-# 2) 校验签名与包内版本号后生成 zip 和供 App 定期检查使用的 update.json。
+# 2) 校验签名、权限和架构后生成 zip 与供 App 定期检查使用的 update.json。
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
+
+verify_app_policy() {
+    local app_path="$1"
+
+    codesign --verify --deep --strict "$app_path"
+
+    # 发布包策略：仅允许 ad hoc 签名、沙盒与必要权限（无 get-task-allow）及 arm64/x86_64 通用二进制。
+    local bundle_id signature_info archs_output release_channel
+    bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_path/Contents/Info.plist")"
+    if [[ "$bundle_id" != "io.github.solarisbytes.PinSnap" ]]; then
+        echo "error: Bundle ID 异常：$bundle_id" >&2
+        return 1
+    fi
+
+    signature_info="$(codesign -dv --verbose=4 "$app_path" 2>&1)"
+    local adhoc_pattern='flags=0x[0-9a-fA-F]+\(adhoc\)|Signature=adhoc'
+    if [[ ! "$signature_info" =~ $adhoc_pattern ]]; then
+        echo "error: Release 产物不是 ad hoc 签名（请检查 DEVELOPMENT_TEAM / CODE_SIGN_IDENTITY 环境覆盖）" >&2
+        return 1
+    fi
+
+    local entitlements_file sandbox_value task_allow_value network_value
+    entitlements_file="$(mktemp "${TMPDIR:-/tmp}/pinsnap-entitlements.XXXXXX")"
+    if ! codesign -d --xml --entitlements - "$app_path" 2>/dev/null > "$entitlements_file"; then
+        rm -f "$entitlements_file"
+        echo "error: 无法读取 Release entitlements" >&2
+        return 1
+    fi
+    sandbox_value="$(/usr/bin/plutil -extract 'com\.apple\.security\.app-sandbox' raw -o - "$entitlements_file" 2>/dev/null || true)"
+    task_allow_value="$(/usr/bin/plutil -extract 'com\.apple\.security\.get-task-allow' raw -o - "$entitlements_file" 2>/dev/null || true)"
+    network_value="$(/usr/bin/plutil -extract 'com\.apple\.security\.network\.client' raw -o - "$entitlements_file" 2>/dev/null || true)"
+    rm -f "$entitlements_file"
+    if [[ "$sandbox_value" != "true" ]]; then
+        echo "error: Release 缺少 App Sandbox" >&2
+        return 1
+    fi
+    if [[ "$task_allow_value" == "true" ]]; then
+        echo "error: Release 不得包含 get-task-allow" >&2
+        return 1
+    fi
+    if [[ "$network_value" != "true" ]]; then
+        echo "error: Release 缺少版本检查所需的 network.client 权限" >&2
+        return 1
+    fi
+
+    archs_output="$(lipo -archs "$app_path/Contents/MacOS/PinSnap")"
+    if [[ "$archs_output" != "arm64 x86_64" && "$archs_output" != "x86_64 arm64" ]]; then
+        echo "error: 发布二进制必须是 arm64 + x86_64 通用架构，实际：$archs_output" >&2
+        return 1
+    fi
+
+    release_channel="$(/usr/libexec/PlistBuddy -c 'Print :PinSnapReleaseChannel' "$app_path/Contents/Info.plist")"
+    if [[ "$release_channel" != "YES" ]]; then
+        echo "error: 包内 PinSnapReleaseChannel=$release_channel，应为 YES（否则客户端不会自动检查更新）" >&2
+        return 1
+    fi
+}
+
+# 内部策略自检入口：供单元测试用命令桩验证正负例，不执行构建。
+if [[ "${1:-}" == "--verify-app-policy" ]]; then
+    verify_app_policy "${2:?缺少待检查的 .app 路径}"
+    exit 0
+fi
 
 RAW_VERSION="${1:-}"
 OUTPUT_DIR="${2:-$ROOT_DIR/.build/ReleasePackage}"
@@ -58,15 +121,11 @@ if [[ ! -d "$APP_PATH" ]]; then
     exit 1
 fi
 
-codesign --verify --deep --strict "$APP_PATH"
+verify_app_policy "$APP_PATH"
+
 BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
 if [[ "$BUNDLE_VERSION" != "$VERSION" ]]; then
     echo "error: 包内版本 $BUNDLE_VERSION 与目标版本 $VERSION 不一致" >&2
-    exit 1
-fi
-RELEASE_CHANNEL="$(/usr/libexec/PlistBuddy -c 'Print :PinSnapReleaseChannel' "$APP_PATH/Contents/Info.plist")"
-if [[ "$RELEASE_CHANNEL" != "YES" ]]; then
-    echo "error: 包内 PinSnapReleaseChannel=${RELEASE_CHANNEL}，应为 YES（否则客户端不会自动检查更新）" >&2
     exit 1
 fi
 

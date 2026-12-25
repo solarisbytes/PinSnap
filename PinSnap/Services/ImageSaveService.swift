@@ -9,11 +9,32 @@ enum ImageSaveResult {
     case failed(String)
 }
 
+private typealias SaveTarget = (url: URL, scopedDirectory: URL?)
+
+@MainActor
+private final class PendingSaveRequest {
+    let panel: NSSavePanel
+    let scopedDirectory: URL?
+    var continuation: CheckedContinuation<SaveTarget?, Never>?
+    var isCompleted = false
+
+    init(panel: NSSavePanel, scopedDirectory: URL?) {
+        self.panel = panel
+        self.scopedDirectory = scopedDirectory
+    }
+}
+
 /// 快捷保存 PNG 服务：通过 NSSavePanel 选择位置，并使用 security-scoped bookmark 记住上次保存目录。
 @MainActor
 final class ImageSaveService {
     private static let lastDirectoryBookmarkKey = "save.lastDirectoryBookmark"
     private let defaults: UserDefaults
+    private var pendingSave: PendingSaveRequest?
+
+    /// 测试可替换 panel.begin，不弹出真实保存面板；回调传入最终选择的 URL（取消为 nil）。
+    var panelRunner: (@MainActor (NSSavePanel, @escaping (URL?) -> Void) -> Void)?
+
+    var hasActiveSavePanel: Bool { pendingSave != nil }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -26,41 +47,48 @@ final class ImageSaveService {
         return "PinSnap \(formatter.string(from: date)).png"
     }
 
-    func savePNG(_ image: CGImage) -> ImageSaveResult {
-        guard let target = selectSaveTarget() else { return .cancelled }
-        defer { target.scopedDirectory?.stopAccessingSecurityScopedResource() }
-
-        do {
-            try PerformanceSignpost.measure("SavePNG") {
-                try Self.writePNG(image, to: target.url)
-            }
-            saveLastDirectoryBookmark(for: target.url.deletingLastPathComponent())
-            return .saved(target.url)
-        } catch {
-            return .failed("保存失败：\(error.localizedDescription)")
-        }
-    }
-
-    /// 异步保存 PNG：主线程展示 NSSavePanel 获取授权后，将 PNG 编码与落盘移至后台线程，避免阻塞 UI。
+    /// 异步选择目标并后台写盘；取消会关闭未完成的 panel，并在最终原子替换前再次阻止提交。
     func savePNGAsync(_ image: CGImage) async -> ImageSaveResult {
-        guard let target = selectSaveTarget() else { return .cancelled }
+        guard pendingSave == nil else {
+            return .failed("已有保存窗口正在处理，请先完成或关闭该窗口")
+        }
+        guard let target = await selectSaveTarget() else { return .cancelled }
         defer { target.scopedDirectory?.stopAccessingSecurityScopedResource() }
 
         do {
+            try Task.checkCancellation()
             let url = target.url
-            try await Task.detached(priority: .userInitiated) {
+            let writeTask = Task.detached(priority: .userInitiated) {
                 try PerformanceSignpost.measure("SavePNG") {
                     try Self.writePNG(image, to: url)
                 }
-            }.value
+            }
+            try await withTaskCancellationHandler {
+                try await writeTask.value
+            } onCancel: {
+                writeTask.cancel()
+            }
+            try Task.checkCancellation()
             saveLastDirectoryBookmark(for: target.url.deletingLastPathComponent())
             return .saved(target.url)
+        } catch is CancellationError {
+            return .cancelled
         } catch {
             return .failed("保存失败：\(error.localizedDescription)")
         }
     }
 
-    private func selectSaveTarget() -> (url: URL, scopedDirectory: URL?)? {
+    func cancelActiveSave() {
+        guard let pending = pendingSave else { return }
+        completePendingSave(pending, selectedURL: nil)
+        if NSApp.modalWindow === pending.panel {
+            NSApp.abortModal()
+        }
+        pending.panel.close()
+    }
+
+    private func selectSaveTarget() async -> SaveTarget? {
+        guard pendingSave == nil else { return nil }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.canCreateDirectories = true
@@ -72,19 +100,65 @@ final class ImageSaveService {
         if let restoredDirectory {
             panel.directoryURL = restoredDirectory
         }
+        let pending = PendingSaveRequest(panel: panel, scopedDirectory: restoredDirectory)
+        pendingSave = pending
 
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let targetURL = panel.url else {
-            restoredDirectory?.stopAccessingSecurityScopedResource()
-            return nil
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                pending.continuation = continuation
+                if Task.isCancelled {
+                    completePendingSave(pending, selectedURL: nil)
+                    return
+                }
+                let completion: @MainActor (URL?) -> Void = { [weak self, weak pending] selectedURL in
+                    guard let self, let pending else { return }
+                    completePendingSave(pending, selectedURL: selectedURL)
+                }
+                if let panelRunner {
+                    panelRunner(panel, completion)
+                } else {
+                    panel.begin { [weak panel] response in
+                        Task { @MainActor in
+                            guard let panel else { completion(nil); return }
+                            completion(response == .OK ? panel.url : nil)
+                        }
+                    }
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelActiveSave()
+            }
         }
-        return (targetURL, restoredDirectory)
     }
 
-    nonisolated static func writePNG(_ image: CGImage, to url: URL) throws {
-        let buffer = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            buffer as CFMutableData,
+    private func completePendingSave(_ pending: PendingSaveRequest, selectedURL: URL?) {
+        guard pendingSave === pending, !pending.isCompleted, let continuation = pending.continuation else { return }
+        pending.isCompleted = true
+        pending.continuation = nil
+        pendingSave = nil
+        if let selectedURL {
+            continuation.resume(returning: (selectedURL, pending.scopedDirectory))
+        } else {
+            pending.scopedDirectory?.stopAccessingSecurityScopedResource()
+            continuation.resume(returning: nil)
+        }
+    }
+
+    nonisolated static func writePNG(
+        _ image: CGImage,
+        to url: URL,
+        beforeCommit: (() throws -> Void)? = nil
+    ) throws {
+        try Task.checkCancellation()
+        // 直接编码到同目录临时文件并原子替换，避免在内存中同时保留整份 PNG Data 副本。
+        let directory = url.deletingLastPathComponent()
+        let tempURL = directory.appendingPathComponent(".PinSnap-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        guard let destination = CGImageDestinationCreateWithURL(
+            tempURL as CFURL,
             UTType.png.identifier as CFString,
             1,
             nil
@@ -103,7 +177,16 @@ final class ImageSaveService {
                 userInfo: [NSLocalizedDescriptionKey: "编码 PNG 数据失败，请重试。"]
             )
         }
-        try (buffer as Data).write(to: url, options: .atomic)
+
+        // 编码完成后、替换目标前最后检查取消，确保取消路径不会留下已写入文件。
+        try Task.checkCancellation()
+        try beforeCommit?()
+        try Task.checkCancellation()
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: tempURL)
+        } else {
+            try FileManager.default.moveItem(at: tempURL, to: url)
+        }
     }
 
     private func restoreLastDirectory() -> URL? {

@@ -71,10 +71,15 @@ struct ExportStyle: Equatable, Sendable {
 /// 统一导出链路：原始 CGImage + 选区 + 标注 → 输出 CGImage。
 /// 复制、贴图和保存共用同一个 RenderEngine，保证标注、马赛克和裁剪范围一致。
 enum RenderEngine {
-    static func renderCrop(image: CGImage, pixelRect: CGRect) -> CGImage? {
+    private static func resolvedCropRect(image: CGImage, pixelRect: CGRect) -> CGRect? {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         let target = pixelRect.standardized.intersection(bounds).integral
         guard !target.isNull, target.width >= 1, target.height >= 1 else { return nil }
+        return target
+    }
+
+    static func renderCrop(image: CGImage, pixelRect: CGRect) -> CGImage? {
+        guard let target = resolvedCropRect(image: image, pixelRect: pixelRect) else { return nil }
         let width = Int(target.width)
         let height = Int(target.height)
         guard let subImage = image.cropping(to: target),
@@ -98,20 +103,26 @@ enum RenderEngine {
         if annotations.isEmpty {
             cropped = renderCrop(image: image, pixelRect: pixelRect)
         } else {
-            guard let context = makeRGBContext(width: image.width, height: image.height, for: image) else {
-                return nil
+            // 直接在目标裁剪画布中合成，避免仅为小选区分配整张全屏 RGBA 缓冲。
+            guard let target = resolvedCropRect(image: image, pixelRect: pixelRect) else { return nil }
+            let targetWidth = Int(target.width)
+            let targetHeight = Int(target.height)
+            cropped = PerformanceSignpost.measure("RenderAnnotations") {
+                guard let context = makeRGBContext(width: targetWidth, height: targetHeight, for: image) else {
+                    return nil
+                }
+                // pixelRect 以图像左上为原点，而 CGContext 以左下为用户坐标原点。
+                let contextOriginY = CGFloat(image.height) - target.maxY
+                context.translateBy(x: -target.minX, y: -contextOriginY)
+                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+                AnnotationRenderer.drawAnnotations(
+                    annotations,
+                    in: context,
+                    baseImage: image,
+                    screenSize: screenSize
+                )
+                return context.makeImage()
             }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            AnnotationRenderer.drawAnnotations(
-                annotations,
-                in: context,
-                baseImage: image,
-                screenSize: screenSize
-            )
-            guard let composited = context.makeImage() else {
-                return nil
-            }
-            cropped = renderCrop(image: composited, pixelRect: pixelRect)
         }
         guard let cropped else { return nil }
         guard !exportStyle.isDefault else { return cropped }

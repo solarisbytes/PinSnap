@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import PinSnap
 import Testing
@@ -20,6 +21,31 @@ struct OCRServiceTests {
         let merged = OCRService.mergeRecognizedLines(["  Hello ", "", "   ", "世界"])
         #expect(merged == "Hello\n世界")
         #expect(OCRService.mergeRecognizedLines(["  ", "\n"]).isEmpty)
+    }
+
+    @MainActor
+    @Test("OCR 在已取消任务中不返回迟到识别结果")
+    func cancelledOCRTaskDoesNotReturnLateResult() async throws {
+        var pixels = [UInt8](repeating: 255, count: 32 * 32 * 4)
+        for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
+        let context = try #require(CGContext(
+            data: &pixels,
+            width: 32,
+            height: 32,
+            bitsPerComponent: 8,
+            bytesPerRow: 32 * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let image = try #require(context.makeImage())
+        let service = OCRService()
+        let task = Task {
+            try await service.recognizeText(in: image)
+        }
+        task.cancel()
+        await #expect(throws: CancellationError.self) {
+            try await task.value
+        }
     }
 
     @MainActor
