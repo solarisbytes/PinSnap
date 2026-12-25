@@ -37,7 +37,21 @@ jobs:
       - name: Install development tools
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
-        run: brew bundle check --file=Brewfile --no-upgrade || brew bundle install --file=Brewfile
+        run: |
+          set -euo pipefail
+          missing=0
+          while IFS= read -r tool; do
+            [[ -z "$tool" ]] && continue
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "Missing required tool: $tool"
+              missing=1
+            fi
+          done < <(sed -n 's/^brew "\([^"]*\)".*/\1/p' Brewfile)
+          if [[ "$missing" -ne 0 ]]; then
+            brew bundle install --file=Brewfile
+          else
+            echo "All Brewfile tools are already available."
+          fi
 
       - name: Verify lint and repository hygiene
         run: |
