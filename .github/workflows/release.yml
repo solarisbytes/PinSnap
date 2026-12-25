@@ -108,11 +108,12 @@ jobs:
             echo
             echo "## 安装与更新说明"
             echo "- 本包使用 ad hoc 本地签名（未做 Apple 开发者公证），仅支持 macOS 14.0+。"
-            echo "- 下载并解压 zip 后，将 \`PinSnap.app\` 拖入 \`/Applications\` 替换旧版本。"
-            echo "- 首次打开如提示「无法验证开发者」，请在访达中右键 \`PinSnap.app\` 选择「打开」，或在系统设置 → 隐私与安全性中点击「仍要打开」。"
+            echo "- 含自动安装功能的客户端可在「检查更新…」后点击「下载并自动安装」：App 会校验 SHA256 与签名，必要时请求应用目录授权，随后替换并重启。"
+            echo "- 旧版本首次升级到本版本需手动安装一次；也可下载 zip 解压后将 \`PinSnap.app\` 拖入 \`/Applications\` 替换，或使用上方一键脚本。"
+            echo "- 手动通过浏览器下载 zip 首次打开如提示「无法验证开发者」，请在系统设置 → 隐私与安全性中点击「仍要打开」。"
             echo "- 若屏幕录制权限失效，请在系统设置 → 隐私与安全性 → 屏幕录制中移除旧项后重新授权。"
             echo
-            echo "客户端会定期检查 \`releases/latest/download/update.json\` 获取新版本提示。"
+            echo "正式版客户端会定期检查 \`releases/latest/download/update.json\` 获取新版本提示。"
           } > "$NOTES_PATH"
 
           GH_FLAGS=()

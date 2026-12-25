@@ -198,7 +198,7 @@ payload = {
     "minimumSystemVersion": os.environ["MIN_SYSTEM_VERSION"],
     "downloadURL": os.environ["DOWNLOAD_URL"],
     "releaseNotesURL": os.environ["RELEASE_NOTES_URL"],
-    "notes": "下载 zip 解压后替换原应用。首次打开如提示未验证开发者，请右键选择“打开”。",
+    "notes": "支持在应用内自动下载、校验 SHA256 和代码签名并替换重启。安装目录需要授权时按提示选择应用所在文件夹。",
     "sha256": os.environ["SHA256"],
 }
 with open(sys.argv[1], "w", encoding="utf-8") as handle:

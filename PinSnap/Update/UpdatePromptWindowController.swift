@@ -10,7 +10,7 @@ enum UpdatePromptPresentation {
 
 /// 非模态更新提示窗口：仅用户主动触发时激活展示，不使用 NSAlert.runModal。
 @MainActor
-final class UpdatePromptWindowController: NSWindowController {
+final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
         category: "Update"
@@ -23,11 +23,17 @@ final class UpdatePromptWindowController: NSWindowController {
     private let releasePageButton = NSButton(title: "发布页", target: nil, action: nil)
     private let closeButton = NSButton(title: "稍后提醒", target: nil, action: nil)
 
-    private var currentDownloadURL: URL?
+    private var activeUpdate: ValidatedReleaseUpdate?
     private var currentReleaseNotesURL: URL?
+    private var fallbackDownloadURL: URL?
     private var retryHandler: (() -> Void)?
+    private var installRetryHandler: (() -> Void)?
+    private let installHandler: ((ValidatedReleaseUpdate) -> Void)?
+    private var isInstalling = false
+    var onCancelInstall: ((Bool) -> Void)?
 
-    init() {
+    init(installHandler: ((ValidatedReleaseUpdate) -> Void)? = nil) {
+        self.installHandler = installHandler
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 300),
             styleMask: [.titled, .closable],
@@ -38,6 +44,7 @@ final class UpdatePromptWindowController: NSWindowController {
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
         super.init(window: window)
+        window.delegate = self
         setupContent(in: window)
     }
 
@@ -48,22 +55,28 @@ final class UpdatePromptWindowController: NSWindowController {
 
     func present(_ presentation: UpdatePromptPresentation, retryHandler: (() -> Void)? = nil) {
         self.retryHandler = retryHandler
-        currentDownloadURL = nil
+        activeUpdate = nil
         currentReleaseNotesURL = nil
+        fallbackDownloadURL = nil
+        installRetryHandler = nil
+        isInstalling = false
         actionButton.isHidden = false
+        actionButton.isEnabled = true
         releasePageButton.isHidden = true
+        releasePageButton.title = "发布页"
+        closeButton.isEnabled = true
         notesScrollView.isHidden = true
         closeButton.title = "关闭"
 
         switch presentation {
         case let .updateAvailable(update):
             titleLabel.stringValue = "发现新版本 v\(update.displayVersion)"
-            detailLabel.stringValue = "可通过浏览器下载最新安装包，解压后替换原应用。当前版本 " + currentVersionText() + "。"
-            actionButton.title = "下载更新包"
-            actionButton.isEnabled = true
+            detailLabel.stringValue = "自动校验 SHA256 与签名后替换重启（当前 " + currentVersionText()
+                + "）。更新后可能需重新授权屏幕录制。"
+            actionButton.title = "下载并自动安装"
             releasePageButton.isHidden = false
             closeButton.title = "稍后提醒"
-            currentDownloadURL = update.downloadURL
+            activeUpdate = update
             currentReleaseNotesURL = update.releaseNotesURL
             if !update.notes.isEmpty {
                 notesScrollView.isHidden = false
@@ -86,11 +99,66 @@ final class UpdatePromptWindowController: NSWindowController {
             actionButton.isEnabled = retryHandler != nil
         }
 
+        showWindowAndActivate()
+    }
+
+    func presentInstalling(update: ValidatedReleaseUpdate, status: String, canCancel: Bool = true) {
+        isInstalling = canCancel
+        installRetryHandler = nil
+        fallbackDownloadURL = nil
+        titleLabel.stringValue = "正在更新到 v\(update.displayVersion)"
+        detailLabel.stringValue = status
+        actionButton.isHidden = true
+        releasePageButton.isHidden = true
+        closeButton.title = canCancel ? "取消" : "请稍候"
+        closeButton.isEnabled = canCancel
+    }
+
+    func presentRestarting(version: String) {
+        isInstalling = false
+        titleLabel.stringValue = "正在完成更新"
+        detailLabel.stringValue = "新版本 v\(version) 已安装，正在启动新版本并退出当前应用…"
+        actionButton.isHidden = true
+        releasePageButton.isHidden = true
+        closeButton.title = "请稍候"
+        closeButton.isEnabled = false
+    }
+
+    func presentInstallFailure(
+        message: String,
+        update: ValidatedReleaseUpdate,
+        retryHandler: @escaping () -> Void
+    ) {
+        isInstalling = false
+        activeUpdate = update
+        installRetryHandler = retryHandler
+        currentReleaseNotesURL = update.releaseNotesURL
+        fallbackDownloadURL = update.downloadURL
+        titleLabel.stringValue = "自动安装未完成"
+        detailLabel.stringValue = message + "\n也可以改用浏览器下载 zip 手动安装。"
+        actionButton.title = "重试自动安装"
+        actionButton.isEnabled = true
+        actionButton.isHidden = false
+        releasePageButton.title = "浏览器下载"
+        releasePageButton.isHidden = false
+        closeButton.title = "关闭"
+        closeButton.isEnabled = true
+        showWindowAndActivate()
+    }
+
+    private func showWindowAndActivate() {
         guard let window else { return }
         if !window.isVisible { window.center() }
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_: Notification) {
+        if isInstalling {
+            isInstalling = false
+            onCancelInstall?(false)
+        }
     }
 
     private func currentVersionText() -> String {
@@ -106,7 +174,7 @@ final class UpdatePromptWindowController: NSWindowController {
 
         detailLabel.font = .systemFont(ofSize: 12)
         detailLabel.textColor = .secondaryLabelColor
-        detailLabel.frame = NSRect(x: 24, y: 194, width: 432, height: 48)
+        detailLabel.frame = NSRect(x: 24, y: 188, width: 432, height: 60)
         contentView.addSubview(detailLabel)
 
         notesScrollView.frame = NSRect(x: 24, y: 62, width: 432, height: 122)
@@ -139,22 +207,46 @@ final class UpdatePromptWindowController: NSWindowController {
 
     @objc
     private func actionClicked() {
-        if let currentDownloadURL {
-            openInBrowser(currentDownloadURL)
-        } else if let retryHandler {
+        guard !isInstalling else { return }
+        if let installRetryHandler {
+            self.installRetryHandler = nil
+            installRetryHandler()
+            return
+        }
+        if activeUpdate == nil, let retryHandler {
             window?.close()
             retryHandler()
+            return
+        }
+        guard let activeUpdate else { return }
+        if let installHandler {
+            installHandler(activeUpdate)
+        } else {
+            openInBrowser(activeUpdate.downloadURL)
         }
     }
 
     @objc
     private func releasePageClicked() {
-        if let currentReleaseNotesURL { openInBrowser(currentReleaseNotesURL) }
+        if let fallbackDownloadURL {
+            openInBrowser(fallbackDownloadURL)
+        } else if let currentReleaseNotesURL {
+            openInBrowser(currentReleaseNotesURL)
+        }
     }
 
     @objc
     private func closeClicked() {
-        window?.close()
+        if isInstalling {
+            isInstalling = false
+            if let onCancelInstall {
+                onCancelInstall(true)
+            } else {
+                window?.close()
+            }
+        } else {
+            window?.close()
+        }
     }
 
     private func openInBrowser(_ url: URL) {

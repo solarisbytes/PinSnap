@@ -10,6 +10,7 @@ struct StatusMenuState {
     var copyAsFileEnabled: Bool = false
     var autoCheckUpdatesEnabled: Bool = true
     var isCheckingUpdate: Bool = false
+    var isUpdateInstalling: Bool = false
     var currentVersion: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0"
     var availableUpdateVersion: String?
 }
@@ -116,22 +117,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         magnifierItem.state = state.magnifierEnabled ? .on : .off
         snappingItem.state = state.windowSnappingEnabled ? .on : .off
         copyAsFileItem.state = state.copyAsFileEnabled ? .on : .off
-        autoCheckUpdatesItem.state = state.autoCheckUpdatesEnabled ? .on : .off
-        checkForUpdatesItem.title = state.isCheckingUpdate ? "正在检查更新…" : "检查更新…"
-        checkForUpdatesItem.isEnabled = !state.isCheckingUpdate
-        currentVersionItem.title = Self.versionMenuTitle(
-            currentVersion: state.currentVersion,
-            availableUpdateVersion: state.availableUpdateVersion
-        )
-        updateAvailableItem.isHidden = state.availableUpdateVersion == nil
-        if let version = state.availableUpdateVersion {
-            updateAvailableItem.attributedTitle = NSAttributedString(
-                string: Self.updateAvailableMenuTitle(version: version),
-                attributes: [.font: NSFont.boldSystemFont(ofSize: 13)]
-            )
-        } else {
-            updateAvailableItem.attributedTitle = nil
-        }
+        refreshUpdateMenuItems(state: state)
         baseToolTip = Self.statusToolTip(
             currentVersion: state.currentVersion,
             availableUpdateVersion: state.availableUpdateVersion
@@ -170,6 +156,27 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_: NSMenu) {
         refreshMenu()
+    }
+
+    private func refreshUpdateMenuItems(state: StatusMenuState) {
+        autoCheckUpdatesItem.state = state.autoCheckUpdatesEnabled ? .on : .off
+        autoCheckUpdatesItem.isEnabled = !state.isUpdateInstalling
+        checkForUpdatesItem.title = state.isCheckingUpdate ? "正在检查更新…" : "检查更新…"
+        checkForUpdatesItem.isEnabled = !state.isCheckingUpdate && !state.isUpdateInstalling
+        currentVersionItem.title = Self.versionMenuTitle(
+            currentVersion: state.currentVersion,
+            availableUpdateVersion: state.availableUpdateVersion
+        )
+        updateAvailableItem.isHidden = state.availableUpdateVersion == nil
+        updateAvailableItem.isEnabled = !state.isUpdateInstalling
+        if let version = state.availableUpdateVersion {
+            updateAvailableItem.attributedTitle = NSAttributedString(
+                string: Self.updateAvailableMenuTitle(version: version),
+                attributes: [.font: NSFont.boldSystemFont(ofSize: 13)]
+            )
+        } else {
+            updateAvailableItem.attributedTitle = nil
+        }
     }
 
     private func setupMenu() {

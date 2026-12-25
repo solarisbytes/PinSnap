@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let updateService = UpdateService()
     var updatePromptController: UpdatePromptWindowController?
+    var updateInstallCoordinator: UpdateInstallCoordinator?
 
     var statusBarController: StatusBarController?
     private var shortcutSettingsController: ShortcutSettingsWindowController?
@@ -89,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_: Notification) {
         guard !Self.isRunningUnitTests else { return }
         updateService.stop()
+        updateInstallCoordinator?.handleApplicationTermination()
         clipboardPinTask?.cancel()
         clipboardPinTask = nil
         pinOCRTask?.cancel()
@@ -215,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
             autoCheckUpdatesEnabled: updateService.autoCheckEnabled,
             isCheckingUpdate: updateService.isChecking,
+            isUpdateInstalling: updateInstallCoordinator?.isBusy ?? false,
             currentVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0",
             availableUpdateVersion: updateService.availableUpdate?.displayVersion
         )

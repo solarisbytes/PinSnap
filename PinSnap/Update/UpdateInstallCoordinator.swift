@@ -1,0 +1,323 @@
+import AppKit
+import Foundation
+
+enum UpdateInstallCoordinatorState: Equatable {
+    case idle
+    case installing(UUID)
+    case cancelling(UUID)
+    case restarting(UUID)
+    case rollingBack(UUID)
+
+    var sessionID: UUID? {
+        switch self {
+        case .idle: nil
+        case let .installing(id), let .cancelling(id), let .restarting(id), let .rollingBack(id): id
+        }
+    }
+
+    var isBusy: Bool { self != .idle }
+}
+
+@MainActor
+protocol UpdateInstallDriving: AnyObject {
+    func downloadAndExtract(
+        update: ValidatedReleaseUpdate,
+        workDirectory: URL,
+        onProgress: @escaping @MainActor (String) -> Void
+    ) async throws -> URL
+
+    func prepareReplacement(
+        update: ValidatedReleaseUpdate,
+        extractedAppURL: URL,
+        targetAppURL: URL,
+        installationDirectory: URL
+    ) async throws -> StagedAppUpdate
+
+    func commitPreparedReplacement(_ staged: StagedAppUpdate) async throws
+    func rollbackInstallation(_ staged: StagedAppUpdate) async throws
+    func finishInstallation(_ staged: StagedAppUpdate) async
+    func openNewApplication(at url: URL) async -> Bool
+}
+
+@MainActor
+private final class LiveUpdateInstallDriver: UpdateInstallDriving {
+    private let installer = UpdateInstaller()
+
+    func downloadAndExtract(
+        update: ValidatedReleaseUpdate,
+        workDirectory: URL,
+        onProgress: @escaping @MainActor (String) -> Void
+    ) async throws -> URL {
+        try await installer.downloadAndExtract(update: update, workDirectory: workDirectory, onProgress: onProgress)
+    }
+
+    func prepareReplacement(
+        update: ValidatedReleaseUpdate,
+        extractedAppURL: URL,
+        targetAppURL: URL,
+        installationDirectory: URL
+    ) async throws -> StagedAppUpdate {
+        let installer = installer
+        return try await Task.detached(priority: .userInitiated) {
+            try installer.prepareReplacement(
+                extractedAppURL: extractedAppURL,
+                targetAppURL: targetAppURL,
+                installationDirectory: installationDirectory,
+                expectedVersion: update.version
+            )
+        }.value
+    }
+
+    func commitPreparedReplacement(_ staged: StagedAppUpdate) async throws {
+        let installer = installer
+        try await Task.detached(priority: .userInitiated) {
+            try installer.commitPreparedReplacement(staged)
+        }.value
+    }
+
+    func rollbackInstallation(_ staged: StagedAppUpdate) async throws {
+        let installer = installer
+        try await Task.detached(priority: .userInitiated) {
+            try installer.rollbackInstallation(staged)
+        }.value
+    }
+
+    func finishInstallation(_ staged: StagedAppUpdate) async {
+        let installer = installer
+        _ = await Task.detached(priority: .utility) {
+            installer.finishInstallation(staged)
+        }.value
+    }
+
+    func openNewApplication(at url: URL) async -> Bool {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        return await withCheckedContinuation { continuation in
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+}
+
+/// 单一活动安装会话状态机：取消后等待旧任务真正清理完成才回到 idle，杜绝旧任务收尾清除新任务。
+@MainActor
+final class UpdateInstallCoordinator {
+    private let driver: any UpdateInstallDriving
+    private let accessProvider: any DirectoryAccessProviding
+    private let terminateApplication: @MainActor () -> Void
+    private let targetAppURLProvider: @MainActor () -> URL
+    private var activeTask: Task<Void, Never>?
+    private var activeUpdate: ValidatedReleaseUpdate?
+    private var restorePromptOnCancellation = true
+
+    private(set) var state: UpdateInstallCoordinatorState = .idle
+    var onStateChanged: (() -> Void)?
+    var onStatus: ((ValidatedReleaseUpdate, String, Bool) -> Void)?
+    var onRestarting: ((ValidatedReleaseUpdate) -> Void)?
+    var onFailure: ((ValidatedReleaseUpdate, String) -> Void)?
+    var onCancelled: ((ValidatedReleaseUpdate, Bool) -> Void)?
+
+    var isBusy: Bool { state.isBusy }
+
+    init(
+        driver: any UpdateInstallDriving = LiveUpdateInstallDriver(),
+        accessProvider: any DirectoryAccessProviding = InstallationAccessProvider(),
+        targetAppURLProvider: @escaping @MainActor () -> URL = { Bundle.main.bundleURL },
+        terminateApplication: @escaping @MainActor () -> Void
+    ) {
+        self.driver = driver
+        self.accessProvider = accessProvider
+        self.targetAppURLProvider = targetAppURLProvider
+        self.terminateApplication = terminateApplication
+    }
+
+    @discardableResult
+    func start(update: ValidatedReleaseUpdate) -> Bool {
+        guard !isBusy else { return false }
+        let sessionID = UUID()
+        let workDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinSnapUpdate-\(sessionID.uuidString)", isDirectory: true)
+        restorePromptOnCancellation = true
+        activeUpdate = update
+        state = .installing(sessionID)
+        onStateChanged?()
+        onStatus?(update, "正在准备下载…", true)
+        activeTask = Task { [weak self] in
+            await self?.run(sessionID: sessionID, update: update, workDirectory: workDirectory)
+        }
+        return true
+    }
+
+    func cancel(restorePrompt: Bool) {
+        guard case let .installing(sessionID) = state else { return }
+        restorePromptOnCancellation = restorePrompt
+        state = .cancelling(sessionID)
+        if let activeUpdate {
+            onStatus?(activeUpdate, "正在停止下载并清理临时文件…", false)
+        }
+        onStateChanged?()
+        activeTask?.cancel()
+    }
+
+    func handleApplicationTermination() {
+        if case .installing = state { cancel(restorePrompt: false) }
+        activeTask?.cancel()
+    }
+
+    private func run(sessionID: UUID, update: ValidatedReleaseUpdate, workDirectory: URL) async {
+        do {
+            let (staged, lease) = try await executePreCommit(
+                sessionID: sessionID,
+                update: update,
+                workDirectory: workDirectory
+            )
+            await completeCommittedInstallation(
+                sessionID: sessionID,
+                update: update,
+                staged: staged,
+                lease: lease,
+                workDirectory: workDirectory
+            )
+        } catch {
+            await Self.removeTemporaryDirectory(workDirectory)
+            guard state.sessionID == sessionID else { return }
+            let wasCancelled = Task.isCancelled || error is CancellationError
+            resetToIdle(sessionID: sessionID)
+            if wasCancelled {
+                onCancelled?(update, restorePromptOnCancellation)
+            } else {
+                onFailure?(update, userMessage(for: error))
+            }
+        }
+    }
+
+    private func executePreCommit(
+        sessionID: UUID,
+        update: ValidatedReleaseUpdate,
+        workDirectory: URL
+    ) async throws -> (StagedAppUpdate, InstallationScopeLease) {
+        let onProgress: @MainActor (String) -> Void = { [weak self] status in
+            guard let self, state == .installing(sessionID) else { return }
+            onStatus?(update, status, true)
+        }
+        let extractedApp = try await driver.downloadAndExtract(
+            update: update,
+            workDirectory: workDirectory,
+            onProgress: onProgress
+        )
+        try Task.checkCancellation()
+
+        onStatus?(update, "正在准备安装位置…", true)
+        let targetAppURL = targetAppURLProvider()
+        let lease = try await accessProvider.acquireAccess(for: targetAppURL)
+        do {
+            try Task.checkCancellation()
+            onStatus?(update, "正在暂存并校验新版本…", true)
+            let staged = try await driver.prepareReplacement(
+                update: update,
+                extractedAppURL: extractedApp,
+                targetAppURL: targetAppURL,
+                installationDirectory: lease.directoryURL
+            )
+            do {
+                try Task.checkCancellation()
+            } catch {
+                await driver.finishInstallation(staged)
+                throw error
+            }
+            return (staged, lease)
+        } catch {
+            lease.release()
+            throw error
+        }
+    }
+
+    private func completeCommittedInstallation(
+        sessionID: UUID,
+        update: ValidatedReleaseUpdate,
+        staged: StagedAppUpdate,
+        lease: InstallationScopeLease,
+        workDirectory: URL
+    ) async {
+        state = .restarting(sessionID)
+        onStateChanged?()
+        onRestarting?(update)
+        do {
+            try await driver.commitPreparedReplacement(staged)
+        } catch {
+            lease.release()
+            await Self.removeTemporaryDirectory(workDirectory)
+            resetToIdle(sessionID: sessionID)
+            onFailure?(update, userMessage(for: error))
+            return
+        }
+
+        if await driver.openNewApplication(at: staged.targetAppURL) {
+            await driver.finishInstallation(staged)
+            lease.release()
+            await Self.removeTemporaryDirectory(workDirectory)
+            guard state.sessionID == sessionID else { return }
+            activeTask = nil
+            activeUpdate = nil
+            onStateChanged?()
+            terminateApplication()
+            return
+        }
+
+        await rollbackAfterFailedLaunch(
+            sessionID: sessionID,
+            update: update,
+            staged: staged,
+            lease: lease,
+            workDirectory: workDirectory
+        )
+    }
+
+    private func rollbackAfterFailedLaunch(
+        sessionID: UUID,
+        update: ValidatedReleaseUpdate,
+        staged: StagedAppUpdate,
+        lease: InstallationScopeLease,
+        workDirectory: URL
+    ) async {
+        state = .rollingBack(sessionID)
+        onStateChanged?()
+        onStatus?(update, "无法启动新版本，正在恢复原版本…", false)
+        do {
+            try await driver.rollbackInstallation(staged)
+            lease.release()
+            await Self.removeTemporaryDirectory(workDirectory)
+            resetToIdle(sessionID: sessionID)
+            onFailure?(update, "新版本已安装但无法启动，已恢复原版本。请稍后重试或改用浏览器下载。")
+        } catch {
+            // UpdateInstaller 回滚交换失败时故意不删除备份目录，原版本仍在 stagedAppURL 处。
+            lease.release()
+            await Self.removeTemporaryDirectory(workDirectory)
+            let detail = userMessage(for: error)
+            resetToIdle(sessionID: sessionID)
+            onFailure?(update, "无法启动新版本且自动恢复未完成。\(detail)")
+        }
+    }
+
+    private func resetToIdle(sessionID: UUID) {
+        guard state.sessionID == sessionID else { return }
+        state = .idle
+        activeTask = nil
+        activeUpdate = nil
+        onStateChanged?()
+    }
+
+    private nonisolated static func removeTemporaryDirectory(_ url: URL) async {
+        _ = await Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: url)
+        }.value
+    }
+
+    private func userMessage(for error: Error) -> String {
+        if let installError = error as? UpdateInstallError {
+            return installError.errorDescription ?? "自动安装失败"
+        }
+        return "下载或安装过程中断，请检查网络与磁盘空间后重试，或使用浏览器下载。"
+    }
+}

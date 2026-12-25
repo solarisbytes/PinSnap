@@ -170,7 +170,7 @@ rm -rf .build/release-verify
 
      执行后立刻 `curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/update.json` 验证 `latest` 已回退到旧稳定版本（注意 GitHub CDN 可能有短暂缓存，客户端 `URLRequest` 已设置 `reloadIgnoringLocalCacheData`）。
   2. **再发布修复后的新版本号**：修复问题后发一个更新的补丁号 `v<next>`（如坏版本 `0.2.0` 已推送出去，再发 `0.2.1` 覆盖所有已下载到清单缓存的客户端），发布前与用户确认。
-  3. **客户端版本已被误导出但未自动安装**：本方案更新只做浏览器下载、不自动替换 App，所以坏版本不会自动装进用户系统——这是当前 ADR-0004 方案的缓冲优势。只需告知已手动下载的用户暂缓安装该 zip 即可。
+  3. **客户端可能已确认自动安装问题版本**：应用内更新需要用户点击「下载并自动安装」确认，不会在后台静默安装，但一旦用户确认就会下载、校验并替换重启。发现坏版本后仍须立即将坏 Release 移出 stable（`--prerelease`）并发布更高版本号的修复版；对已安装问题版本的用户提示使用一键脚本或手动 zip 覆盖恢复，不要指望仅撤回 Release 能回滚已替换的本机 App。含旧版仅浏览器下载模块的客户端不受影响。
 - 最后汇报：tag、Release URL、资产列表、远端 `update.json` 实测版本、SHA256 校验结果、是否进入 stable 通道、未真机验证的项。
 
 ## 相关文档与代码入口
