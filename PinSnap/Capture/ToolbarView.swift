@@ -226,8 +226,12 @@ final class ToolbarView: NSView {
             addActionIcon(symbol: "square.and.arrow.down", tooltip: "保存 PNG (⌘S)", action: #selector(saveClicked))
             addActionIcon(symbol: "pin.fill", tooltip: "贴图 (F3)", action: #selector(pinClicked))
         }
-        let cancelTip = mode == .pinAnnotation ? "取消标注 (Esc)" : "取消 (Esc)"
-        let doneTip = mode == .pinAnnotation ? "应用标注 (Enter / Space)" : "复制并完成 (Enter)"
+        let cancelTip = mode == .pinAnnotation
+            ? L10n.tr("toolbar.cancelAnnotation", fallback: "取消标注 (Esc)")
+            : L10n.tr("toolbar.cancel", fallback: "取消 (Esc)")
+        let doneTip = mode == .pinAnnotation
+            ? L10n.tr("toolbar.doneAnnotation", fallback: "应用标注 (Enter / Space)")
+            : L10n.tr("toolbar.done", fallback: "复制并完成 (Enter)")
         addActionIcon(symbol: "xmark", tooltip: cancelTip, action: #selector(cancelClicked))
         let doneBtn = makeIconButton(symbol: "checkmark", tooltip: doneTip)
         doneBtn.contentTintColor = .systemGreen

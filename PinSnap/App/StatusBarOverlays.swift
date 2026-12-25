@@ -1,5 +1,25 @@
 import AppKit
 
+struct StatusMenuState {
+    var shortcuts: [HotKeyAction: HotKeyShortcut]
+    var permissionGranted: Bool
+    var hasActiveSession: Bool
+    var mouseTransparentCount: Int = 0
+    var pinCount: Int = 0
+    var arePinsHidden: Bool = false
+    var canReopenClosedPin: Bool = false
+    var isDelayedCaptureCountingDown: Bool = false
+    var delayedCaptureSeconds: Int = 3
+    var magnifierEnabled: Bool = true
+    var windowSnappingEnabled: Bool = false
+    var copyAsFileEnabled: Bool = false
+    var autoCheckUpdatesEnabled: Bool = true
+    var isCheckingUpdate: Bool = false
+    var isUpdateInstalling: Bool = false
+    var currentVersion: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0"
+    var availableUpdateVersion: String?
+}
+
 @MainActor
 final class StatusBarDropTargetView: NSView {
     var onDropFileURLs: (([URL]) -> Void)?

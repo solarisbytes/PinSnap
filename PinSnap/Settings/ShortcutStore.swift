@@ -90,6 +90,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
     case restoreAllMouseEvents
     case reopenLastClosedPin
     case delayedCapture
+    case openWhiteboard
 
     var id: String { rawValue }
 
@@ -104,20 +105,22 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .restoreAllMouseEvents: 7
         case .reopenLastClosedPin: 8
         case .delayedCapture: 9
+        case .openWhiteboard: 10
         }
     }
 
     var title: String {
         switch self {
-        case .capture: "开始截图"
-        case .pin: "剪贴板贴图"
-        case .captureLastRegionCopy: "刷新上次选区并复制"
-        case .captureLastRegionPin: "刷新上次选区并贴图"
-        case .captureOCR: "截图并识别文字"
-        case .togglePinsVisibility: "隐藏 / 显示全部贴图"
-        case .restoreAllMouseEvents: "取消全部鼠标穿透"
-        case .reopenLastClosedPin: "重新打开最近关闭的贴图"
-        case .delayedCapture: "延时截图"
+        case .capture: L10n.tr("hotkey.capture", fallback: "开始截图")
+        case .pin: L10n.tr("hotkey.pin", fallback: "剪贴板贴图")
+        case .captureLastRegionCopy: L10n.tr("hotkey.captureLastRegionCopy", fallback: "刷新上次选区并复制")
+        case .captureLastRegionPin: L10n.tr("hotkey.captureLastRegionPin", fallback: "刷新上次选区并贴图")
+        case .captureOCR: L10n.tr("hotkey.captureOCR", fallback: "截图并识别文字")
+        case .togglePinsVisibility: L10n.tr("hotkey.togglePinsVisibility", fallback: "隐藏 / 显示全部贴图")
+        case .restoreAllMouseEvents: L10n.tr("hotkey.restoreAllMouseEvents", fallback: "取消全部鼠标穿透")
+        case .reopenLastClosedPin: L10n.tr("hotkey.reopenLastClosedPin", fallback: "重新打开最近关闭的贴图")
+        case .delayedCapture: L10n.tr("hotkey.delayedCapture", fallback: "延时截图")
+        case .openWhiteboard: L10n.tr("hotkey.openWhiteboard", fallback: "打开白板贴图")
         }
     }
 
@@ -126,7 +129,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .capture: .defaultCapture
         case .pin: .defaultPin
         case .captureLastRegionCopy, .captureLastRegionPin, .captureOCR,
-             .togglePinsVisibility, .restoreAllMouseEvents, .reopenLastClosedPin, .delayedCapture:
+             .togglePinsVisibility, .restoreAllMouseEvents, .reopenLastClosedPin,
+             .delayedCapture, .openWhiteboard:
             nil
         }
     }

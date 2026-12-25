@@ -34,7 +34,9 @@ extension SelectionView {
     var isReplayingHistory: Bool { replayState != nil }
 
     var interactionBounds: CGRect {
-        replayState?.baseRect ?? bounds
+        if let replay = replayState { return replay.baseRect }
+        if let layout = multiScreenLayout { return layout.virtualBoundsInPrimarySpace }
+        return bounds
     }
 
     /// `,` 切换到更早一条截图历史（无历史时仅轻提示）。

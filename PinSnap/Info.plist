@@ -28,5 +28,16 @@
     <string>$(PINSNAP_RELEASE_CHANNEL)</string>
     <key>LSUIElement</key>
     <true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>io.github.solarisbytes.PinSnap.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>pinsnap</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

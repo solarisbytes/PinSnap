@@ -78,7 +78,8 @@ extension SelectionView {
         toolbarView.isHidden = true
         magnifierView.isHidden = true
         placeInlineBarNearSelection(bar, near: selectionRect ?? CGRect(origin: .zero, size: bounds.size))
-        window?.makeFirstResponder(bar)
+        bar.window?.makeKeyAndOrderFront(nil)
+        bar.window?.makeFirstResponder(bar)
         needsDisplay = true
     }
 
@@ -129,15 +130,22 @@ extension SelectionView {
 
     /// 内联输入/确认条共享的选区附近定位：优先放上方，越界时放下方并整体钳制在可视范围内。
     func placeInlineBarNearSelection(_ bar: NSView, near selection: CGRect) {
-        let size = bar.frame.size
-        var originY = selection.maxY + 8
-        if originY + size.height > bounds.maxY - 4 {
-            originY = selection.minY - size.height - 8
+        let host = overlayHost(forPrimaryLocalPoint: CGPoint(x: selection.midX, y: selection.maxY))
+        if bar.superview !== host.view {
+            bar.removeFromSuperview()
+            host.view.addSubview(bar)
         }
-        originY = min(max(originY, bounds.minY + 4), max(bounds.minY + 4, bounds.maxY - size.height - 4))
+        let localSelection = selection.offsetBy(dx: -host.originInPrimaryLocal.x, dy: -host.originInPrimaryLocal.y)
+        let hostBounds = host.bounds
+        let size = bar.frame.size
+        var originY = localSelection.maxY + 8
+        if originY + size.height > hostBounds.maxY - 4 {
+            originY = localSelection.minY - size.height - 8
+        }
+        originY = min(max(originY, hostBounds.minY + 4), max(hostBounds.minY + 4, hostBounds.maxY - size.height - 4))
         let originX = min(
-            max(selection.midX - size.width / 2, bounds.minX + 4),
-            max(bounds.minX + 4, bounds.maxX - size.width - 4)
+            max(localSelection.midX - size.width / 2, hostBounds.minX + 4),
+            max(hostBounds.minX + 4, hostBounds.maxX - size.width - 4)
         )
         bar.frame.origin = CGPoint(x: originX, y: originY)
     }

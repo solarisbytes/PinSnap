@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let shortcutStore = ShortcutStore()
     let capturePreferencesStore = CapturePreferencesStore()
     let savePreferencesStore = SavePreferencesStore()
+    let whiteboardPreferencesStore = WhiteboardPreferencesStore()
     let launchAtLoginService = SystemLaunchAtLoginService()
     let delayedCaptureController = DelayedCaptureController()
     let permissionService = PermissionService()
@@ -226,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onDelayedCapture = { [weak self] seconds in self?.startDelayedCapture(seconds: seconds) }
         controller.onCancelDelayedCapture = { [weak self] in self?.delayedCaptureController.cancel() }
         controller.onPin = { [weak self] in self?.handlePinAction() }
+        controller.onOpenWhiteboard = { [weak self] in self?.openWhiteboard() }
         controller.onCaptureOCR = { [weak self] in self?.startImmediateCapture(autoOCR: true) }
         controller.onRecaptureCopy = { [weak self] in self?.recaptureImmediate(action: .copy) }
         controller.onRecapturePin = { [weak self] in self?.recaptureImmediate(action: .pin) }
@@ -271,21 +273,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func handleHotKeyAction(_ action: HotKeyAction) {
+        if handlePinHotKeyAction(action) { return }
         switch action {
         case .capture: startImmediateCapture(autoOCR: false)
-        case .pin: handlePinAction()
         case .captureLastRegionCopy: recaptureImmediate(action: .copy)
         case .captureLastRegionPin: recaptureImmediate(action: .pin)
         case .captureOCR: startImmediateCapture(autoOCR: true)
-        case .togglePinsVisibility: toggleAllPinsVisibility()
-        case .restoreAllMouseEvents: restoreAllMouseEvents()
-        case .reopenLastClosedPin: reopenLastClosedPin()
         case .delayedCapture:
             if delayedCaptureController.isCountingDown {
                 delayedCaptureController.cancel()
             } else {
                 startDelayedCapture(seconds: nil)
             }
+        default: break
+        }
+    }
+
+    private func handlePinHotKeyAction(_ action: HotKeyAction) -> Bool {
+        switch action {
+        case .pin: handlePinAction()
+        case .togglePinsVisibility: toggleAllPinsVisibility()
+        case .restoreAllMouseEvents: restoreAllMouseEvents()
+        case .reopenLastClosedPin: reopenLastClosedPin()
+        case .openWhiteboard: openWhiteboard()
+        default: return false
+        }
+        return true
+    }
+
+    func application(_: NSApplication, open urls: [URL]) {
+        for url in urls {
+            handleIncomingURLCommand(url)
         }
     }
 }

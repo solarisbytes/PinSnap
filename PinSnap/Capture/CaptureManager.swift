@@ -58,7 +58,7 @@ final class CaptureManager {
     var captureRequestID: UInt64 = 0
     var ocrRequestID: UInt64 = 0
     var barcodeRequestID: UInt64 = 0
-    private var previousFrontmostApp: NSRunningApplication?
+    var previousFrontmostApp: NSRunningApplication?
 
     var isMagnifierEnabled = true
     var isWindowSnappingEnabled = false
@@ -144,6 +144,17 @@ final class CaptureManager {
             )
         } else {
             candidates = []
+        }
+        if screenSnapshotProvider == nil, NSScreen.screens.count > 1 {
+            let allSnapshots = resolveAllScreenSnapshots()
+            if allSnapshots.count > 1 {
+                performMultiScreenCapture(
+                    primarySnapshot: screenSnapshot,
+                    snapshots: allSnapshots,
+                    windowCandidates: candidates
+                )
+                return
+            }
         }
         performCapture(
             displayID: screenSnapshot.displayID,
@@ -249,15 +260,7 @@ final class CaptureManager {
         }
     }
 
-    private func presentSession(screenFrame: CGRect, image: CGImage, windowCandidates: [CGRect]) {
-        let session = CaptureSession(
-            screenFrame: screenFrame,
-            image: image,
-            magnifierEnabled: isMagnifierEnabled,
-            windowCandidates: windowCandidates,
-            preferencesStore: preferencesStore,
-            historyStore: historyStore
-        )
+    func configureAndStartSession(_ session: CaptureSession) {
         session.onFinish = { [weak self] finishedSession, reason in
             self?.handleSessionFinish(finishedSession, reason: reason)
         }
@@ -318,6 +321,11 @@ final class CaptureManager {
               session.selectionView.hasValidSelection
         else { return }
         let rawGlobal = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: session.screenFrame)
+        if let layout = session.multiScreenLayout {
+            guard let tile = layout.singleContainingTile(forGlobalRect: rawGlobal) else { return }
+            lastRegion = LastCaptureRegion(displayID: tile.displayID, globalAppKitRect: rawGlobal)
+            return
+        }
         lastRegion = LastCaptureRegion(displayID: displayID, globalAppKitRect: rawGlobal)
     }
 

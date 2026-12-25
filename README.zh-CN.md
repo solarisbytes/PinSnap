@@ -86,6 +86,21 @@ make help                # 查看所有 Make 目标（make dev 使用独立的 D
 - **版本与构建：** `project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 是营销版本与构建号单一事实源；发布 tag 必须与之相同，CI 与本地打包都直接使用这两个值。Debug 构建使用 `PinSnapReleaseChannel=NO` 仅手动检查，`Release`（含 `make install`）与官方发布包使用 `YES` 自动检查更新。
 - **检查更新：** Release 构建自动检查 `update.json`；Debug 本地开发构建仅在菜单栏手动检查。提示新版本时可点击「下载并自动安装」，App 会下载 zip、校验官方清单 SHA256 与应用签名，在必要时请求授权应用所在文件夹后替换并重启；失败会自动恢复原版本或保留未改动的原应用，也可改用浏览器下载。更新只在你确认点击后执行，不会在后台静默安装。
 
+## 命令行 / URL 控制
+
+在保持 App Sandbox 开启的前提下，PinSnap 提供严格白名单校验的 `pinsnap://` URL Scheme（拒绝任意写盘路径与脚本执行参数）。可直接通过包装脚本触发：
+
+```bash
+./Scripts/pinsnap-cli.sh capture
+./Scripts/pinsnap-cli.sh capture-ocr
+./Scripts/pinsnap-cli.sh delay 5
+./Scripts/pinsnap-cli.sh pin
+./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
+./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
+```
+
+该通道为单向触发（无同步结果回传或命令超时通道）：本地参数不合法时脚本退出码为 `2`；`open` 返回 `0` 仅表示 URL 已交给 LaunchServices，不代表 App 已执行完毕。App 侧拒绝的命令只记录日志；重复查询键、未知参数与任何写盘路径参数都会被拒绝。
+
 ## 文档
 
 - [协作指南（AGENTS.md）](AGENTS.md)

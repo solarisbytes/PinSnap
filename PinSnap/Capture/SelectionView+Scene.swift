@@ -1,11 +1,16 @@
 import AppKit
 
 extension SelectionView {
-    func drawScene(in context: CGContext) {
+    func currentPreviewAnnotations() -> [AnnotationItem] {
         var previewAnnotations = history.annotations
         if let draft = pendingDraftAnnotation() {
             previewAnnotations.append(draft)
         }
+        return previewAnnotations
+    }
+
+    func drawScene(in context: CGContext) {
+        let previewAnnotations = currentPreviewAnnotations()
         if let replay = replayState {
             NSColor(white: 0, alpha: 0.55).setFill()
             NSBezierPath(rect: bounds).fill()

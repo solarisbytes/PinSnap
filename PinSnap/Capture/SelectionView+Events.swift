@@ -2,27 +2,36 @@ import AppKit
 
 extension SelectionView {
     override func mouseDown(with event: NSEvent) {
-        commitPendingOpacityChangeIfNeeded()
         let point = convert(event.locationInWindow, from: nil)
+        handleExternalMouseDown(
+            atPrimaryLocal: point,
+            clickCount: event.clickCount,
+            isShiftPressed: event.modifierFlags.contains(.shift)
+        )
+    }
+
+    func handleExternalMouseDown(atPrimaryLocal point: CGPoint, clickCount: Int, isShiftPressed: Bool) {
+        commitPendingOpacityChangeIfNeeded()
         if isShowingInlineConfirmation {
-            if let barFrame = inlineConfirmBar?.frame, !barFrame.contains(point) {
+            if let bar = inlineConfirmBar, !bar.frame.contains(pointInOverlayView(point, view: bar)) {
                 cancelInlineConfirmation()
             }
             return
         }
         if isEditingExactSize {
-            if let editorFrame = exactSizeEditorView?.frame, editorFrame.contains(point) {
+            if let editor = exactSizeEditorView, editor.frame.contains(pointInOverlayView(point, view: editor)) {
                 return
             }
             if !commitExactSizeInput() { cancelExactSizeInput() }
             return
         }
-        if !toolbarView.isHidden, toolbarView.frame.contains(point) { return }
+        if isPointOverToolbar(point) { return }
         if activeTextField != nil { commitActiveTextIfNeeded() }
         window?.makeFirstResponder(self)
         mouseDownPoint = point
         didDragSinceMouseDown = false
-        handleMouseDown(at: point, clickCount: event.clickCount, isShiftPressed: event.modifierFlags.contains(.shift))
+        handleMouseDown(at: point, clickCount: clickCount, isShiftPressed: isShiftPressed)
+        notifySceneSync()
     }
 
     func handleMouseDown(at point: CGPoint, clickCount: Int = 1, isShiftPressed: Bool = false) {
@@ -143,14 +152,31 @@ extension SelectionView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard dragMode != nil else { return }
+        let point = unifiedPoint(from: event)
+        handleExternalDrag(toPrimaryLocal: point, isShiftPressed: event.modifierFlags.contains(.shift))
+    }
+
+    func handleExternalDrag(toPrimaryLocal point: CGPoint, isShiftPressed: Bool) {
         guard let mode = dragMode else { return }
-        let point = convert(event.locationInWindow, from: nil)
         if let start = mouseDownPoint, hypot(point.x - start.x, point.y - start.y) >= 3 {
             didDragSinceMouseDown = true
         }
-        applyDrag(mode, at: point, isShiftPressed: event.modifierFlags.contains(.shift))
+        applyDrag(mode, at: point, isShiftPressed: isShiftPressed)
         updateCursor(for: point)
-        needsDisplay = true
+        notifySceneSync()
+    }
+
+    private func unifiedPoint(from event: NSEvent) -> CGPoint {
+        if let layout = multiScreenLayout {
+            let global: CGPoint = if let window {
+                window.convertPoint(toScreen: event.locationInWindow)
+            } else {
+                NSEvent.mouseLocation
+            }
+            return CGPoint(x: global.x - layout.primaryFrame.minX, y: global.y - layout.primaryFrame.minY)
+        }
+        return convert(event.locationInWindow, from: nil)
     }
 
     override func flagsChanged(with event: NSEvent) {
@@ -259,13 +285,19 @@ extension SelectionView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        handleExternalMouseUp(atPrimaryLocal: unifiedPoint(from: event))
+    }
+
+    func handleExternalMouseUp(atPrimaryLocal releasePoint: CGPoint) {
         defer {
             mouseDownPoint = nil
             didDragSinceMouseDown = false
         }
-        if finishAnnotationDragIfNeeded() { return }
+        if finishAnnotationDragIfNeeded() {
+            onSceneNeedsSync?()
+            return
+        }
         if case .newSelection = dragMode, !didDragSinceMouseDown, !isReplayingHistory {
-            let releasePoint = convert(event.locationInWindow, from: nil)
             let snap = hoveredSnapRect
                 ?? WindowSnappingService.hitTestCandidate(at: releasePoint, in: windowCandidates)
             if let snap {
@@ -275,9 +307,9 @@ extension SelectionView {
         }
         if !hasValidSelection { selectionRect = nil }
         dragMode = nil
-        updateCursor(for: convert(event.locationInWindow, from: nil))
+        updateCursor(for: releasePoint)
         layoutToolbar()
-        needsDisplay = true
+        notifySceneSync()
     }
 
     private func finishAnnotationDragIfNeeded() -> Bool {
@@ -331,38 +363,13 @@ extension SelectionView {
         }
         lastMagnifierCursorPoint = point
         updateCursor(for: point)
-        let overToolbar = !toolbarView.isHidden && toolbarView.frame.contains(point)
+        let overToolbar = isPointOverToolbar(point)
         if isMagnifierEnabled, !overToolbar, activeTextField == nil, !isInlineBarActive, dragMode == nil {
             refreshMagnifier(at: point)
         } else {
             magnifierView.isHidden = true
+            _ = onMultiScreenMagnifierSync?(point)
         }
         updateHoveredSnap(at: point)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard activeTextField == nil, !isInlineBarActive else { return super.performKeyEquivalent(with: event) }
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "z" {
-            performUndo()
-            return true
-        }
-        if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "z" {
-            performRedo()
-            return true
-        }
-        if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "s" {
-            onSavePNG?()
-            return true
-        }
-        if flags == [.command, .option], event.charactersIgnoringModifiers?.lowercased() == "s" {
-            onQuickSave?()
-            return true
-        }
-        if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "e" {
-            beginExactSizeInput()
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
     }
 }

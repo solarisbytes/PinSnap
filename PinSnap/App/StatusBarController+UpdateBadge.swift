@@ -26,10 +26,10 @@ extension StatusBarController {
     static func statusToolTip(currentVersion: String, availableUpdateVersion: String?) -> String {
         let current = normalizedVersionLabel(currentVersion)
         guard let availableUpdateVersion else {
-            return "PinSnap \(current) — 截图贴图"
+            return L10n.format("app.tooltip.base", fallback: "PinSnap %@ — 截图贴图", current)
         }
         let next = normalizedVersionLabel(availableUpdateVersion)
-        return "PinSnap \(current) — 发现新版本 \(next)，点击查看更新"
+        return L10n.format("app.tooltip.update", fallback: "PinSnap %@ — 发现新版本 %@，点击查看更新", current, next)
     }
 
     static func statusAccessibilityDescription(availableUpdateVersion: String?) -> String {

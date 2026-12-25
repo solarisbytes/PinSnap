@@ -15,6 +15,7 @@ protocol PinWindowActionDelegate: AnyObject {
     func pinWindowDidRequestToggleShadow(_ window: PinWindow)
     func pinWindowDidRequestReplaceFromClipboard(_ window: PinWindow)
     func pinWindowDidRequestAnnotate(_ window: PinWindow)
+    func pinWindowDidRequestClearWhiteboard(_ window: PinWindow)
     func pinWindow(_ window: PinWindow, didDropFileURLs urls: [URL])
     func pinWindow(_ window: PinWindow, didChangeOpacity opacity: CGFloat)
     func pinWindow(_ window: PinWindow, didToggleMouseTransparent enabled: Bool)
@@ -34,6 +35,7 @@ final class PinWindow: NSPanel {
     }
 
     var isThumbnailMode = false
+    var isWhiteboard = false
     var currentScale: CGFloat = 1.0
     var currentOpacity: CGFloat = 1.0 {
         didSet { alphaValue = currentOpacity }

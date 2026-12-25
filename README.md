@@ -88,6 +88,21 @@ make help                # List all Make targets (make dev uses an isolated Deri
 - **Versioning:** `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` are the single source of truth; release tags must match, and CI does not override them with tag or run-number values. Debug builds keep `PinSnapReleaseChannel=NO` (manual check); Release builds (including `make install`) and official packages use `YES`.
 - **Update checks:** Release builds check `update.json` automatically; Debug builds only check manually via the menu bar. Click **Download and Install** in the prompt to let the app download the zip, verify the manifest SHA256 and app signature, request write access to the app's folder if needed, and replace and relaunch itself. Nothing is installed silently in the background; browser download remains available as a fallback.
 
+## CLI / URL Control
+
+Under App Sandbox, PinSnap exposes an allowlisted `pinsnap://` URL scheme (no arbitrary output paths or script execution). You can use the wrapper script:
+
+```bash
+./Scripts/pinsnap-cli.sh capture
+./Scripts/pinsnap-cli.sh capture-ocr
+./Scripts/pinsnap-cli.sh delay 5
+./Scripts/pinsnap-cli.sh pin
+./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
+./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
+```
+
+Delivery is one-way (no synchronous result payload or timeout channel): the script exits with `2` for invalid local arguments, while `0` from `open` only confirms the URL was handed to LaunchServices. Rejected app-side commands are logged by PinSnap. Duplicate query keys, unknown parameters, and output/file paths are rejected.
+
 ## Documentation
 
 - [Agent & Contributor Guide](AGENTS.md)

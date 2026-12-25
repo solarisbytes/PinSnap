@@ -7,9 +7,9 @@ extension CaptureManager {
             session.selectionView.showHint("无法生成选区图像")
             return
         }
-        // 保存面板默认层级低于 .screenSaver，弹出前临时隐藏遮罩，防止弹窗被遮挡假死。
-        let previousLevel = session.overlayWindow.level
+        // 保存面板默认层级低于 .screenSaver，弹出前临时隐藏全部遮罩，防止弹窗被遮挡假死。
         guard !session.isSaveInProgress else { return }
+        let previousLevels = session.overlayWindows.map(\.level)
         ocrRequestID &+= 1
         ocrTask?.cancel()
         ocrTask = nil
@@ -17,8 +17,10 @@ extension CaptureManager {
         barcodeTask?.cancel()
         barcodeTask = nil
         session.isSaveInProgress = true
-        session.overlayWindow.level = .normal
-        session.overlayWindow.orderOut(nil)
+        for window in session.overlayWindows {
+            window.level = .normal
+            window.orderOut(nil)
+        }
         savePNGTask?.cancel()
         savePNGRequestID &+= 1
         let requestID = savePNGRequestID
@@ -39,17 +41,23 @@ extension CaptureManager {
             case .saved:
                 session.finish(reason: .savePNG)
             case .cancelled:
-                restoreOverlay(session, level: previousLevel)
+                restoreOverlay(session, levels: previousLevels)
             case let .failed(message):
                 session.selectionView.showHint(message)
-                restoreOverlay(session, level: previousLevel)
+                restoreOverlay(session, levels: previousLevels)
             }
         }
     }
 
-    private func restoreOverlay(_ session: CaptureSession, level: NSWindow.Level) {
-        session.overlayWindow.level = level
-        session.overlayWindow.makeKeyAndOrderFront(nil)
+    private func restoreOverlay(_ session: CaptureSession, levels: [NSWindow.Level]) {
+        for (index, window) in session.overlayWindows.enumerated() {
+            if index < levels.count { window.level = levels[index] }
+            if window === session.overlayWindow {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                window.orderFront(nil)
+            }
+        }
         session.overlayWindow.makeFirstResponder(session.selectionView)
     }
 

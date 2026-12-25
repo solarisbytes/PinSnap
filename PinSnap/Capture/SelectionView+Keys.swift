@@ -79,3 +79,31 @@ extension SelectionView {
         return true
     }
 }
+
+extension SelectionView {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard activeTextField == nil, !isInlineBarActive else { return super.performKeyEquivalent(with: event) }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "z" {
+            performUndo()
+            return true
+        }
+        if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "z" {
+            performRedo()
+            return true
+        }
+        if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "s" {
+            onSavePNG?()
+            return true
+        }
+        if flags == [.command, .option], event.charactersIgnoringModifiers?.lowercased() == "s" {
+            onQuickSave?()
+            return true
+        }
+        if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "e" {
+            beginExactSizeInput()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}

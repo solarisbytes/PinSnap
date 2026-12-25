@@ -1,6 +1,13 @@
 import AppKit
 
 @MainActor
+struct SelectionOverlayHost {
+    let view: NSView
+    let originInPrimaryLocal: CGPoint
+    let bounds: CGRect
+}
+
+@MainActor
 final class SelectionView: NSView, NSTextFieldDelegate {
     enum DragMode {
         case newSelection(start: CGPoint)
@@ -75,7 +82,12 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     let magnifierView: MagnifierView
     let preferencesStore: CapturePreferencesStore?
     let historyStore: CaptureHistoryStore?
+    let multiScreenLayout: MultiScreenLayout?
     var replayState: CaptureHistoryReplayState?
+    var onSceneNeedsSync: (() -> Void)?
+    var overlayHostProvider: ((CGPoint) -> SelectionOverlayHost?)?
+    var onMultiScreenMagnifierSync: ((CGPoint) -> (offsetX: Int, offsetY: Int)?)?
+    var toolbarHostOriginInPrimaryLocal: CGPoint = .zero
     var isMagnifierEnabled: Bool
     var lastMagnifierCursorPoint: CGPoint?
     var magnifierPixelOffsetX = 0
@@ -108,7 +120,8 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         magnifierEnabled: Bool = true,
         windowCandidates: [CGRect] = [],
         preferencesStore: CapturePreferencesStore? = nil,
-        historyStore: CaptureHistoryStore? = nil
+        historyStore: CaptureHistoryStore? = nil,
+        multiScreenLayout: MultiScreenLayout? = nil
     ) {
         sourceImage = image
         imagePixelSize = CGSize(width: image.width, height: image.height)
@@ -118,6 +131,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         self.windowCandidates = windowCandidates
         self.preferencesStore = preferencesStore
         self.historyStore = historyStore
+        self.multiScreenLayout = multiScreenLayout
         magnifierView = MagnifierView(image: image, screenSize: screenSize)
         super.init(frame: CGRect(origin: .zero, size: screenSize))
         setupSubviews()
@@ -149,6 +163,9 @@ final class SelectionView: NSView, NSTextFieldDelegate {
                     height: replay.entry.croppedBaseImage.height
                 )
             ).size
+        }
+        if let layout = multiScreenLayout {
+            return layout.pixelDimensions(forGlobalRect: layout.globalRect(fromPrimaryLocal: selectionRect))
         }
         return CoordinateConverter.pixelCropRect(
             forLocalAppKit: selectionRect,
@@ -304,5 +321,34 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         context.saveGState()
         defer { context.restoreGState() }
         drawScene(in: context)
+        onSceneNeedsSync?()
+    }
+}
+
+extension SelectionView {
+    func notifySceneSync() {
+        needsDisplay = true
+        onSceneNeedsSync?()
+    }
+
+    func overlayHost(forPrimaryLocalPoint point: CGPoint) -> SelectionOverlayHost {
+        overlayHostProvider?(point) ?? SelectionOverlayHost(view: self, originInPrimaryLocal: .zero, bounds: bounds)
+    }
+
+    func isPointOverToolbar(_ primaryLocalPoint: CGPoint) -> Bool {
+        guard !toolbarView.isHidden else { return false }
+        let local = CGPoint(
+            x: primaryLocalPoint.x - toolbarHostOriginInPrimaryLocal.x,
+            y: primaryLocalPoint.y - toolbarHostOriginInPrimaryLocal.y
+        )
+        return toolbarView.frame.contains(local)
+    }
+
+    func pointInOverlayView(_ primaryLocalPoint: CGPoint, view: NSView) -> CGPoint {
+        guard view !== self, let viewWindow = view.window else { return primaryLocalPoint }
+        let primaryOrigin = window?.frame.origin ?? multiScreenLayout?.primaryFrame.origin ?? .zero
+        let global = CGPoint(x: primaryLocalPoint.x + primaryOrigin.x, y: primaryLocalPoint.y + primaryOrigin.y)
+        let windowPoint = CGPoint(x: global.x - viewWindow.frame.minX, y: global.y - viewWindow.frame.minY)
+        return view.convert(windowPoint, from: nil)
     }
 }

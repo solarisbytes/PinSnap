@@ -6,49 +6,106 @@ extension PinWindow {
         addPrimaryMenuItems(to: menu)
         menu.addItem(.separator())
         menu.addItem(makeOpacityMenuItem())
-        let thumbnailItem = makeMenuItem("缩略图模式 (T)", action: #selector(toggleThumbnailClicked))
+        let thumbnailItem = makeMenuItem(
+            L10n.tr("pin.menu.thumbnail", fallback: "缩略图模式 (T)"),
+            action: #selector(toggleThumbnailClicked)
+        )
         thumbnailItem.state = isThumbnailMode ? .on : .off
         menu.addItem(thumbnailItem)
-        let shadowTitle = hasBakedShadow ? "窗口阴影（已含导出阴影）" : "窗口阴影"
+        let shadowTitle = hasBakedShadow
+            ? L10n.tr("pin.menu.shadow.baked", fallback: "窗口阴影（已含导出阴影）")
+            : L10n.tr("pin.menu.shadow", fallback: "窗口阴影")
         let shadowItem = makeMenuItem(shadowTitle, action: #selector(toggleShadowClicked))
         shadowItem.state = (!hasBakedShadow && isShadowEnabled) ? .on : .off
         shadowItem.isEnabled = !hasBakedShadow
         menu.addItem(shadowItem)
-        menu.addItem(makeMenuItem("从剪贴板替换内容 (⌘V)", action: #selector(replaceClicked)))
+        menu.addItem(makeMenuItem(
+            L10n.tr("pin.menu.replaceClipboard", fallback: "从剪贴板替换内容 (⌘V)"),
+            action: #selector(replaceClicked)
+        ))
         if case .image = contentKind {
             menu.addItem(.separator())
-            menu.addItem(makeMenuItem("逆时针旋转 90° (1)", action: #selector(rotateCCWClicked)))
-            menu.addItem(makeMenuItem("顺时针旋转 90° (2)", action: #selector(rotateCWClicked)))
-            menu.addItem(makeMenuItem("水平翻转 (3)", action: #selector(flipHorizontalClicked)))
-            menu.addItem(makeMenuItem("垂直翻转 (4)", action: #selector(flipVerticalClicked)))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.rotateCCW", fallback: "逆时针旋转 90° (1)"),
+                action: #selector(rotateCCWClicked)
+            ))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.rotateCW", fallback: "顺时针旋转 90° (2)"),
+                action: #selector(rotateCWClicked)
+            ))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.flipH", fallback: "水平翻转 (3)"),
+                action: #selector(flipHorizontalClicked)
+            ))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.flipV", fallback: "垂直翻转 (4)"),
+                action: #selector(flipVerticalClicked)
+            ))
         }
         menu.addItem(.separator())
-        menu.addItem(makeMenuItem("开启鼠标穿透", action: #selector(enableMouseThrough)))
-        menu.addItem(makeMenuItem("关闭贴图", action: #selector(closeClicked)))
-        menu.addItem(makeMenuItem("彻底销毁贴图", action: #selector(destroyClicked)))
+        menu.addItem(makeMenuItem(
+            L10n.tr("pin.menu.mouseThrough", fallback: "开启鼠标穿透"),
+            action: #selector(enableMouseThrough)
+        ))
+        menu.addItem(makeMenuItem(L10n.tr("pin.menu.close", fallback: "关闭贴图"), action: #selector(closeClicked)))
+        menu.addItem(makeMenuItem(L10n.tr("pin.menu.destroy", fallback: "彻底销毁贴图"), action: #selector(destroyClicked)))
         return menu
     }
 
     private func addPrimaryMenuItems(to menu: NSMenu) {
         switch contentKind {
         case .image:
-            menu.addItem(makeMenuItem("标注 (Space)", action: #selector(annotateClicked)))
-            menu.addItem(makeMenuItem("复制图像", action: #selector(copyClicked)))
-            menu.addItem(makeMenuItem("快捷保存", action: #selector(quickSaveClicked)))
-            menu.addItem(makeMenuItem("保存图像…", action: #selector(savePNGClicked)))
-            menu.addItem(makeMenuItem("识别文字", action: #selector(ocrClicked)))
-            menu.addItem(makeMenuItem("识别二维码 / 条形码", action: #selector(barcodeClicked)))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.annotate", fallback: "标注 (Space)"),
+                action: #selector(annotateClicked)
+            ))
+            if isWhiteboard {
+                menu.addItem(makeMenuItem(
+                    L10n.tr("pin.menu.clearWhiteboard", fallback: "清空画布"),
+                    action: #selector(clearWhiteboardClicked)
+                ))
+            }
+            menu.addItem(makeMenuItem(L10n.tr("pin.menu.copyImage", fallback: "复制图像"), action: #selector(copyClicked)))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.quickSave", fallback: "快捷保存"),
+                action: #selector(quickSaveClicked)
+            ))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.saveImage", fallback: "保存图像…"),
+                action: #selector(savePNGClicked)
+            ))
+            menu.addItem(makeMenuItem(L10n.tr("pin.menu.ocr", fallback: "识别文字"), action: #selector(ocrClicked)))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.barcode", fallback: "识别二维码 / 条形码"),
+                action: #selector(barcodeClicked)
+            ))
         case .color:
-            menu.addItem(makeMenuItem("复制色值", action: #selector(copyTextClicked)))
-            menu.addItem(makeMenuItem("复制色卡图像", action: #selector(copyClicked)))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.copyColor", fallback: "复制色值"),
+                action: #selector(copyTextClicked)
+            ))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.copyColorImage", fallback: "复制色卡图像"),
+                action: #selector(copyClicked)
+            ))
         case .richText, .text:
-            menu.addItem(makeMenuItem("复制文本", action: #selector(copyTextClicked)))
-            menu.addItem(makeMenuItem("复制卡片图像", action: #selector(copyClicked)))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.copyText", fallback: "复制文本"),
+                action: #selector(copyTextClicked)
+            ))
+            menu.addItem(makeMenuItem(
+                L10n.tr("pin.menu.copyCardImage", fallback: "复制卡片图像"),
+                action: #selector(copyClicked)
+            ))
         }
     }
 
     private func makeOpacityMenuItem() -> NSMenuItem {
-        let opacityItem = NSMenuItem(title: "透明度", action: nil, keyEquivalent: "")
+        let opacityItem = NSMenuItem(
+            title: L10n.tr("pin.menu.opacity", fallback: "透明度"),
+            action: nil,
+            keyEquivalent: ""
+        )
         let opacityMenu = NSMenu()
         for percent in [100, 80, 60, 40, 20] {
             let item = makeMenuItem("\(percent)%", action: #selector(setOpacityPreset(_:)))
@@ -57,8 +114,14 @@ extension PinWindow {
             opacityMenu.addItem(item)
         }
         opacityMenu.addItem(.separator())
-        opacityMenu.addItem(makeMenuItem("增加透明度（更透明）", action: #selector(decreaseOpacity)))
-        opacityMenu.addItem(makeMenuItem("降低透明度（更清晰）", action: #selector(increaseOpacity)))
+        opacityMenu.addItem(makeMenuItem(
+            L10n.tr("pin.menu.opacity.more", fallback: "增加透明度（更透明）"),
+            action: #selector(decreaseOpacity)
+        ))
+        opacityMenu.addItem(makeMenuItem(
+            L10n.tr("pin.menu.opacity.less", fallback: "降低透明度（更清晰）"),
+            action: #selector(increaseOpacity)
+        ))
         opacityItem.submenu = opacityMenu
         return opacityItem
     }
@@ -71,6 +134,8 @@ extension PinWindow {
 
     @objc
     private func annotateClicked() { actionDelegate?.pinWindowDidRequestAnnotate(self) }
+    @objc
+    private func clearWhiteboardClicked() { actionDelegate?.pinWindowDidRequestClearWhiteboard(self) }
     @objc
     private func copyClicked() { actionDelegate?.pinWindowDidRequestCopy(self) }
     @objc

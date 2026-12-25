@@ -225,9 +225,7 @@ extension CaptureManager {
         case .cancel, .savePNG, .ocrCopy, .barcodeCopy:
             return outcome
         case .scrollCapture:
-            if let displayID = activeDisplayID {
-                outcome.scrollRequest = makeScrollCaptureRequest(from: session, displayID: displayID)
-            }
+            outcome.scrollRequest = makeScrollCaptureRequest(from: session, displayID: activeDisplayID)
             if outcome.scrollRequest == nil {
                 outcome.error = "无法启动滚动长截图，请重新框选后重试。"
             }
@@ -325,34 +323,56 @@ extension CaptureManager {
         )
     }
 
-    func makeScrollCaptureRequest(from session: CaptureSession, displayID: CGDirectDisplayID) -> ScrollCaptureRequest? {
+    func makeScrollCaptureRequest(
+        from session: CaptureSession,
+        displayID: CGDirectDisplayID?
+    ) -> ScrollCaptureRequest? {
         guard let localRect = session.selectionView.selectionRect,
               session.selectionView.hasValidSelection
         else { return nil }
+        let tileFrame: CGRect
+        let tileImage: CGImage
+        let resolvedDisplayID: CGDirectDisplayID
+        let tileLocalRect: CGRect
+        let globalRect: CGRect
+        if let layout = session.multiScreenLayout {
+            globalRect = layout.globalRect(fromPrimaryLocal: localRect)
+            guard let tile = layout.singleContainingTile(forGlobalRect: globalRect) else { return nil }
+            tileFrame = tile.frame
+            tileImage = tile.image
+            resolvedDisplayID = tile.displayID
+            tileLocalRect = CoordinateConverter.localAppKitRect(fromGlobal: globalRect, screenFrame: tile.frame)
+        } else {
+            guard let displayID else { return nil }
+            tileFrame = session.screenFrame
+            tileImage = session.image
+            resolvedDisplayID = displayID
+            tileLocalRect = localRect
+            globalRect = CoordinateConverter.globalAppKitRect(fromLocal: localRect, screenFrame: session.screenFrame)
+        }
         let pixelRect = CoordinateConverter.pixelCropRect(
-            forLocalAppKit: localRect,
-            screenSize: session.screenFrame.size,
-            imagePixelSize: CGSize(width: session.image.width, height: session.image.height)
+            forLocalAppKit: tileLocalRect,
+            screenSize: tileFrame.size,
+            imagePixelSize: CGSize(width: tileImage.width, height: tileImage.height)
         )
-        guard let initialCrop = RenderEngine.renderCrop(image: session.image, pixelRect: pixelRect) else {
+        guard let initialCrop = RenderEngine.renderCrop(image: tileImage, pixelRect: pixelRect) else {
             return nil
         }
-        let globalRect = CoordinateConverter.globalAppKitRect(fromLocal: localRect, screenFrame: session.screenFrame)
         let matchingScreen = NSScreen.screens.first(where: { screen in
             (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                .uint32Value == displayID
+                .uint32Value == resolvedDisplayID
         })
-        let visibleFrame = matchingScreen?.visibleFrame ?? session.screenFrame
-        let screenScale = session.screenFrame.width > 0
-            ? CGFloat(session.image.width) / session.screenFrame.width
+        let visibleFrame = matchingScreen?.visibleFrame ?? tileFrame
+        let screenScale = tileFrame.width > 0
+            ? CGFloat(tileImage.width) / tileFrame.width
             : (matchingScreen?.backingScaleFactor ?? 1)
         return ScrollCaptureRequest(
-            displayID: displayID,
-            screenFrame: session.screenFrame,
+            displayID: resolvedDisplayID,
+            screenFrame: tileFrame,
             visibleFrame: visibleFrame,
             screenScale: screenScale,
-            screenPixelSize: CGSize(width: session.image.width, height: session.image.height),
-            localSelectionRect: localRect,
+            screenPixelSize: CGSize(width: tileImage.width, height: tileImage.height),
+            localSelectionRect: tileLocalRect,
             globalSelectionRect: globalRect,
             initialCroppedImage: initialCrop,
             exportStyle: session.selectionView.activeExportStyle

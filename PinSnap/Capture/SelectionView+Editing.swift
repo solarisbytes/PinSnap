@@ -71,13 +71,22 @@ extension SelectionView {
         }
         // 必须先设置非零尺寸再布局，避免 StackView 在 0x0 容器下产生约束冲突。
         let toolbarSize = toolbarView.fittingSize
+        let anchorPoint = CGPoint(x: selection.midX, y: selection.minY)
+        let host = overlayHost(forPrimaryLocalPoint: anchorPoint)
+        if toolbarView.superview !== host.view {
+            toolbarView.removeFromSuperview()
+            host.view.addSubview(toolbarView)
+        }
+        toolbarHostOriginInPrimaryLocal = host.originInPrimaryLocal
+        let selectionInHost = selection.offsetBy(dx: -host.originInPrimaryLocal.x, dy: -host.originInPrimaryLocal.y)
         toolbarView.frame = ToolbarView.preferredFrame(
             toolbarSize: toolbarSize,
-            forSelection: selection,
-            in: bounds
+            forSelection: selectionInHost,
+            in: host.bounds
         )
         toolbarView.layoutSubtreeIfNeeded()
         toolbarView.isHidden = false
+        notifySceneSync()
     }
 
     func setupToolbarBindings() {
@@ -261,9 +270,14 @@ extension SelectionView {
     func beginTextInput(at point: CGPoint, editing item: AnnotationItem? = nil) {
         removeActiveTextField()
         let config = resolveTextInputConfig(at: point, editing: item)
-        let fieldWidth = min(max(bounds.maxX - config.origin.x - 16, 120), 320)
+        let host = overlayHost(forPrimaryLocalPoint: config.origin)
+        let hostOrigin = CGPoint(
+            x: config.origin.x - host.originInPrimaryLocal.x,
+            y: config.origin.y - host.originInPrimaryLocal.y
+        )
+        let fieldWidth = min(max(host.bounds.maxX - hostOrigin.x - 16, 120), 320)
         let fieldHeight = max(config.fontSize + 12, 28)
-        let rect = CGRect(x: config.origin.x, y: config.origin.y - 4, width: fieldWidth, height: fieldHeight)
+        let rect = CGRect(x: hostOrigin.x, y: hostOrigin.y - 4, width: fieldWidth, height: fieldHeight)
         let field = NSTextField(frame: rect)
         field.font = NSFont.systemFont(ofSize: config.fontSize, weight: .semibold)
         field.textColor = config.color.nsColor
@@ -273,11 +287,14 @@ extension SelectionView {
         field.stringValue = config.initialText
         field.placeholderString = "输入文字，Enter 提交"
         field.delegate = self
-        addSubview(field)
+        host.view.addSubview(field)
         activeTextField = field
         activeTextOrigin = config.origin
         magnifierView.isHidden = true
-        window?.makeFirstResponder(field)
+        _ = onMultiScreenMagnifierSync?(point)
+        host.view.window?.makeKeyAndOrderFront(nil)
+        host.view.window?.makeFirstResponder(field)
+        notifySceneSync()
     }
 
     private struct TextInputConfig {
@@ -319,6 +336,7 @@ extension SelectionView {
         }
         let rawText = field.currentEditor()?.string ?? field.stringValue
         field.validateEditing()
+        window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(self)
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         let editingID = editingAnnotationID
@@ -345,7 +363,7 @@ extension SelectionView {
             ))
             syncToolbarHistoryState()
         }
-        needsDisplay = true
+        notifySceneSync()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

@@ -92,7 +92,7 @@ extension SelectionView {
         showHint("取色格式：\(activeColorFormat.shortLabel)", duration: 1.1)
     }
 
-    private var canRefreshMagnifier: Bool {
+    var canRefreshMagnifier: Bool {
         isMagnifierEnabled && activeTextField == nil && !isInlineBarActive && dragMode == nil
     }
 
@@ -114,6 +114,12 @@ extension SelectionView {
     }
 
     func refreshMagnifier(at cursorPoint: CGPoint) {
+        if multiScreenLayout != nil, let secondaryOffsets = onMultiScreenMagnifierSync?(cursorPoint) {
+            magnifierPixelOffsetX = secondaryOffsets.offsetX
+            magnifierPixelOffsetY = secondaryOffsets.offsetY
+            magnifierView.isHidden = true
+            return
+        }
         magnifierView.canNudgePixel = selectionRect == nil
         let clamped = magnifierView.update(
             forLocalPoint: cursorPoint,
@@ -134,8 +140,20 @@ extension SelectionView {
     }
 
     func activeMagnifierSourceOverride() -> (image: CGImage, originRect: CGRect)? {
-        guard let replay = replayState else { return nil }
-        return (replay.entry.croppedBaseImage, replay.baseRect)
+        if let replay = replayState {
+            return (replay.entry.croppedBaseImage, replay.baseRect)
+        }
+        if let layout = multiScreenLayout, let cursor = lastMagnifierCursorPoint {
+            let globalCursor = CGPoint(x: cursor.x + layout.primaryFrame.minX, y: cursor.y + layout.primaryFrame.minY)
+            if let tile = layout.tile(containingGlobalPoint: globalCursor) {
+                let localOrigin = CGPoint(
+                    x: tile.frame.minX - layout.primaryFrame.minX,
+                    y: tile.frame.minY - layout.primaryFrame.minY
+                )
+                return (tile.image, CGRect(origin: localOrigin, size: tile.frame.size))
+            }
+        }
+        return nil
     }
 
     override func scrollWheel(with event: NSEvent) {

@@ -13,9 +13,23 @@ final class SettingsGeneralTabView: NSView {
         action: nil
     )
     private let autoCheckUpdatesCheckbox = NSButton(checkboxWithTitle: "自动检查应用更新", target: nil, action: nil)
+    private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
 
     private let launchAtLoginService: LaunchAtLoginProviding
     var onStatusMessage: ((String) -> Void)?
+
+    var appLanguage: AppLanguage {
+        get {
+            let idx = languagePopUp.indexOfSelectedItem
+            let all = AppLanguage.allCases
+            return (idx >= 0 && idx < all.count) ? all[idx] : .system
+        }
+        set {
+            if let idx = AppLanguage.allCases.firstIndex(of: newValue) {
+                languagePopUp.selectItem(at: idx)
+            }
+        }
+    }
 
     var magnifierEnabled: Bool {
         get { magnifierCheckbox.state == .on }
@@ -96,6 +110,16 @@ final class SettingsGeneralTabView: NSView {
         stack.addArrangedSubview(cacheNote)
 
         stack.addArrangedSubview(autoCheckUpdatesCheckbox)
+
+        let languageLabel = NSTextField(labelWithString: L10n.tr("settings.language.label", fallback: "界面语言："))
+        languageLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        for lang in AppLanguage.allCases {
+            languagePopUp.addItem(withTitle: lang.displayTitle)
+        }
+        let langRow = NSStackView(views: [languageLabel, languagePopUp])
+        langRow.orientation = .horizontal
+        langRow.spacing = 8
+        stack.addArrangedSubview(langRow)
 
         addSubview(stack)
         NSLayoutConstraint.activate([

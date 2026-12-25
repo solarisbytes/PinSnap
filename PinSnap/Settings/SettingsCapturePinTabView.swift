@@ -9,7 +9,36 @@ final class SettingsCapturePinTabView: NSView {
         target: nil,
         action: nil
     )
+    private let whiteboardBgPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
+    private let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
     private let ignoredTextView = NSTextView()
+
+    var whiteboardPreferences: WhiteboardPreferences {
+        get {
+            let idx = whiteboardBgPopUp.indexOfSelectedItem
+            let presets = WhiteboardBackgroundPreset.allCases
+            let hex = (idx >= 0 && idx < presets.count)
+                ? presets[idx].rawValue
+                : WhiteboardPreferences.defaultBackgroundHex
+            let width = Int(whiteboardWidthField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+            let height = Int(whiteboardHeightField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+            return WhiteboardPreferences.normalized(backgroundColorHex: hex, width: width, height: height)
+        }
+        set {
+            let norm = WhiteboardPreferences.normalized(
+                backgroundColorHex: newValue.backgroundColorHex,
+                width: newValue.defaultWidth,
+                height: newValue.defaultHeight
+            )
+            let presets = WhiteboardBackgroundPreset.allCases
+            if let idx = presets.firstIndex(where: { $0.rawValue == norm.backgroundColorHex }) {
+                whiteboardBgPopUp.selectItem(at: idx)
+            }
+            whiteboardWidthField.stringValue = "\(norm.defaultWidth)"
+            whiteboardHeightField.stringValue = "\(norm.defaultHeight)"
+        }
+    }
 
     var delayedCaptureSeconds: Int {
         get {
@@ -64,6 +93,7 @@ final class SettingsCapturePinTabView: NSView {
         stack.addArrangedSubview(delayNote)
 
         stack.addArrangedSubview(defaultShadowCheckbox)
+        stack.addArrangedSubview(buildWhiteboardRow())
 
         let ignoreTitle = NSTextField(labelWithString: "忽略热键的应用 Bundle ID（每行一个）：")
         ignoreTitle.font = .systemFont(ofSize: 12, weight: .medium)
@@ -82,7 +112,7 @@ final class SettingsCapturePinTabView: NSView {
         scrollView.documentView = ignoredTextView
         stack.addArrangedSubview(scrollView)
         NSLayoutConstraint.activate([
-            scrollView.heightAnchor.constraint(equalToConstant: 140)
+            scrollView.heightAnchor.constraint(equalToConstant: 110)
         ])
 
         addSubview(stack)
@@ -93,6 +123,31 @@ final class SettingsCapturePinTabView: NSView {
             delayNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
             scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
+    }
+
+    private func buildWhiteboardRow() -> NSStackView {
+        let bgLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.preset", fallback: "白板默认底色："))
+        bgLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        for preset in WhiteboardBackgroundPreset.allCases {
+            whiteboardBgPopUp.addItem(withTitle: preset.displayTitle)
+        }
+        let sizeLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.size", fallback: "白板默认尺寸："))
+        sizeLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        let timesLabel = NSTextField(labelWithString: "×")
+        whiteboardWidthField.alignment = .center
+        whiteboardHeightField.alignment = .center
+        whiteboardWidthField.translatesAutoresizingMaskIntoConstraints = false
+        whiteboardHeightField.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            whiteboardWidthField.widthAnchor.constraint(equalToConstant: 56),
+            whiteboardHeightField.widthAnchor.constraint(equalToConstant: 56)
+        ])
+        let row = NSStackView(views: [
+            bgLabel, whiteboardBgPopUp, sizeLabel, whiteboardWidthField, timesLabel, whiteboardHeightField
+        ])
+        row.orientation = .horizontal
+        row.spacing = 6
+        return row
     }
 
     private func buildDelayRow() -> NSStackView {

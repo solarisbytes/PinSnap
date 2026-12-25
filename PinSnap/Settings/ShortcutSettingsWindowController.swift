@@ -11,6 +11,8 @@ struct AppSettingsSnapshot: Equatable {
     var defaultPinShadowEnabled: Bool = true
     var savePreferences: SavePreferences = .default
     var defaultDirectoryChange: SaveDirectoryChange = .unchanged
+    var appLanguage: AppLanguage = .system
+    var whiteboardPreferences: WhiteboardPreferences = .default
 }
 
 enum SettingsTab: String, CaseIterable {
@@ -21,10 +23,10 @@ enum SettingsTab: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .general: "通用"
-        case .capturePin: "截图与贴图"
-        case .save: "保存与导出"
-        case .shortcuts: "快捷键"
+        case .general: L10n.tr("settings.tab.general", fallback: "通用")
+        case .capturePin: L10n.tr("settings.tab.capturePin", fallback: "截图与贴图")
+        case .save: L10n.tr("settings.tab.save", fallback: "保存与导出")
+        case .shortcuts: L10n.tr("settings.tab.shortcuts", fallback: "快捷键")
         }
     }
 }
@@ -60,7 +62,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             backing: .buffered,
             defer: false
         )
-        window.title = "偏好设置"
+        window.title = L10n.tr("settings.window.title", fallback: "偏好设置")
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -120,6 +122,11 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     func reload(snapshot: AppSettingsSnapshot) {
         shortcutsTabView.cancelAllRecording()
         applySnapshotToViews(snapshot)
+        window?.title = L10n.tr("settings.window.title", fallback: "偏好设置")
+        for item in tabView.tabViewItems {
+            guard let raw = item.identifier as? String, let tab = SettingsTab(rawValue: raw) else { continue }
+            item.label = tab.title
+        }
         generalTabView.refreshLaunchAtLoginState()
         statusLabel.stringValue = ""
     }
@@ -150,8 +157,10 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         generalTabView.windowSnappingEnabled = snapshot.windowSnappingEnabled
         generalTabView.copyAsFileEnabled = snapshot.copyAsFileEnabled
         generalTabView.autoCheckUpdatesEnabled = snapshot.autoCheckUpdatesEnabled
+        generalTabView.appLanguage = snapshot.appLanguage
         capturePinTabView.delayedCaptureSeconds = snapshot.delayedCaptureSeconds
         capturePinTabView.defaultPinShadowEnabled = snapshot.defaultPinShadowEnabled
+        capturePinTabView.whiteboardPreferences = snapshot.whiteboardPreferences
         capturePinTabView.ignoredBundleIDs = snapshot.ignoredBundleIDs
         saveTabView.preferences = snapshot.savePreferences
         shortcutsTabView.reload(shortcuts: snapshot.shortcuts)
@@ -205,10 +214,18 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     }
 
     private func buildButtonsRow() -> NSStackView {
-        let resetButton = NSButton(title: "恢复默认", target: self, action: #selector(resetClicked(_:)))
+        let resetButton = NSButton(
+            title: L10n.tr("settings.button.reset", fallback: "恢复默认"),
+            target: self,
+            action: #selector(resetClicked(_:))
+        )
         resetButton.bezelStyle = .rounded
 
-        let saveButton = NSButton(title: "保存", target: self, action: #selector(saveClicked(_:)))
+        let saveButton = NSButton(
+            title: L10n.tr("settings.button.save", fallback: "保存"),
+            target: self,
+            action: #selector(saveClicked(_:))
+        )
         saveButton.bezelStyle = .rounded
         saveButton.keyEquivalent = "\r"
 
@@ -237,7 +254,9 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             autoCheckUpdatesEnabled: true,
             delayedCaptureSeconds: 3,
             defaultPinShadowEnabled: true,
-            savePreferences: defaultSave
+            savePreferences: defaultSave,
+            appLanguage: .system,
+            whiteboardPreferences: .default
         ))
     }
 
@@ -263,7 +282,9 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             delayedCaptureSeconds: capturePinTabView.delayedCaptureSeconds,
             defaultPinShadowEnabled: capturePinTabView.defaultPinShadowEnabled,
             savePreferences: saveTabView.preferences,
-            defaultDirectoryChange: saveTabView.directoryChange
+            defaultDirectoryChange: saveTabView.directoryChange,
+            appLanguage: generalTabView.appLanguage,
+            whiteboardPreferences: capturePinTabView.whiteboardPreferences
         )
         if onApplySnapshot(snapshot) {
             close()

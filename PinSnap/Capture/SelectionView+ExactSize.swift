@@ -10,7 +10,7 @@ extension SelectionView {
             return
         }
         if isEditingExactSize {
-            if let widthField = exactSizeWidthField { window?.makeFirstResponder(widthField) }
+            if let widthField = exactSizeWidthField { widthField.window?.makeFirstResponder(widthField) }
             return
         }
         commitActiveTextIfNeeded()
@@ -42,7 +42,8 @@ extension SelectionView {
         toolbarView.isHidden = true
         magnifierView.isHidden = true
         placeInlineBarNearSelection(container, near: current)
-        window?.makeFirstResponder(widthField)
+        container.window?.makeKeyAndOrderFront(nil)
+        container.window?.makeFirstResponder(widthField)
         widthField.selectText(nil)
         showHint("输入精确宽高（\(sizeUnit.rawValue)），Enter 应用，Esc 取消", duration: 2.5)
         needsDisplay = true
@@ -72,6 +73,11 @@ extension SelectionView {
     }
 
     private var exactSizePixelScale: CGSize {
+        let useSelectionScale = multiScreenLayout != nil && replayState == nil
+        if useSelectionScale, let current = selectionRect, current.width > 0, current.height > 0 {
+            let pixels = pixelCropSize
+            return CGSize(width: pixels.width / current.width, height: pixels.height / current.height)
+        }
         let activeScreen = replayState?.baseRect.size ?? screenSize
         let activePixels = replayState.map {
             CGSize(width: $0.entry.croppedBaseImage.width, height: $0.entry.croppedBaseImage.height)

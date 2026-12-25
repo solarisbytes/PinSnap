@@ -102,7 +102,7 @@ extension SelectionView {
             }
             return
         }
-        if !toolbarView.isHidden, toolbarView.frame.contains(point) {
+        if isPointOverToolbar(point) {
             NSCursor.arrow.set()
             return
         }
@@ -371,20 +371,27 @@ extension SelectionView {
     }
 
     private func singlePixelStep(multiplier: CGFloat) -> CGSize {
-        let activeScreen = replayState?.baseRect.size ?? screenSize
-        let activePixels = replayState.map {
-            CGSize(width: $0.entry.croppedBaseImage.width, height: $0.entry.croppedBaseImage.height)
-        } ?? imagePixelSize
+        let usesSelectionScale = multiScreenLayout != nil && replayState == nil && hasValidSelection
+        let reference: (screen: CGSize, pixels: CGSize) = if usesSelectionScale, let local = selectionRect {
+            (local.size, pixelCropSize)
+        } else if let replay = replayState {
+            (
+                replay.baseRect.size,
+                CGSize(width: replay.entry.croppedBaseImage.width, height: replay.entry.croppedBaseImage.height)
+            )
+        } else {
+            (screenSize, imagePixelSize)
+        }
         return CGSize(
             width: CoordinateConverter.pointDelta(
                 forPixelDelta: multiplier,
-                imagePixels: activePixels.width,
-                screenPoints: activeScreen.width
+                imagePixels: reference.pixels.width,
+                screenPoints: reference.screen.width
             ),
             height: CoordinateConverter.pointDelta(
                 forPixelDelta: multiplier,
-                imagePixels: activePixels.height,
-                screenPoints: activeScreen.height
+                imagePixels: reference.pixels.height,
+                screenPoints: reference.screen.height
             )
         )
     }

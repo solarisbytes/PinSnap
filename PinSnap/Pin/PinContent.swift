@@ -34,6 +34,7 @@ struct ClosedPinSnapshot {
     let isThumbnailMode: Bool
     let savedPreThumbnailFrame: CGRect?
     let savedPreThumbnailScale: CGFloat?
+    let whiteboardBackgroundColor: SRGBColor?
 
     var estimatedByteCount: Int {
         content.estimatedByteCount
@@ -56,6 +57,9 @@ final class PinItem {
     var isThumbnailMode = false
     var savedPreThumbnailFrame: CGRect?
     var savedPreThumbnailScale: CGFloat?
+    var whiteboardBackgroundColor: SRGBColor?
+
+    var isWhiteboard: Bool { whiteboardBackgroundColor != nil }
 
     var rotationQuarterTurns: Int {
         get { orientation.quarterTurns }

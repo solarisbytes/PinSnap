@@ -16,6 +16,9 @@ final class CaptureSession {
     let screenFrame: CGRect
     let image: CGImage
     let overlayWindow: OverlayWindow
+    let overlayWindows: [OverlayWindow]
+    let secondaryViews: [SecondaryScreenOverlayView]
+    let multiScreenLayout: MultiScreenLayout?
     let selectionView: SelectionView
 
     private(set) var isFinished = false
@@ -37,6 +40,7 @@ final class CaptureSession {
     ) {
         self.screenFrame = screenFrame
         self.image = image
+        multiScreenLayout = nil
         let view = SelectionView(
             image: image,
             screenSize: screenFrame.size,
@@ -46,8 +50,59 @@ final class CaptureSession {
             historyStore: historyStore
         )
         selectionView = view
-        overlayWindow = OverlayWindow(screenFrame: screenFrame, contentView: view)
+        let primaryWindow = OverlayWindow(screenFrame: screenFrame, contentView: view)
+        overlayWindow = primaryWindow
+        overlayWindows = [primaryWindow]
+        secondaryViews = []
         bindSelectionViewCallbacks()
+    }
+
+    init(
+        multiScreenLayout: MultiScreenLayout,
+        magnifierEnabled: Bool = true,
+        windowCandidates: [CGRect] = [],
+        preferencesStore: CapturePreferencesStore? = nil,
+        historyStore: CaptureHistoryStore? = nil
+    ) {
+        let primaryTile = multiScreenLayout.tiles.first { $0.displayID == multiScreenLayout.primaryDisplayID }
+            ?? multiScreenLayout.tiles[0]
+        screenFrame = primaryTile.frame
+        image = primaryTile.image
+        self.multiScreenLayout = multiScreenLayout
+        let view = SelectionView(
+            image: primaryTile.image,
+            screenSize: primaryTile.frame.size,
+            magnifierEnabled: magnifierEnabled,
+            windowCandidates: windowCandidates,
+            preferencesStore: preferencesStore,
+            historyStore: historyStore,
+            multiScreenLayout: multiScreenLayout
+        )
+        selectionView = view
+        let primaryWindow = OverlayWindow(screenFrame: primaryTile.frame, contentView: view)
+        var allWindows: [OverlayWindow] = [primaryWindow]
+        var extras: [SecondaryScreenOverlayView] = []
+        for tile in multiScreenLayout.tiles where tile.displayID != primaryTile.displayID {
+            let secondary = SecondaryScreenOverlayView(
+                tile: tile,
+                primaryFrame: primaryTile.frame,
+                primarySelectionView: view
+            )
+            let secondaryWindow = OverlayWindow(screenFrame: tile.frame, contentView: secondary)
+            allWindows.append(secondaryWindow)
+            extras.append(secondary)
+        }
+        overlayWindow = primaryWindow
+        overlayWindows = allWindows
+        secondaryViews = extras
+        bindMultiScreenCallbacks(view: view)
+        bindSelectionViewCallbacks()
+    }
+
+    func syncSecondaryOverlays() {
+        for view in secondaryViews {
+            view.needsDisplay = true
+        }
     }
 
     private func bindSelectionViewCallbacks() {
@@ -61,22 +116,11 @@ final class CaptureSession {
         view.onOCR = { [weak self] in self?.triggerSelectionAction { self?.onRequestOCR?($0) } }
         view.onBarcode = { [weak self] in self?.triggerSelectionAction { self?.onRequestBarcode?($0) } }
         view.onScrollCapture = { [weak self] in
-            guard let self else { return }
-            guard !selectionView.isReplayingHistory else {
-                selectionView.showHint("历史回放不支持滚动长截图，请按 . 返回当前截图")
-                return
-            }
-            triggerSelectionAction { session in
-                if let onRequestScrollCapture = session.onRequestScrollCapture {
-                    onRequestScrollCapture(session)
-                } else {
-                    session.finish(reason: .scrollCapture)
-                }
-            }
+            self?.handleScrollCaptureTrigger()
         }
     }
 
-    private func triggerSelectionAction(_ action: (CaptureSession) -> Void) {
+    func triggerSelectionAction(_ action: (CaptureSession) -> Void) {
         guard selectionView.hasValidSelection else {
             selectionView.showHint("请先选择截图区域")
             return
@@ -87,6 +131,9 @@ final class CaptureSession {
     func start(ordersFront: Bool = true) {
         if ordersFront {
             NSApp.activate(ignoringOtherApps: true)
+            for window in overlayWindows where window !== overlayWindow {
+                window.orderFront(nil)
+            }
             overlayWindow.makeKeyAndOrderFront(nil)
         }
         let mouseLocation = NSEvent.mouseLocation
@@ -142,6 +189,15 @@ final class CaptureSession {
                 exportStyle: selectionView.activeExportStyle
             )
         }
+        if let layout = multiScreenLayout {
+            let globalRect = layout.globalRect(fromPrimaryLocal: local)
+            return MultiScreenStitcher.render(
+                selectionGlobalRect: globalRect,
+                layout: layout,
+                annotationsInPrimaryLocal: selectionView.annotations,
+                exportStyle: selectionView.activeExportStyle
+            )
+        }
         let pixelRect = CoordinateConverter.pixelCropRect(
             forLocalAppKit: local,
             screenSize: screenFrame.size,
@@ -152,58 +208,6 @@ final class CaptureSession {
             pixelRect: pixelRect,
             screenSize: screenFrame.size,
             annotations: selectionView.annotations,
-            exportStyle: selectionView.activeExportStyle
-        )
-    }
-
-    /// 生成可入栈的内存历史条目（仅保存无标注独立裁剪底图与相对选区坐标的标注列表）。
-    func makeHistoryEntry() -> CaptureHistoryEntry? {
-        guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
-        if let replay = selectionView.replayState {
-            let relativeSelection = CGRect(
-                x: local.minX - replay.baseRect.minX,
-                y: local.minY - replay.baseRect.minY,
-                width: local.width,
-                height: local.height
-            )
-            let baseImage = replay.entry.croppedBaseImage
-            let pixelRect = CoordinateConverter.pixelCropRect(
-                forLocalAppKit: relativeSelection,
-                screenSize: replay.baseRect.size,
-                imagePixelSize: CGSize(width: baseImage.width, height: baseImage.height)
-            )
-            guard let croppedBase = RenderEngine.renderCrop(image: baseImage, pixelRect: pixelRect) else {
-                return nil
-            }
-            let relativeAnnotations = selectionView.annotations.map {
-                AnnotationEditing.translated($0, by: CGPoint(x: -local.minX, y: -local.minY))
-            }
-            let globalRect = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: screenFrame)
-            return CaptureHistoryEntry(
-                croppedBaseImage: croppedBase,
-                localSelectionRect: CGRect(origin: local.origin, size: local.size),
-                globalSelectionRect: globalRect,
-                relativeAnnotations: relativeAnnotations,
-                exportStyle: selectionView.activeExportStyle
-            )
-        }
-        let pixelRect = CoordinateConverter.pixelCropRect(
-            forLocalAppKit: local,
-            screenSize: screenFrame.size,
-            imagePixelSize: CGSize(width: image.width, height: image.height)
-        )
-        guard let croppedBase = RenderEngine.renderCrop(image: image, pixelRect: pixelRect) else {
-            return nil
-        }
-        let relativeAnnotations = selectionView.annotations.map {
-            AnnotationEditing.translated($0, by: CGPoint(x: -local.minX, y: -local.minY))
-        }
-        let globalRect = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: screenFrame)
-        return CaptureHistoryEntry(
-            croppedBaseImage: croppedBase,
-            localSelectionRect: local,
-            globalSelectionRect: globalRect,
-            relativeAnnotations: relativeAnnotations,
             exportStyle: selectionView.activeExportStyle
         )
     }
@@ -228,11 +232,53 @@ final class CaptureSession {
         isFinished = true
         selectionView.commitPendingOpacityChangeIfNeeded()
         selectionView.detachColorPanelIfOwned()
-        overlayWindow.orderOut(nil)
-        overlayWindow.close()
+        for window in overlayWindows {
+            window.orderOut(nil)
+            window.close()
+        }
         NSCursor.arrow.set()
         onFinish?(self, reason)
         selectionView.cleanup()
         return true
+    }
+}
+
+private extension CaptureSession {
+    func bindMultiScreenCallbacks(view: SelectionView) {
+        view.onSceneNeedsSync = { [weak self] in self?.syncSecondaryOverlays() }
+        view.overlayHostProvider = { [weak self] point in self?.secondaryOverlayHost(for: point) }
+        view.onMultiScreenMagnifierSync = { [weak self] point in self?.updateSecondaryMagnifiers(at: point) }
+    }
+
+    func secondaryOverlayHost(for primaryLocalPoint: CGPoint) -> SelectionOverlayHost? {
+        guard let layout = multiScreenLayout else { return nil }
+        let globalPoint = CGPoint(
+            x: primaryLocalPoint.x + layout.primaryFrame.minX,
+            y: primaryLocalPoint.y + layout.primaryFrame.minY
+        )
+        guard let tile = layout.tile(containingGlobalPoint: globalPoint),
+              tile.displayID != layout.primaryDisplayID,
+              let secondary = secondaryViews.first(where: { $0.tile.displayID == tile.displayID })
+        else { return nil }
+        return SelectionOverlayHost(
+            view: secondary,
+            originInPrimaryLocal: CGPoint(
+                x: tile.frame.minX - layout.primaryFrame.minX,
+                y: tile.frame.minY - layout.primaryFrame.minY
+            ),
+            bounds: secondary.bounds
+        )
+    }
+
+    func updateSecondaryMagnifiers(at cursorPoint: CGPoint) -> (offsetX: Int, offsetY: Int)? {
+        var handled: (offsetX: Int, offsetY: Int)?
+        for secondary in secondaryViews {
+            if handled == nil, let offsets = secondary.updateMagnifier(forPrimaryLocal: cursorPoint) {
+                handled = offsets
+            } else {
+                secondary.magnifierView.isHidden = true
+            }
+        }
+        return handled
     }
 }

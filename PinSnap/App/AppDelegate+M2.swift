@@ -61,6 +61,62 @@ extension AppDelegate {
         statusBarController?.refreshMenu()
     }
 
+    func openWhiteboard(colorHex: String? = nil, width: Int? = nil, height: Int? = nil) {
+        guard let screen = activeMouseScreen() else {
+            showAlert(
+                title: L10n.tr("whiteboard.error.title", fallback: "白板贴图失败"),
+                message: L10n.tr("whiteboard.error.noScreen", fallback: "未找到可用显示器。")
+            )
+            return
+        }
+        let saved = whiteboardPreferencesStore.load()
+        let effective = WhiteboardPreferences.normalized(
+            backgroundColorHex: colorHex,
+            width: width,
+            height: height,
+            fallback: saved
+        )
+        pinManager.addWhiteboardPin(preferences: effective, on: screen, autoStartAnnotation: true)
+    }
+
+    func handleIncomingURLCommand(_ url: URL) {
+        do {
+            let command = try URLCommandRouter.parse(url)
+            logger.info("收到 URL 命令: \(command.logName, privacy: .public)")
+            dispatchURLCommand(command)
+        } catch let error as URLCommandError {
+            logger.error("已拒绝非法 URL 命令: \(error.errorCode, privacy: .public)")
+        } catch {
+            logger.error("已拒绝非法 URL 命令: invalid")
+        }
+    }
+
+    private func dispatchURLCommand(_ command: URLCommand) {
+        if dispatchPinURLCommand(command) { return }
+        switch command {
+        case .capture: startImmediateCapture(autoOCR: false)
+        case .captureOCR: startImmediateCapture(autoOCR: true)
+        case let .delayedCapture(seconds): startDelayedCapture(seconds: seconds)
+        case let .openWhiteboard(hex, width, height):
+            openWhiteboard(colorHex: hex, width: width, height: height)
+        default: break
+        }
+    }
+
+    private func dispatchPinURLCommand(_ command: URLCommand) -> Bool {
+        switch command {
+        case .pinClipboard: handlePinAction()
+        case .togglePinsVisibility: toggleAllPinsVisibility()
+        case .showAllPins: pinManager.showAllPins()
+        case .hideAllPins: pinManager.hideAllPins()
+        case .closeAllPins: closeAllPins()
+        case .reopenLastClosedPin: reopenLastClosedPin()
+        case .restoreAllMouseEvents: restoreAllMouseEvents()
+        default: return false
+        }
+        return true
+    }
+
     func startImmediateCapture(autoOCR: Bool) {
         delayedCaptureController.cancel()
         if autoOCR {
@@ -257,7 +313,9 @@ extension AppDelegate {
             autoCheckUpdatesEnabled: updateService.autoCheckEnabled,
             delayedCaptureSeconds: delayedCaptureSeconds,
             defaultPinShadowEnabled: pinManager.defaultPinShadowEnabled,
-            savePreferences: savePreferencesStore.load()
+            savePreferences: savePreferencesStore.load(),
+            appLanguage: L10n.loadPreference(),
+            whiteboardPreferences: whiteboardPreferencesStore.load()
         )
     }
 
@@ -309,6 +367,8 @@ extension AppDelegate {
         delayedCaptureSeconds = min(max(snapshot.delayedCaptureSeconds, 1), 15)
         pinManager.setDefaultShadowEnabled(snapshot.defaultPinShadowEnabled, applyToExisting: false)
         savePreferencesStore.save(snapshot.savePreferences)
+        whiteboardPreferencesStore.save(snapshot.whiteboardPreferences)
+        L10n.savePreference(snapshot.appLanguage)
         commitDirectoryChange(snapshot.defaultDirectoryChange, prepared: preparedBookmark)
         defaults.set(snapshot.copyAsFileEnabled, forKey: PrefKey.copyAsFileEnabled)
         defaults.set(snapshot.magnifierEnabled, forKey: PrefKey.magnifierEnabled)
