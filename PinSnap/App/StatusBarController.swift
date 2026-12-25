@@ -10,16 +10,23 @@ struct StatusMenuState {
     var copyAsFileEnabled: Bool = false
     var autoCheckUpdatesEnabled: Bool = true
     var isCheckingUpdate: Bool = false
+    var currentVersion: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0"
     var availableUpdateVersion: String?
 }
 
 @MainActor
 final class StatusBarController: NSObject, NSMenuDelegate {
     // 强引用持有 status item，避免图标被释放。
-    private let statusItem: NSStatusItem
+    let statusItem: NSStatusItem
     private let menu = NSMenu()
     private let toastController = StatusToastController()
     private var tooltipResetWorkItem: DispatchWorkItem?
+    let baseStatusIcon: NSImage?
+    private var baseToolTip = "PinSnap 截图贴图"
+    var lastHasUpdateBadge: Bool?
+    var lastBadgeIsDark: Bool?
+    var lastAvailableUpdateVersion: String?
+    private var appearanceObservation: NSKeyValueObservation?
 
     private let captureItem = NSMenuItem()
     private let pinItem = NSMenuItem()
@@ -32,6 +39,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let snappingItem = NSMenuItem(title: "窗口自动吸附", action: nil, keyEquivalent: "")
     private let copyAsFileItem = NSMenuItem(title: "复制截图为文件对象", action: nil, keyEquivalent: "")
     private let updateAvailableItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let currentVersionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let checkForUpdatesItem = NSMenuItem(title: "检查更新…", action: nil, keyEquivalent: "")
     private let autoCheckUpdatesItem = NSMenuItem(title: "自动检查更新", action: nil, keyEquivalent: "")
     private let permissionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -61,13 +69,21 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let templateIcon = NSImage(named: NSImage.Name("MenuBarIcon"))
+        templateIcon?.isTemplate = true
+        baseStatusIcon = templateIcon
         super.init()
 
         if let button = statusItem.button {
-            button.image = NSImage(named: NSImage.Name("MenuBarIcon"))
-            button.image?.isTemplate = true
+            button.image = baseStatusIcon
             button.image?.accessibilityDescription = "PinSnap"
-            button.toolTip = "PinSnap 截图贴图"
+            button.toolTip = baseToolTip
+            appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let availableVersion = lastAvailableUpdateVersion else { return }
+                    updateStatusButtonAppearance(availableUpdateVersion: availableVersion, forceRedraw: true)
+                }
+            }
         }
 
         menu.delegate = self
@@ -103,12 +119,27 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         autoCheckUpdatesItem.state = state.autoCheckUpdatesEnabled ? .on : .off
         checkForUpdatesItem.title = state.isCheckingUpdate ? "正在检查更新…" : "检查更新…"
         checkForUpdatesItem.isEnabled = !state.isCheckingUpdate
+        currentVersionItem.title = Self.versionMenuTitle(
+            currentVersion: state.currentVersion,
+            availableUpdateVersion: state.availableUpdateVersion
+        )
         updateAvailableItem.isHidden = state.availableUpdateVersion == nil
         if let version = state.availableUpdateVersion {
             updateAvailableItem.attributedTitle = NSAttributedString(
-                string: "发现新版本 v\(version)，下载更新…",
+                string: Self.updateAvailableMenuTitle(version: version),
                 attributes: [.font: NSFont.boldSystemFont(ofSize: 13)]
             )
+        } else {
+            updateAvailableItem.attributedTitle = nil
+        }
+        baseToolTip = Self.statusToolTip(
+            currentVersion: state.currentVersion,
+            availableUpdateVersion: state.availableUpdateVersion
+        )
+        lastAvailableUpdateVersion = state.availableUpdateVersion
+        updateStatusButtonAppearance(availableUpdateVersion: state.availableUpdateVersion)
+        if tooltipResetWorkItem == nil {
+            statusItem.button?.toolTip = baseToolTip
         }
         permissionStatusItem.title = state.permissionGranted ? "屏幕录制权限：已授权" : "屏幕录制权限：未授权"
     }
@@ -127,8 +158,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             tooltipResetWorkItem?.cancel()
             button.toolTip = message
             let workItem = DispatchWorkItem { [weak self] in
-                self?.statusItem.button?.toolTip = "PinSnap 截图贴图"
-                self?.tooltipResetWorkItem = nil
+                guard let self else { return }
+                statusItem.button?.toolTip = baseToolTip
+                tooltipResetWorkItem = nil
             }
             tooltipResetWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: workItem)
@@ -176,7 +208,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     private func setupUpdateItems() {
         updateAvailableItem.isHidden = true
+        updateAvailableItem.image = Self.makeRedDotImage()
         addMenuItem(updateAvailableItem, action: #selector(showAvailableUpdateClicked))
+        currentVersionItem.isEnabled = false
+        menu.addItem(currentVersionItem)
         addMenuItem(checkForUpdatesItem, action: #selector(checkForUpdatesClicked))
         addMenuItem(autoCheckUpdatesItem, action: #selector(toggleAutoCheckUpdatesClicked))
     }
