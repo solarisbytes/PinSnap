@@ -1,6 +1,38 @@
 import AppKit
 
 extension AppDelegate {
+    func runPinOCR(on image: CGImage) {
+        pinOCRTask?.cancel()
+        pinOCRRequestID &+= 1
+        let requestID = pinOCRRequestID
+        statusBarController?.showTransientStatusTooltip("正在识别贴图文字…")
+        pinOCRTask = Task { [weak self, ocrService] in
+            guard let self else { return }
+            defer {
+                if self.pinOCRRequestID == requestID {
+                    self.pinOCRTask = nil
+                }
+            }
+            do {
+                let text = try await ocrService.recognizeText(in: image)
+                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+                if pasteboardService.writeString(text) {
+                    statusBarController?.showTransientStatusTooltip("已识别并复制文字")
+                } else {
+                    showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
+                }
+            } catch is CancellationError {
+                return
+            } catch OCRError.noTextFound {
+                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+                statusBarController?.showTransientStatusTooltip("未识别到文字，剪贴板未修改")
+            } catch {
+                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+                showAlert(title: "文字识别失败", message: "无法识别该贴图中的文字，请重试。")
+            }
+        }
+    }
+
     func runPinBarcode(on image: CGImage) {
         pinBarcodeTask?.cancel()
         pinBarcodeRequestID &+= 1
@@ -40,6 +72,12 @@ extension AppDelegate {
     }
 
     func promptToOpenBarcodeURL(_ url: URL) {
+        guard !isShowingModalAlert else {
+            statusBarController?.showTransientStatusTooltip("已复制链接，可直接在浏览器粘贴打开")
+            return
+        }
+        isShowingModalAlert = true
+        defer { isShowingModalAlert = false }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "已复制链接"

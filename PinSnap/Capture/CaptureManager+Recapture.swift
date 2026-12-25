@@ -49,10 +49,12 @@ extension CaptureManager {
                 }
             }
             do {
+                let excludedNumbers = (extraExcludedWindowNumbersProvider?() ?? []).filter { $0 > 0 }
                 let image = try await PerformanceSignpost.measureAsync("RecaptureRegion") {
                     try await screenCaptureService.captureFullScreen(
                         displayID: region.displayID,
-                        pixelSize: pixelSize
+                        pixelSize: pixelSize,
+                        excludingWindowNumbers: excludedNumbers
                     )
                 }
                 guard !Task.isCancelled, captureRequestID == requestID else { return }
@@ -118,7 +120,7 @@ extension CaptureManager {
         barcodeTask?.cancel()
         barcodeRequestID &+= 1
         let requestID = barcodeRequestID
-        barcodeTask = Task { [weak self, barcodeService] in
+        barcodeTask = Task { [weak self, weak session, barcodeService] in
             guard let self else { return }
             defer {
                 if self.barcodeRequestID == requestID {
@@ -127,21 +129,28 @@ extension CaptureManager {
             }
             do {
                 let payloads = try await barcodeService.detectBarcodes(in: cropped)
+                guard let session else { return }
                 handleBarcodeSuccess(payloads, requestID: requestID, session: session)
             } catch is CancellationError {
                 return
             } catch {
+                guard let session else { return }
                 handleBarcodeError(error, requestID: requestID, session: session)
             }
         }
     }
 
     private func handleBarcodeSuccess(_ payloads: [String], requestID: UInt64, session: CaptureSession) {
-        guard !Task.isCancelled, barcodeRequestID == requestID, activeSession === session else { return }
+        guard !Task.isCancelled,
+              barcodeRequestID == requestID,
+              activeSession === session,
+              !session.isSaveInProgress,
+              !session.isFinished
+        else { return }
         let merged = BarcodeService.formatClipboardText(from: payloads)
         if pasteboardService.writeString(merged) {
             let webURL = BarcodeService.webURL(from: payloads)
-            session.finish(reason: .barcodeCopy)
+            guard session.finish(reason: .barcodeCopy) else { return }
             onStatusMessage?(payloads.count > 1 ? "已识别 \(payloads.count) 个条码并复制" : "已识别并复制条码内容")
             if let webURL { onBarcodeWebURLDetected?(webURL) }
         } else {
@@ -150,7 +159,12 @@ extension CaptureManager {
     }
 
     private func handleBarcodeError(_ error: Error, requestID: UInt64, session: CaptureSession) {
-        guard !Task.isCancelled, barcodeRequestID == requestID, activeSession === session else { return }
+        guard !Task.isCancelled,
+              barcodeRequestID == requestID,
+              activeSession === session,
+              !session.isSaveInProgress,
+              !session.isFinished
+        else { return }
         if case BarcodeError.noBarcodeFound = error {
             session.selectionView.showHint("未识别到二维码 / 条形码，剪贴板未修改")
         } else {
@@ -233,8 +247,12 @@ extension CaptureManager {
         let task = Task { [weak self, pasteboardService] in
             defer { self?.fileCopyTasks.removeValue(forKey: requestID) }
             let url = await writer(image)
-            guard let self, requestID == fileCopyRequestID, let url else {
+            guard let self, !Task.isCancelled, requestID == fileCopyRequestID else {
                 if let url { pasteboardService.tempFileStore.removeTemporaryPNG(at: url) }
+                return
+            }
+            guard let url else {
+                onCaptureError?("写入剪贴板失败，请重试。")
                 return
             }
             switch pasteboardService.writeImageFileURLIfUnchanged(
@@ -308,6 +326,7 @@ extension CaptureManager {
             screenFrame: session.screenFrame,
             visibleFrame: visibleFrame,
             screenScale: screenScale,
+            screenPixelSize: CGSize(width: session.image.width, height: session.image.height),
             localSelectionRect: localRect,
             globalSelectionRect: globalRect,
             initialCroppedImage: initialCrop,

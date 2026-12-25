@@ -14,9 +14,9 @@ extension SelectionView {
             return
         }
         commitActiveTextIfNeeded()
-        let scale = exactSizePixelScale
-        let initialWidth = sizeUnit == .px ? current.width * scale.width : current.width
-        let initialHeight = sizeUnit == .px ? current.height * scale.height : current.height
+        let pixelSize = pixelCropSize
+        let initialWidth = sizeUnit == .px ? pixelSize.width : current.width
+        let initialHeight = sizeUnit == .px ? pixelSize.height : current.height
 
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 236, height: 36))
         container.wantsLayer = true

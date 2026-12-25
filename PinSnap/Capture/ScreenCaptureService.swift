@@ -76,10 +76,22 @@ struct ScreenCaptureService: ScreenCapturing {
             screenSize: screenSize,
             imagePixelSize: screenPixelSize
         )
-        let sourceRect = CoordinateConverter.displayLocalTopLeftRect(
-            fromLocalAppKit: localSelectionRect,
-            screenSize: screenSize
-        )
+        // 由已整像素对齐的 pixelRect 反推 display-local sourceRect，确保与首帧裁剪 1:1 对齐且不拉伸。
+        let scaleX = screenSize.width > 0 ? screenPixelSize.width / screenSize.width : 1
+        let scaleY = screenSize.height > 0 ? screenPixelSize.height / screenSize.height : 1
+        let sourceRect: CGRect = if scaleX > 0, scaleY > 0, pixelRect.width >= 1, pixelRect.height >= 1 {
+            CGRect(
+                x: pixelRect.minX / scaleX,
+                y: pixelRect.minY / scaleY,
+                width: pixelRect.width / scaleX,
+                height: pixelRect.height / scaleY
+            )
+        } else {
+            CoordinateConverter.displayLocalTopLeftRect(
+                fromLocalAppKit: localSelectionRect,
+                screenSize: screenSize
+            )
+        }
         let (filter, configuration) = try await makeConfiguration(
             displayID: displayID,
             excludingWindowNumbers: excludingWindowNumbers,

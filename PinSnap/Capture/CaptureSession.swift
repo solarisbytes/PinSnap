@@ -85,9 +85,11 @@ final class CaptureSession {
         }
     }
 
-    func start() {
-        NSApp.activate(ignoringOtherApps: true)
-        overlayWindow.makeKeyAndOrderFront(nil)
+    func start(ordersFront: Bool = true) {
+        if ordersFront {
+            NSApp.activate(ignoringOtherApps: true)
+            overlayWindow.makeKeyAndOrderFront(nil)
+        }
         let mouseLocation = NSEvent.mouseLocation
         let localPoint = CGPoint(
             x: mouseLocation.x - screenFrame.minX,
@@ -95,7 +97,9 @@ final class CaptureSession {
         )
         selectionView.updateHoveredSnap(at: localPoint)
         selectionView.updateCursor(for: localPoint)
-        overlayWindow.makeFirstResponder(selectionView)
+        if ordersFront {
+            overlayWindow.makeFirstResponder(selectionView)
+        }
     }
 
     func selectionGlobalRect() -> CGRect? {
@@ -129,17 +133,18 @@ final class CaptureSession {
     }
 
     /// 所有结束路径的唯一出口；幂等，重复调用只执行一次清理。
-    func finish(reason: FinishReason) {
-        guard !isFinished else { return }
+    @discardableResult
+    func finish(reason: FinishReason) -> Bool {
+        guard !isFinished else { return false }
         // 后台保存期间禁止 F3 等旧会话导出重入；显式取消或本次保存完成除外。
-        if isSaveInProgress, reason != .savePNG, reason != .cancel { return }
+        if isSaveInProgress, reason != .savePNG, reason != .cancel { return false }
         // 内联精确尺寸输入未回车时，通过全局快捷键（如 F3）导出也需应用已输入的合法尺寸。
         _ = selectionView.commitExactSizeInput()
         switch reason {
         case .copy, .pin, .scrollCapture:
             if !selectionView.hasValidSelection {
                 selectionView.showHint("请先选择截图区域")
-                return
+                return false
             }
         case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG:
             break
@@ -152,5 +157,6 @@ final class CaptureSession {
         NSCursor.arrow.set()
         onFinish?(self, reason)
         selectionView.cleanup()
+        return true
     }
 }

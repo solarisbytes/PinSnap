@@ -122,11 +122,13 @@ struct ValidatedReleaseUpdate: Equatable, Sendable {
     static func isSystemVersion(_ current: OperatingSystemVersion, atLeastMinimum minimum: String?) -> Bool {
         guard let minimum, !minimum.isEmpty else { return true }
         let parts = minimum.split(separator: ".", omittingEmptySubsequences: false)
-        guard (1 ... 3).contains(parts.count) else { return true }
+        guard (1 ... 3).contains(parts.count) else { return false }
         let currentNumbers = [current.majorVersion, current.minorVersion, current.patchVersion]
         var requiredNumbers: [Int] = []
         for part in parts {
-            guard let value = Int(part) else { return true }
+            guard !part.isEmpty, part.allSatisfy(\.isASCII), part.allSatisfy(\.isNumber),
+                  let value = Int(part), value >= 0
+            else { return false }
             requiredNumbers.append(value)
         }
         while requiredNumbers.count < 3 { requiredNumbers.append(0) }
@@ -138,6 +140,7 @@ struct ValidatedReleaseUpdate: Equatable, Sendable {
 }
 
 enum UpdateValidationError: LocalizedError, Equatable {
+    case manifestTooLarge
     case malformedJSON
     case invalidVersion(String)
     case untrustedDownloadURL
@@ -145,8 +148,9 @@ enum UpdateValidationError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
+        case .manifestTooLarge: "更新清单体积超出安全限制"
         case .malformedJSON: "更新信息格式无效"
-        case let .invalidVersion(value): "更新版本号无效：\(value)"
+        case .invalidVersion: "更新版本号格式无效"
         case .untrustedDownloadURL: "更新下载地址未通过安全校验"
         case .invalidSHA256: "更新包校验值格式无效"
         }
@@ -154,42 +158,76 @@ enum UpdateValidationError: LocalizedError, Equatable {
 }
 
 enum UpdateManifestValidator {
+    static let maxManifestByteCount = 1_048_576
+    private static let maxNotesCharacterCount = 16384
+
     static func decodeAndValidate(data: Data, repositorySlug: String) throws -> ValidatedReleaseUpdate {
+        guard data.count <= maxManifestByteCount else {
+            throw UpdateValidationError.manifestTooLarge
+        }
         guard let manifest = try? JSONDecoder().decode(ReleaseUpdateManifest.self, from: data) else {
             throw UpdateValidationError.malformedJSON
         }
         guard let version = AppVersion(parsing: manifest.version) else {
-            throw UpdateValidationError.invalidVersion(manifest.version)
+            throw UpdateValidationError.invalidVersion(String(manifest.version.prefix(32)))
         }
         let expectedPrefix = "https://github.com/\(repositorySlug)/releases/"
-        guard let downloadURL = validatedGitHubReleaseURL(manifest.downloadURL, expectedPrefix: expectedPrefix),
-              let releaseNotesURL = validatedGitHubReleaseURL(manifest.releaseNotesURL, expectedPrefix: expectedPrefix)
+        guard let downloadURL = validatedGitHubReleaseURL(
+                  manifest.downloadURL,
+                  expectedPrefix: expectedPrefix,
+                  repositorySlug: repositorySlug
+              ),
+              let releaseNotesURL = validatedGitHubReleaseURL(
+                  manifest.releaseNotesURL,
+                  expectedPrefix: expectedPrefix,
+                  repositorySlug: repositorySlug
+              )
         else {
             throw UpdateValidationError.untrustedDownloadURL
         }
         if let sha256 = manifest.sha256, !isValidSHA256(sha256) {
             throw UpdateValidationError.invalidSHA256
         }
+        let boundedNotes = String((manifest.notes ?? "").prefix(maxNotesCharacterCount))
         return ValidatedReleaseUpdate(
             version: version,
             displayVersion: version.normalizedString,
             tag: manifest.tag,
             downloadURL: downloadURL,
             releaseNotesURL: releaseNotesURL,
-            notes: manifest.notes ?? "",
+            notes: boundedNotes,
             sha256: manifest.sha256?.lowercased(),
             minimumSystemVersion: manifest.minimumSystemVersion
         )
     }
 
-    private static func validatedGitHubReleaseURL(_ raw: String, expectedPrefix: String) -> URL? {
-        guard let components = URLComponents(string: raw),
+    private static func validatedGitHubReleaseURL(
+        _ raw: String,
+        expectedPrefix: String,
+        repositorySlug: String
+    ) -> URL? {
+        guard !raw.contains("\\"),
+              let components = URLComponents(string: raw),
               components.scheme?.lowercased() == "https",
               components.host?.lowercased() == "github.com",
+              components.port == nil,
               components.user == nil,
               components.password == nil,
-              raw.hasPrefix(expectedPrefix),
-              let url = components.url
+              raw.hasPrefix(expectedPrefix)
+        else { return nil }
+
+        let encodedPathLower = components.percentEncodedPath.lowercased()
+        guard !encodedPathLower.contains("%2e"),
+              !encodedPathLower.contains("%2f"),
+              !encodedPathLower.contains("%5c")
+        else { return nil }
+
+        let rawSegments = components.path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !rawSegments.contains(where: { $0 == "." || $0 == ".." }), let url = components.url else { return nil }
+        let expectedPathPrefix = "/\(repositorySlug)/releases/"
+        let standardizedPath = url.standardized.path
+        guard standardizedPath.hasPrefix(expectedPathPrefix),
+              standardizedPath.count > expectedPathPrefix.count
         else { return nil }
         return url
     }

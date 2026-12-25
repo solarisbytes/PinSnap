@@ -28,12 +28,17 @@ enum PinGeometry {
         anchorInGlobal: CGPoint
     ) -> (frame: CGRect, scale: CGFloat) {
         let clampedCurrent = clampedScale(currentScale)
+        let effectiveCurrent = currentScale > 0 ? currentScale : clampedCurrent
+        // 贴图在小屏上被钳制至低于 minScale 时，继续缩小应保持当前尺寸而非反向放大至 minScale。
+        if effectiveCurrent < minScale, proposedScale <= effectiveCurrent {
+            return (currentFrame, effectiveCurrent)
+        }
         let targetScale = clampedScale(proposedScale)
-        guard abs(targetScale - clampedCurrent) > 0.0001,
+        guard abs(targetScale - effectiveCurrent) > 0.0001,
               currentFrame.width > 0, currentFrame.height > 0,
               baseSize.width > 0, baseSize.height > 0
         else {
-            return (currentFrame, clampedCurrent)
+            return (currentFrame, effectiveCurrent)
         }
 
         let newSize = CGSize(width: baseSize.width * targetScale, height: baseSize.height * targetScale)
@@ -86,7 +91,10 @@ enum PinGeometry {
         let maxWidth = max(visibleFrame.width * maxInitialScreenFraction, 1)
         let maxHeight = max(visibleFrame.height * maxInitialScreenFraction, 1)
         let fitRatio = min(1, maxWidth / rawWidth, maxHeight / rawHeight)
-        return CGSize(width: (rawWidth * fitRatio).rounded(), height: (rawHeight * fitRatio).rounded())
+        return CGSize(
+            width: max(1, (rawWidth * fitRatio).rounded()),
+            height: max(1, (rawHeight * fitRatio).rounded())
+        )
     }
 
     /// 鼠标所在屏幕中心附近的级联初始位置，避免连续 F3 完全重叠。

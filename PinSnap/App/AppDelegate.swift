@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let permissionService = PermissionService()
     let pasteboardService = PasteboardService()
     private let screenCaptureService = ScreenCaptureService()
-    private let ocrService = OCRService()
+    let ocrService = OCRService()
     let barcodeService = BarcodeService()
     private let imageSaveService = ImageSaveService()
     private let pinManager = PinManager()
@@ -38,15 +38,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     var statusBarController: StatusBarController?
     private var shortcutSettingsController: ShortcutSettingsWindowController?
-    private var pinOCRTask: Task<Void, Never>?
-    private var pinOCRRequestID: UInt64 = 0
+    var pinOCRTask: Task<Void, Never>?
+    var pinOCRRequestID: UInt64 = 0
     private var isReadingClipboardForPin = false
+    private var clipboardPinTask: Task<Void, Never>?
     var pinBarcodeTask: Task<Void, Never>?
     var pinBarcodeRequestID: UInt64 = 0
     var isShowingPermissionAlert = false
+    var isShowingModalAlert = false
+
+    private static var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
 
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // 单元测试宿主下跳过生产状态栏、全局热键与更新定时器，避免热键冲突弹窗阻塞 CI 或污染宿主环境。
+        guard !Self.isRunningUnitTests else { return }
         loadPreferences()
         setupPinCallbacks()
         setupCaptureCallbacks()
@@ -56,6 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let failures = hotKeyManager.start(shortcuts: shortcutStore.allShortcuts)
         hotKeyManager.shouldIgnoreEvent = { [weak self] in
             guard let self else { return false }
+            if NSApp.modalWindow != nil || isShowingModalAlert || isShowingPermissionAlert {
+                return true
+            }
             let frontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             return shortcutStore.shouldIgnoreHotKey(forBundleID: frontBundleID)
         }
@@ -64,15 +75,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if !failures.isEmpty {
-            showAlert(
-                title: "全局快捷键注册失败",
-                message: "以下快捷键可能已被其他应用占用：\(failures.joined(separator: "、"))。请在菜单栏 PinSnap →“快捷键设置”中更换。"
-            )
+            DispatchQueue.main.async { [weak self] in
+                self?.showAlert(
+                    title: "全局快捷键注册失败",
+                    message: "以下快捷键可能已被其他应用占用：\(failures.joined(separator: "、"))。请在菜单栏 PinSnap →“快捷键设置”中更换。"
+                )
+            }
         }
     }
 
     func applicationWillTerminate(_: Notification) {
+        guard !Self.isRunningUnitTests else { return }
         updateService.stop()
+        clipboardPinTask?.cancel()
+        clipboardPinTask = nil
         pinOCRTask?.cancel()
         pinBarcodeTask?.cancel()
         hotKeyManager.stop()
@@ -128,38 +144,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func runPinOCR(on image: CGImage) {
-        pinOCRTask?.cancel()
-        pinOCRRequestID &+= 1
-        let requestID = pinOCRRequestID
-        statusBarController?.showTransientStatusTooltip("正在识别贴图文字…")
-        pinOCRTask = Task { [weak self, ocrService] in
-            guard let self else { return }
-            defer {
-                if self.pinOCRRequestID == requestID {
-                    self.pinOCRTask = nil
-                }
-            }
-            do {
-                let text = try await ocrService.recognizeText(in: image)
-                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
-                if pasteboardService.writeString(text) {
-                    statusBarController?.showTransientStatusTooltip("已识别并复制文字")
-                } else {
-                    showAlert(title: "复制失败", message: "写入剪贴板失败，请重试。")
-                }
-            } catch is CancellationError {
-                return
-            } catch OCRError.noTextFound {
-                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
-                statusBarController?.showTransientStatusTooltip("未识别到文字，剪贴板未修改")
-            } catch {
-                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
-                showAlert(title: "文字识别失败", message: "无法识别该贴图中的文字，请重试。")
-            }
-        }
-    }
-
     private func setupCaptureCallbacks() {
         captureManager.onPermissionDenied = { [weak self] in
             // 避免在 Carbon 热键回调栈内与系统权限弹窗叠加同步 runModal。
@@ -168,18 +152,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         captureManager.onCaptureError = { [weak self] message in
-            self?.showAlert(title: "截图未完成", message: message)
+            // 避免在 Carbon 热键回调栈内同步运行 NSAlert.runModal。
+            DispatchQueue.main.async { [weak self] in
+                self?.showAlert(title: "截图未完成", message: message)
+            }
         }
         captureManager.onStatusMessage = { [weak self] message in
             self?.statusBarController?.showTransientStatusTooltip(message)
         }
         captureManager.onBarcodeWebURLDetected = { [weak self] url in
-            self?.promptToOpenBarcodeURL(url)
+            DispatchQueue.main.async { [weak self] in
+                self?.promptToOpenBarcodeURL(url)
+            }
         }
-        captureManager.scrollCaptureCoordinator.extraExcludedWindowNumbersProvider = { [weak self] in
+        let excludedToastWindowNumbers: () -> [Int] = { [weak self] in
             guard let number = self?.statusBarController?.toastWindowNumber else { return [] }
             return [number]
         }
+        captureManager.extraExcludedWindowNumbersProvider = excludedToastWindowNumbers
+        captureManager.scrollCaptureCoordinator.extraExcludedWindowNumbersProvider = excludedToastWindowNumbers
     }
 
     private func setupStatusBar() {
@@ -238,7 +229,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let next = !captureManager.isCopyAsFileEnabled
         captureManager.isCopyAsFileEnabled = next
         UserDefaults.standard.set(next, forKey: PrefKey.copyAsFileEnabled)
-        if !next { pasteboardService.tempFileStore.cleanupAll() }
+        if !next {
+            captureManager.cancelPendingFileCopies()
+            pasteboardService.tempFileStore.cleanupAll()
+        }
         statusBarController?.refreshMenu()
     }
 
@@ -287,9 +281,12 @@ private extension AppDelegate {
         if captureManager.isCapturingTransition { return }
         guard !isReadingClipboardForPin else { return }
         isReadingClipboardForPin = true
-        Task { [weak self] in
+        clipboardPinTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isReadingClipboardForPin = false }
+            defer {
+                self.isReadingClipboardForPin = false
+                self.clipboardPinTask = nil
+            }
             await createClipboardPinFromPasteboard()
         }
     }
@@ -303,7 +300,10 @@ private extension AppDelegate {
             }
             return
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled,
+              !captureManager.hasActiveSession,
+              !captureManager.isCapturingTransition
+        else { return }
         let mouseLocation = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
             ?? NSScreen.main ?? NSScreen.screens.first
@@ -342,7 +342,10 @@ private extension AppDelegate {
             if isRecording {
                 hotKeyManager.suspend()
             } else {
-                let failures = hotKeyManager.update(shortcuts: shortcutStore.allShortcuts)
+                let failures = hotKeyManager.update(
+                    shortcuts: shortcutStore.allShortcuts,
+                    rollbackOnFailure: false
+                )
                 if !failures.isEmpty {
                     logger.error("恢复全局热键失败: \(failures.joined(separator: ","), privacy: .public)")
                 }
@@ -361,9 +364,9 @@ private extension AppDelegate {
         copyAsFileEnabled: Bool
     ) -> Bool {
         let oldShortcuts = shortcutStore.allShortcuts
-        let failures = hotKeyManager.update(shortcuts: shortcuts)
+        let failures = hotKeyManager.update(shortcuts: shortcuts, rollbackOnFailure: true)
         if !failures.isEmpty {
-            let rollbackFailures = hotKeyManager.update(shortcuts: oldShortcuts)
+            let rollbackFailures = hotKeyManager.update(shortcuts: oldShortcuts, rollbackOnFailure: false)
             let rollbackMessage = rollbackFailures.isEmpty
                 ? "已保留原快捷键。"
                 : "且原快捷键（\(rollbackFailures.joined(separator: "、"))）也无法恢复，请在快捷键设置中重新配置。"
@@ -380,6 +383,7 @@ private extension AppDelegate {
         captureManager.isCopyAsFileEnabled = copyAsFileEnabled
         UserDefaults.standard.set(copyAsFileEnabled, forKey: PrefKey.copyAsFileEnabled)
         if !copyAsFileEnabled {
+            captureManager.cancelPendingFileCopies()
             pasteboardService.tempFileStore.cleanupAll()
         }
         statusBarController?.refreshMenu()

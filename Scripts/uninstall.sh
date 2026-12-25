@@ -18,13 +18,14 @@ BUNDLE_ID="io.github.solarisbytes.PinSnap"
 CONTAINER_DIR="$HOME/Library/Containers/$BUNDLE_ID"
 APP_EXISTED=0
 
-if [[ -e "$TARGET_APP" ]]; then
+if [[ -e "$TARGET_APP" || -L "$TARGET_APP" ]]; then
     APP_EXISTED=1
-    # 退出正在运行的实例，避免后台残留进程继续占用菜单栏或快捷键。
-    if pgrep -x PinSnap >/dev/null 2>&1; then
-        pkill -x PinSnap 2>/dev/null || true
+    # 退出当前用户正在运行的实例，避免后台残留进程继续占用菜单栏或快捷键。
+    CURRENT_UID="$(id -u)"
+    if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
+        pkill -u "$CURRENT_UID" -x PinSnap 2>/dev/null || true
         for _ in $(seq 1 20); do
-            pgrep -x PinSnap >/dev/null 2>&1 || break
+            pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1 || break
             sleep 0.2
         done
     fi
@@ -38,9 +39,11 @@ if [[ -e "$TARGET_APP" ]]; then
     echo "已从 ${DEST_DIR} 移除 PinSnap.app"
 fi
 
-# 通过系统偏好服务清理配置，再尽力删除沙盒容器。
+# 通过系统偏好服务清理配置（含沙盒容器内偏好域），再尽力删除沙盒容器。
 # macOS 保护 ~/Library/Containers 目录项：无完全磁盘访问权限时容器壳目录可能无法直接 rm。
 defaults delete "$BUNDLE_ID" >/dev/null 2>&1 || true
+CONTAINER_PREFS="$CONTAINER_DIR/Data/Library/Preferences/$BUNDLE_ID"
+defaults delete "$CONTAINER_PREFS" >/dev/null 2>&1 || true
 if [[ -d "$CONTAINER_DIR" ]]; then
     rm -rf "$CONTAINER_DIR" >/dev/null 2>&1 || true
 fi

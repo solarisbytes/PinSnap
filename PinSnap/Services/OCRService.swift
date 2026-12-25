@@ -40,6 +40,52 @@ final class OCRService: Sendable {
         }
     }
 
+    private struct ReadingOrderEntry {
+        let index: Int
+        let box: CGRect
+    }
+
+    /// 严格弱序 + 按行分桶的阅读顺序排序（Vision 左下原点：先上后下，同行从左到右）。
+    /// 避免在 `Array.sorted(by:)` 中直接使用成对 Y 容差导致非传递环。
+    static func sortInReadingOrder<T>(_ items: [T], boundingBox: (T) -> CGRect) -> [T] {
+        let entries = items.enumerated().map { ReadingOrderEntry(index: $0.offset, box: boundingBox($0.element)) }
+        let sortedByY = entries.sorted { lhs, rhs in
+            if lhs.box.midY != rhs.box.midY { return lhs.box.midY > rhs.box.midY }
+            if lhs.box.minX != rhs.box.minX { return lhs.box.minX < rhs.box.minX }
+            if lhs.box.height != rhs.box.height { return lhs.box.height > rhs.box.height }
+            return lhs.index < rhs.index
+        }
+
+        var lines: [[ReadingOrderEntry]] = []
+        var anchorMidY: CGFloat = 0
+        var anchorHeight: CGFloat = 0
+        for entry in sortedByY {
+            if lines.isEmpty {
+                lines.append([entry])
+                anchorMidY = entry.box.midY
+                anchorHeight = entry.box.height
+                continue
+            }
+            let tolerance = max(anchorHeight, entry.box.height) * 0.5
+            if abs(entry.box.midY - anchorMidY) <= tolerance {
+                lines[lines.count - 1].append(entry)
+                anchorHeight = max(anchorHeight, entry.box.height)
+            } else {
+                lines.append([entry])
+                anchorMidY = entry.box.midY
+                anchorHeight = entry.box.height
+            }
+        }
+
+        return lines.flatMap { line in
+            line.sorted { lhs, rhs in
+                if lhs.box.minX != rhs.box.minX { return lhs.box.minX < rhs.box.minX }
+                if lhs.box.midY != rhs.box.midY { return lhs.box.midY > rhs.box.midY }
+                return lhs.index < rhs.index
+            }.map { items[$0.index] }
+        }
+    }
+
     private static func performRecognition(in image: CGImage) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
@@ -61,14 +107,8 @@ final class OCRService: Sendable {
         }
         try Task.checkCancellation()
 
-        // 按阅读顺序排序：从上到下（midY 降序，允许同行容差），同行从左到右（minX 升序）。
-        let observations = (request.results ?? []).sorted { lhs, rhs in
-            let lineTolerance = max(lhs.boundingBox.height, rhs.boundingBox.height) * 0.5
-            if abs(lhs.boundingBox.midY - rhs.boundingBox.midY) > lineTolerance {
-                return lhs.boundingBox.midY > rhs.boundingBox.midY
-            }
-            return lhs.boundingBox.minX < rhs.boundingBox.minX
-        }
+        // 按阅读顺序排序：严格弱序全序 + 按行分桶，同行从左到右。
+        let observations = sortInReadingOrder(request.results ?? [], boundingBox: \.boundingBox)
         let lines = observations.compactMap { $0.topCandidates(1).first?.string }
         let merged = mergeRecognizedLines(lines)
         guard !merged.isEmpty else {

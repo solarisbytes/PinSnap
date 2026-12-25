@@ -145,9 +145,10 @@ SHA256="${SHA_OUTPUT%% *}"
 TAG="v$VERSION"
 DOWNLOAD_URL="https://github.com/$REPOSITORY_SLUG/releases/download/$TAG/$ZIP_NAME"
 RELEASE_NOTES_URL="https://github.com/$REPOSITORY_SLUG/releases/tag/$TAG"
-MIN_SYSTEM_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP_PATH/Contents/Info.plist" 2>/dev/null || true)"
+MIN_SYSTEM_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP_PATH/Contents/Info.plist" 2>/dev/null || true)"
 if [[ -z "$MIN_SYSTEM_VERSION" ]]; then
-    MIN_SYSTEM_VERSION="14.0"
+    echo "error: Info.plist 缺少 LSMinimumSystemVersion，无法生成 update.json" >&2
+    exit 1
 fi
 
 VERSION="$VERSION" TAG="$TAG" DOWNLOAD_URL="$DOWNLOAD_URL" RELEASE_NOTES_URL="$RELEASE_NOTES_URL" \

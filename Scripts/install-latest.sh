@@ -9,7 +9,7 @@
 # 仅使用 macOS 自带工具，不依赖 python3 或 Homebrew。
 set -euo pipefail
 
-DEST_DIR="${1:-/Applications}"
+DEST_DIR="${1-/Applications}"
 DEFAULT_DOWNLOAD_URL="https://github.com/solarisbytes/PinSnap/releases/latest/download/PinSnap.zip"
 DEFAULT_MANIFEST_URL="https://github.com/solarisbytes/PinSnap/releases/latest/download/update.json"
 DOWNLOAD_URL="${2:-${PINSNAP_DOWNLOAD_URL:-$DEFAULT_DOWNLOAD_URL}}"
@@ -50,10 +50,10 @@ cleanup() {
         rm -rf "$STAGING_DIR"
     fi
     if [[ -n "$BACKUP_DIR" ]]; then
-        if [[ -n "$BACKUP_APP" && -e "$BACKUP_APP" ]]; then
+        if [[ -n "$BACKUP_APP" && ( -e "$BACKUP_APP" || -L "$BACKUP_APP" ) ]]; then
             if [[ "$COMMITTED" == "1" ]]; then
                 rm -rf "$BACKUP_APP"
-            elif [[ ! -e "$TARGET_APP" ]]; then
+            elif [[ ! -e "$TARGET_APP" && ! -L "$TARGET_APP" ]]; then
                 # 兜底：若替换未完成且原目标不在位，尽力从备份恢复
                 mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true
             fi
@@ -84,7 +84,11 @@ echo "1/4 下载版本包：$DOWNLOAD_URL"
 ZIP_PATH="$WORK_DIR/PinSnap.zip"
 UNPACK_DIR="$WORK_DIR/unpack"
 mkdir -p "$UNPACK_DIR"
-curl -fsSL --retry 3 --connect-timeout 15 --max-filesize 524288000 -o "$ZIP_PATH" "$DOWNLOAD_URL"
+if [[ "$DOWNLOAD_URL" =~ ^https:// ]]; then
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 15 --max-filesize 524288000 -o "$ZIP_PATH" "$DOWNLOAD_URL"
+else
+    curl -fsSL --retry 3 --connect-timeout 15 --max-filesize 524288000 -o "$ZIP_PATH" "$DOWNLOAD_URL"
+fi
 
 # 官方直链下载时读取同一稳定通道的 update.json 校验版本与 SHA256；自定义 URL 可用 PINSNAP_SHA256 显式指定。
 if [[ "$IS_OFFICIAL_URL" == "1" && ( -z "$EXPECTED_SHA256" || -z "$EXPECTED_VERSION" ) ]]; then
@@ -93,7 +97,7 @@ if [[ "$IS_OFFICIAL_URL" == "1" && ( -z "$EXPECTED_SHA256" || -z "$EXPECTED_VERS
         echo "error: 更新清单地址必须使用 HTTPS" >&2
         exit 1
     fi
-    curl -fsSL --retry 3 --connect-timeout 15 --max-filesize 1048576 -o "$WORK_DIR/update.json" "$MANIFEST_URL"
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 15 --max-filesize 1048576 -o "$WORK_DIR/update.json" "$MANIFEST_URL"
     if [[ -z "$EXPECTED_SHA256" ]]; then
         EXPECTED_SHA256="$(/usr/bin/plutil -extract sha256 raw -o - "$WORK_DIR/update.json" 2>/dev/null || true)"
         EXPECTED_SHA256="$(printf '%s' "$EXPECTED_SHA256" | tr '[:upper:]' '[:lower:]')"
@@ -128,8 +132,8 @@ fi
 echo "2/4 解压并校验应用包签名..."
 ditto -x -k "$ZIP_PATH" "$UNPACK_DIR"
 EXTRACTED_APP="$UNPACK_DIR/PinSnap.app"
-if [[ ! -d "$EXTRACTED_APP" ]]; then
-    echo "error: 压缩包内未找到 PinSnap.app" >&2
+if [[ -L "$EXTRACTED_APP" || ! -d "$EXTRACTED_APP" ]]; then
+    echo "error: 压缩包内未找到合法的 PinSnap.app 目录" >&2
     exit 1
 fi
 verify_bundle "$EXTRACTED_APP"
@@ -148,15 +152,16 @@ if ! mkdir -p "$DEST_DIR" 2>/dev/null || [[ ! -w "$DEST_DIR" ]]; then
 fi
 
 if [[ "$NO_RESTART" != "1" ]]; then
-    if pgrep -x PinSnap >/dev/null 2>&1; then
+    CURRENT_UID="$(id -u)"
+    if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
         echo "退出正在运行的旧版本 PinSnap..."
-        pkill -x PinSnap 2>/dev/null || true
+        pkill -u "$CURRENT_UID" -x PinSnap 2>/dev/null || true
         for _ in $(seq 1 "$QUIT_TICKS"); do
-            pgrep -x PinSnap >/dev/null 2>&1 || break
+            pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1 || break
             sleep 0.2
         done
     fi
-    if pgrep -x PinSnap >/dev/null 2>&1; then
+    if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
         echo "error: PinSnap 进程未在限定时间内退出，已中止安装，原有应用未改动。" >&2
         exit 1
     fi
@@ -168,7 +173,7 @@ STAGE_APP="$STAGING_DIR/PinSnap.app"
 cp -R "$EXTRACTED_APP" "$STAGE_APP"
 verify_bundle "$STAGE_APP"
 
-if [[ -e "$TARGET_APP" ]]; then
+if [[ -e "$TARGET_APP" || -L "$TARGET_APP" ]]; then
     BACKUP_DIR="$(mktemp -d "$DEST_DIR/.PinSnap.app.backup.XXXXXX")"
     BACKUP_APP="$BACKUP_DIR/PinSnap.app"
 fi
@@ -178,7 +183,7 @@ fi
 if mv "$STAGE_APP" "$TARGET_APP"; then
     COMMITTED=1
 else
-    if [[ -n "$BACKUP_APP" && -e "$BACKUP_APP" ]]; then
+    if [[ -n "$BACKUP_APP" && ( -e "$BACKUP_APP" || -L "$BACKUP_APP" ) ]]; then
         mv "$BACKUP_APP" "$TARGET_APP"
     fi
     echo "error: 替换应用失败，已恢复原版本。" >&2

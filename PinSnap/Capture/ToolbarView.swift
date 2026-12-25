@@ -49,6 +49,8 @@ final class ToolbarView: NSView {
 
     static let customPaletteDefaultsKey = "annotation.customPaletteHex"
     weak static var activeColorPanelOwner: ToolbarView?
+    static var savedColorPanelLevel: NSWindow.Level?
+    static var savedColorPanelCollectionBehavior: NSWindow.CollectionBehavior?
     let stackView = NSStackView()
     let optionsStack = NSStackView()
     let paletteStack = NSStackView()

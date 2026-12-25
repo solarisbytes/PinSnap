@@ -8,10 +8,36 @@ struct ScrollCaptureRequest: Sendable {
     let screenFrame: CGRect
     let visibleFrame: CGRect
     let screenScale: CGFloat
+    let screenPixelSize: CGSize
     let localSelectionRect: CGRect
     let globalSelectionRect: CGRect
     let initialCroppedImage: CGImage
     let exportStyle: ExportStyle
+
+    init(
+        displayID: CGDirectDisplayID,
+        screenFrame: CGRect,
+        visibleFrame: CGRect,
+        screenScale: CGFloat,
+        screenPixelSize: CGSize? = nil,
+        localSelectionRect: CGRect,
+        globalSelectionRect: CGRect,
+        initialCroppedImage: CGImage,
+        exportStyle: ExportStyle
+    ) {
+        self.displayID = displayID
+        self.screenFrame = screenFrame
+        self.visibleFrame = visibleFrame
+        self.screenScale = screenScale
+        self.screenPixelSize = screenPixelSize ?? CGSize(
+            width: screenFrame.width * screenScale,
+            height: screenFrame.height * screenScale
+        )
+        self.localSelectionRect = localSelectionRect
+        self.globalSelectionRect = globalSelectionRect
+        self.initialCroppedImage = initialCroppedImage
+        self.exportStyle = exportStyle
+    }
 }
 
 actor ScrollStitchingWorker {
@@ -32,13 +58,24 @@ actor ScrollStitchingWorker {
     }
 
     private var stitcher: ScrollStitcher
+    private var initialStatus: ScrollStitchStatus?
 
-    init(limits: ScrollStitchLimits) {
-        stitcher = ScrollStitcher(limits: limits)
+    init(limits: ScrollStitchLimits, initialImage: CGImage? = nil) {
+        var stitcher = ScrollStitcher(limits: limits)
+        if let initialImage {
+            initialStatus = stitcher.appendFrame(initialImage)
+        }
+        self.stitcher = stitcher
     }
 
     func start(with initialImage: CGImage) -> Snapshot {
-        let status = stitcher.appendFrame(initialImage)
+        let status: ScrollStitchStatus
+        if let preloaded = initialStatus {
+            status = preloaded
+            initialStatus = nil
+        } else {
+            status = stitcher.appendFrame(initialImage)
+        }
         return makeSnapshot(status: status, includeThumbnail: true)
     }
 
@@ -175,7 +212,7 @@ final class ScrollCaptureCoordinator {
         }
         installScreenObserver()
 
-        let stitchWorker = ScrollStitchingWorker(limits: limits)
+        let stitchWorker = ScrollStitchingWorker(limits: limits, initialImage: request.initialCroppedImage)
         worker = stitchWorker
 
         samplingTask = Task { [weak self] in
@@ -230,10 +267,7 @@ final class ScrollCaptureCoordinator {
         worker: ScrollStitchingWorker,
         generation: UInt64
     ) async -> Bool {
-        let pixelSize = CGSize(
-            width: request.screenFrame.width * request.screenScale,
-            height: request.screenFrame.height * request.screenScale
-        )
+        let pixelSize = request.screenPixelSize
         do {
             let baseline = try await screenCaptureService.captureRegion(
                 displayID: request.displayID,
@@ -289,7 +323,7 @@ final class ScrollCaptureCoordinator {
     }
 
     var canResumeAfterExport: Bool {
-        !isLimitReached && !isScreenConfigInvalid && !Task.isCancelled
+        !isLimitReached && !isScreenConfigInvalid && !needsBaselineReset && !Task.isCancelled
     }
 
     func isCurrentSession(_ generation: UInt64) -> Bool {

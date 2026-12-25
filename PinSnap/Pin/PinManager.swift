@@ -4,6 +4,7 @@ import AppKit
 final class PinManager: PinWindowActionDelegate {
     private(set) var items: [PinItem] = []
     private var cascadeIndex = 0
+    var ordersWindowsFront = true
 
     var onCopyImage: ((CGImage, CGSize) -> Void)?
     var onCopyText: ((String) -> Void)?
@@ -41,7 +42,9 @@ final class PinManager: PinWindowActionDelegate {
         window.actionDelegate = self
         let item = PinItem(content: content, window: window, baseSize: baseSize)
         items.append(item)
-        window.orderFront(nil)
+        if ordersWindowsFront {
+            window.orderFront(nil)
+        }
         return item
     }
 

@@ -137,7 +137,8 @@ enum SelectionGeometry {
         )
         let maxAvail = maxAvailableExtent(for: handle, anchor: anchor, in: bounds)
         let maxAllowedW = max(0, min(maxAvail.width, maxAvail.height * targetRatio))
-        let finalW = min(max(proposedW, minSize.width), maxAllowedW)
+        let minRequiredW = max(minSize.width, minSize.height * targetRatio)
+        let finalW = min(max(proposedW, minRequiredW), maxAllowedW)
         let finalH = finalW / targetRatio
         return anchoredRect(for: handle, anchor: anchor, size: CGSize(width: finalW, height: finalH))
             .intersection(bounds)
@@ -176,13 +177,14 @@ enum SelectionGeometry {
         }
         let clampedX = max(0, dirX)
         let clampedY = max(0, dirY)
+        let minRequiredW = max(minSize.width, minSize.height * ratio)
         if handle == .left || handle == .right {
-            return max(clampedX, minSize.width)
+            return max(clampedX, minRequiredW)
         }
         if handle == .top || handle == .bottom {
-            return max(clampedY, minSize.height) * ratio
+            return max(max(clampedY, minSize.height) * ratio, minRequiredW)
         }
-        let candidateW = max(clampedX, minSize.width)
+        let candidateW = max(clampedX, minRequiredW)
         let candidateH = max(clampedY, minSize.height)
         return candidateW / candidateH >= ratio ? candidateW : candidateH * ratio
     }

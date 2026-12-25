@@ -119,16 +119,35 @@ struct CaptureManagerTests {
         return PasteboardService(pasteboard: pasteboard)
     }
 
+    private func makeHeadlessCaptureManager(
+        permission: ScreenCapturePermissionProviding,
+        capture: ScreenCapturing,
+        pasteboard: PasteboardService? = nil
+    ) -> CaptureManager {
+        let pinManager = PinManager()
+        pinManager.ordersWindowsFront = false
+        let manager = CaptureManager(
+            permissionService: permission,
+            screenCaptureService: capture,
+            pasteboardService: pasteboard ?? makePasteboardService(),
+            pinManager: pinManager
+        )
+        manager.ordersOverlayFront = false
+        manager.screenSnapshotProvider = {
+            CaptureScreenSnapshot(
+                frame: CGRect(x: 0, y: 0, width: 800, height: 600),
+                scale: 1,
+                displayID: CGMainDisplayID()
+            )
+        }
+        return manager
+    }
+
     @Test("未授权时请求权限并回调拒绝引导，不启动截图")
     func permissionDeniedStopsBeforeCapture() async {
         let permission = MockPermissionService(isGranted: false)
         let capture = ControlledCaptureService()
-        let manager = CaptureManager(
-            permissionService: permission,
-            screenCaptureService: capture,
-            pasteboardService: makePasteboardService(),
-            pinManager: PinManager()
-        )
+        let manager = makeHeadlessCaptureManager(permission: permission, capture: capture)
         var deniedCount = 0
         manager.onPermissionDenied = { deniedCount += 1 }
 
@@ -143,12 +162,7 @@ struct CaptureManagerTests {
     func cancelRaceSuppressesLateResultAndError() async throws {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
-        let manager = CaptureManager(
-            permissionService: permission,
-            screenCaptureService: capture,
-            pasteboardService: makePasteboardService(),
-            pinManager: PinManager()
-        )
+        let manager = makeHeadlessCaptureManager(permission: permission, capture: capture)
         var errorMessages: [String] = []
         manager.onCaptureError = { errorMessages.append($0) }
 
@@ -183,12 +197,7 @@ struct CaptureManagerTests {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
         await capture.setImmediateOutcome(.failure)
-        let manager = CaptureManager(
-            permissionService: permission,
-            screenCaptureService: capture,
-            pasteboardService: makePasteboardService(),
-            pinManager: PinManager()
-        )
+        let manager = makeHeadlessCaptureManager(permission: permission, capture: capture)
         var errorMessages: [String] = []
         manager.onCaptureError = { errorMessages.append($0) }
 
@@ -204,12 +213,7 @@ struct CaptureManagerTests {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
         await capture.setImmediateOutcome(.image(200, 200))
-        let manager = CaptureManager(
-            permissionService: permission,
-            screenCaptureService: capture,
-            pasteboardService: makePasteboardService(),
-            pinManager: PinManager()
-        )
+        let manager = makeHeadlessCaptureManager(permission: permission, capture: capture)
 
         var statusMessages: [String] = []
         manager.onStatusMessage = { statusMessages.append($0) }
@@ -244,12 +248,12 @@ struct CaptureManagerTests {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PinSnapFileCopyTest-\(UUID().uuidString)", isDirectory: true)
         let store = TempScreenshotFileStore(directoryURL: tempDir, maxRetainedFiles: 5)
+        defer { store.cleanupAll() }
         let pasteboard = PasteboardService(pasteboard: board, tempFileStore: store)
-        let manager = CaptureManager(
-            permissionService: MockPermissionService(isGranted: true),
-            screenCaptureService: ControlledCaptureService(),
-            pasteboardService: pasteboard,
-            pinManager: PinManager()
+        let manager = makeHeadlessCaptureManager(
+            permission: MockPermissionService(isGranted: true),
+            capture: ControlledCaptureService(),
+            pasteboard: pasteboard
         )
         var statuses: [String] = []
         manager.onStatusMessage = { statuses.append($0) }
@@ -267,7 +271,6 @@ struct CaptureManagerTests {
         #expect(FileManager.default.fileExists(atPath: copiedURL.path))
         let remaining = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)
         #expect(remaining.count == 1)
-        store.cleanupAll()
     }
 
     @Test("复制为文件编码期间若剪贴板被外部更新则不覆盖，并清理临时 PNG")
@@ -324,12 +327,7 @@ struct CaptureManagerTests {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
         await capture.setImmediateOutcome(.image(200, 200))
-        let manager = CaptureManager(
-            permissionService: permission,
-            screenCaptureService: capture,
-            pasteboardService: makePasteboardService(),
-            pinManager: PinManager()
-        )
+        let manager = makeHeadlessCaptureManager(permission: permission, capture: capture)
         var statuses: [String] = []
         manager.onStatusMessage = { statuses.append($0) }
         let gate = SaveLatch()

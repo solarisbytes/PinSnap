@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-private struct EffectContext {
+struct AnnotationEffectContext {
     let baseImage: CGImage
     let screenSize: CGSize
     let scaleX: CGFloat
@@ -49,7 +49,7 @@ enum AnnotationEffectMode: Hashable {
 /// 预览与导出共用的标注渲染器。
 /// 坐标以原始截图局部 AppKit point（左下原点）输入，按 scaleX/scaleY 映射到目标 CGContext。
 enum AnnotationRenderer {
-    private static let ciContext = CIContext()
+    static let ciContext = CIContext()
 
     /// 在目标 `CGContext` 中按像素分辨率绘制全部标注。
     static func drawAnnotations(
@@ -61,15 +61,23 @@ enum AnnotationRenderer {
         guard !annotations.isEmpty, screenSize.width > 0, screenSize.height > 0 else { return }
         let scaleX = CGFloat(baseImage.width) / screenSize.width
         let scaleY = CGFloat(baseImage.height) / screenSize.height
-        let effectCtx = EffectContext(
+        let effectCtx = AnnotationEffectContext(
             baseImage: baseImage,
             screenSize: screenSize,
             scaleX: scaleX,
             scaleY: scaleY,
             patchCache: nil
         )
+        var priorRedactions: [(AnnotationEffectMode, CGRect)] = []
         for item in annotations {
-            renderItem(item, in: context, effectContext: effectCtx, forPreview: false)
+            renderItem(
+                item,
+                in: context,
+                effectContext: effectCtx,
+                priorRedactions: priorRedactions,
+                forPreview: false
+            )
+            appendRedactionIfNeeded(item, to: &priorRedactions)
         }
     }
 
@@ -85,22 +93,45 @@ enum AnnotationRenderer {
         guard !annotations.isEmpty, screenSize.width > 0, screenSize.height > 0 else { return }
         let scaleX = CGFloat(baseImage.width) / screenSize.width
         let scaleY = CGFloat(baseImage.height) / screenSize.height
-        let effectCtx = EffectContext(
+        let effectCtx = AnnotationEffectContext(
             baseImage: baseImage,
             screenSize: screenSize,
             scaleX: scaleX,
             scaleY: scaleY,
             patchCache: patchCache
         )
+        var priorRedactions: [(AnnotationEffectMode, CGRect)] = []
         for item in annotations {
-            renderItem(item, in: context, effectContext: effectCtx, forPreview: true)
+            renderItem(
+                item,
+                in: context,
+                effectContext: effectCtx,
+                priorRedactions: priorRedactions,
+                forPreview: true
+            )
+            appendRedactionIfNeeded(item, to: &priorRedactions)
+        }
+    }
+
+    private static func appendRedactionIfNeeded(
+        _ item: AnnotationItem,
+        to redactions: inout [(AnnotationEffectMode, CGRect)]
+    ) {
+        switch item.kind {
+        case let .mosaic(rect):
+            redactions.append((.pixellate, rect.standardized))
+        case let .blur(rect):
+            redactions.append((.gaussianBlur, rect.standardized))
+        default:
+            break
         }
     }
 
     private static func renderItem(
         _ item: AnnotationItem,
         in context: CGContext,
-        effectContext: EffectContext,
+        effectContext: AnnotationEffectContext,
+        priorRedactions: [(AnnotationEffectMode, CGRect)],
         forPreview: Bool
     ) {
         let sx = forPreview ? 1 : effectContext.scaleX
@@ -109,7 +140,7 @@ enum AnnotationRenderer {
 
         context.saveGState()
         defer { context.restoreGState() }
-        if item.opacity < 0.999 {
+        if AnnotationEditing.tool(for: item).usesOpacity, item.opacity < 0.999 {
             context.setAlpha(min(max(item.opacity, 0.1), 1.0))
         }
 
@@ -133,7 +164,13 @@ enum AnnotationRenderer {
                 showConnector: showConnector,
                 borderColor: item.color.cgColor
             )
-            drawMagnifier(spec, in: context, effectContext: effectContext, forPreview: forPreview)
+            drawMagnifier(
+                spec,
+                in: context,
+                effectContext: effectContext,
+                priorRedactions: priorRedactions,
+                forPreview: forPreview
+            )
         default:
             drawVectorItem(item, in: context, scale: scale)
         }
@@ -151,6 +188,7 @@ enum AnnotationRenderer {
                 lineWidth: item.lineWidth * avgScale,
                 lineStyle: item.lineStyle,
                 doubleHeaded: item.arrowStyle == .double,
+                scale: avgScale,
                 in: context
             )
         case let .freehand(points):
@@ -159,6 +197,7 @@ enum AnnotationRenderer {
                 color: item.color.cgColor,
                 lineWidth: item.lineWidth * avgScale,
                 lineStyle: item.lineStyle,
+                scale: avgScale,
                 in: context
             )
         case let .text(origin, content, fontSize):
@@ -177,6 +216,7 @@ enum AnnotationRenderer {
                 center: mapPoint(center),
                 radius: radius * avgScale,
                 fillColor: item.color,
+                scale: avgScale,
                 in: context
             )
         default:
@@ -198,7 +238,7 @@ enum AnnotationRenderer {
         context.saveGState()
         context.setStrokeColor(item.color.cgColor)
         context.setLineWidth(scaledWidth)
-        AnnotationVectorDrawer.applyLineDash(item.lineStyle, lineWidth: scaledWidth, in: context)
+        AnnotationVectorDrawer.applyLineDash(item.lineStyle, lineWidth: scaledWidth, scale: avgScale, in: context)
         let scaled = scaleRect(rect, scaleX: scale.width, scaleY: scale.height)
         if isEllipse {
             context.strokeEllipse(in: scaled)
@@ -227,7 +267,8 @@ enum AnnotationRenderer {
     private static func drawMagnifier(
         _ spec: MagnifierDrawSpec,
         in context: CGContext,
-        effectContext: EffectContext,
+        effectContext: AnnotationEffectContext,
+        priorRedactions: [(AnnotationEffectMode, CGRect)],
         forPreview: Bool
     ) {
         let stdSource = spec.sourceRect.standardized
@@ -245,25 +286,19 @@ enum AnnotationRenderer {
             : CGPath(roundedRect: scaledTarget, cornerWidth: corner, cornerHeight: corner, transform: nil)
 
         if spec.showConnector {
-            context.saveGState()
-            context.setStrokeColor(spec.borderColor)
-            context.setLineWidth(max(1.5, 1.8 * avgScale))
-            context.setLineDash(phase: 0, lengths: [5 * avgScale, 4 * avgScale])
-            context.move(to: CGPoint(x: scaledSource.midX, y: scaledSource.midY))
-            context.addLine(to: CGPoint(x: scaledTarget.midX, y: scaledTarget.midY))
-            context.strokePath()
-            context.restoreGState()
+            drawMagnifierConnector(
+                from: scaledSource,
+                to: scaledTarget,
+                color: spec.borderColor,
+                scale: avgScale,
+                in: context
+            )
         }
-
-        let pixelCrop = CoordinateConverter.pixelCropRect(
-            forLocalAppKit: stdSource,
-            screenSize: effectContext.screenSize,
-            imagePixelSize: CGSize(width: effectContext.baseImage.width, height: effectContext.baseImage.height)
-        )
-        let cropped = (pixelCrop.width >= 1 && pixelCrop.height >= 1)
-            ? effectContext.baseImage.cropping(to: pixelCrop)
-            : nil
-        if let cropped {
+        if let cropped = croppedMagnifierImage(
+            stdSource: stdSource,
+            effectContext: effectContext,
+            priorRedactions: priorRedactions
+        ) {
             context.saveGState()
             context.addPath(targetPath)
             context.clip()
@@ -271,12 +306,28 @@ enum AnnotationRenderer {
             context.draw(cropped, in: scaledTarget)
             context.restoreGState()
         }
-
         if spec.showBorder {
             drawMagnifierBorder(
                 targetPath: targetPath, sourceRect: scaledSource, color: spec.borderColor, scale: avgScale, in: context
             )
         }
+    }
+
+    private static func drawMagnifierConnector(
+        from sourceRect: CGRect,
+        to targetRect: CGRect,
+        color: CGColor,
+        scale: CGFloat,
+        in context: CGContext
+    ) {
+        context.saveGState()
+        context.setStrokeColor(color)
+        context.setLineWidth(max(1.5, 1.8 * scale))
+        context.setLineDash(phase: 0, lengths: [5 * scale, 4 * scale])
+        context.move(to: CGPoint(x: sourceRect.midX, y: sourceRect.midY))
+        context.addLine(to: CGPoint(x: targetRect.midX, y: targetRect.midY))
+        context.strokePath()
+        context.restoreGState()
     }
 
     private static func drawMagnifierBorder(
@@ -305,92 +356,5 @@ enum AnnotationRenderer {
             width: standardized.width * scaleX,
             height: standardized.height * scaleY
         )
-    }
-}
-
-extension AnnotationRenderer {
-    private static func drawEffect(
-        _ mode: AnnotationEffectMode,
-        rect localPointRect: CGRect,
-        in context: CGContext,
-        info: EffectContext,
-        forPreview: Bool
-    ) {
-        let standardized = localPointRect.standardized
-        guard standardized.width >= 1, standardized.height >= 1 else { return }
-        let pixelRectTopDown = CoordinateConverter.pixelCropRect(
-            forLocalAppKit: standardized,
-            screenSize: info.screenSize,
-            imagePixelSize: CGSize(width: info.baseImage.width, height: info.baseImage.height)
-        )
-        guard pixelRectTopDown.width >= 1, pixelRectTopDown.height >= 1 else { return }
-        let target = forPreview
-            ? standardized
-            : CGRect(
-                x: pixelRectTopDown.minX,
-                y: CGFloat(info.baseImage.height) - pixelRectTopDown.maxY,
-                width: pixelRectTopDown.width,
-                height: pixelRectTopDown.height
-            )
-        let scale = (info.scaleX + info.scaleY) / 2
-        let cacheKey = EffectPatchCache.Key(
-            mode: mode,
-            originX: Int(pixelRectTopDown.minX.rounded()),
-            originY: Int(pixelRectTopDown.minY.rounded()),
-            width: Int(pixelRectTopDown.width.rounded()),
-            height: Int(pixelRectTopDown.height.rounded()),
-            scaleKey: Int((scale * 100).rounded())
-        )
-        context.saveGState()
-        defer { context.restoreGState() }
-        context.clip(to: target)
-        let filtered = info.patchCache?.image(for: cacheKey) ?? {
-            let generated = makeFilteredPatch(
-                mode: mode,
-                baseImage: info.baseImage,
-                pixelRectTopDown: pixelRectTopDown,
-                scale: scale
-            )
-            if let generated {
-                info.patchCache?.store(generated, for: cacheKey)
-            }
-            return generated
-        }()
-        if let filtered {
-            context.draw(filtered, in: target)
-        } else {
-            // fail-closed：打码滤镜失败时使用不透明纯色遮挡，绝不泄漏原图敏感像素。
-            context.setFillColor(CGColor(gray: 0.16, alpha: 1.0))
-            context.fill(target)
-        }
-    }
-
-    /// 预览与导出共用同一 CoreImage 参数，且严格裁剪回输入 extent，避免边缘扩大或原图泄漏。
-    private static func makeFilteredPatch(
-        mode: AnnotationEffectMode,
-        baseImage: CGImage,
-        pixelRectTopDown: CGRect,
-        scale: CGFloat
-    ) -> CGImage? {
-        guard let patch = baseImage.cropping(to: pixelRectTopDown) else { return nil }
-        let ciImage = CIImage(cgImage: patch)
-        let extent = ciImage.extent
-
-        let output: CIImage?
-        switch mode {
-        case .pixellate:
-            let filter = CIFilter(name: "CIPixellate")
-            filter?.setValue(ciImage.clampedToExtent(), forKey: kCIInputImageKey)
-            filter?.setValue(max(8, 12 * scale), forKey: kCIInputScaleKey)
-            output = filter?.outputImage?.cropped(to: extent)
-        case .gaussianBlur:
-            let filter = CIFilter(name: "CIGaussianBlur")
-            filter?.setValue(ciImage.clampedToExtent(), forKey: kCIInputImageKey)
-            filter?.setValue(max(6, 10 * scale), forKey: kCIInputRadiusKey)
-            output = filter?.outputImage?.cropped(to: extent)
-        }
-        guard let output else { return nil }
-        let colorSpace = baseImage.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)
-        return ciContext.createCGImage(output, from: extent, format: .RGBA8, colorSpace: colorSpace)
     }
 }

@@ -10,11 +10,15 @@ enum UpdateCheckResult: Sendable {
 
 enum UpdateFetchError: LocalizedError, Equatable {
     case invalidManifestEndpoint
+    case invalidResponse
+    case manifestTooLarge
     case badHTTPStatus(Int)
 
     var errorDescription: String? {
         switch self {
         case .invalidManifestEndpoint: "更新检查地址无效"
+        case .invalidResponse: "更新服务器返回了无效响应"
+        case .manifestTooLarge: "更新清单体积超出安全限制"
         case let .badHTTPStatus(code): "检查更新失败（HTTP \(code)）"
         }
     }
@@ -44,8 +48,10 @@ final class UpdateService {
     private let repositorySlug: String
 
     private let automaticChecksAllowed: Bool
+    private let ownsURLSession: Bool
     private let urlSession: URLSession
     private var periodicTimer: Timer?
+    private var scheduledCheckTask: Task<Void, Never>?
     private var lastAutoNotifiedVersion: String?
     var dataLoader: (@MainActor (URLRequest) async throws -> (Data, URLResponse))?
 
@@ -77,8 +83,10 @@ final class UpdateService {
         ) as? String) == "YES"
         self.automaticChecksAllowed = automaticChecksAllowed ?? defaultChannelAllowed
         if let session {
+            ownsURLSession = false
             urlSession = session
         } else {
+            ownsURLSession = true
             let configuration = URLSessionConfiguration.ephemeral
             configuration.timeoutIntervalForRequest = 15
             configuration.timeoutIntervalForResource = resourceTimeout
@@ -99,19 +107,24 @@ final class UpdateService {
 
     func start() {
         guard periodicTimer == nil else { return }
-        periodicTimer = Timer.scheduledTimer(withTimeInterval: checkInterval, repeats: true) { [weak self] _ in
+        // 采用不超过 15 分钟的轮询节拍配合 isAutomaticCheckDue()，避免网络耗时 Δ 导致 6h 整点 tick 隔次跳过。
+        let pollInterval = max(1, min(checkInterval, 15 * 60))
+        periodicTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                await self?.checkAutomaticallyIfDue()
+                self?.launchAutomaticCheck()
             }
         }
-        Task { [weak self] in
-            await self?.checkAutomaticallyIfDue()
-        }
+        launchAutomaticCheck()
     }
 
     func stop() {
         periodicTimer?.invalidate()
         periodicTimer = nil
+        scheduledCheckTask?.cancel()
+        scheduledCheckTask = nil
+        if ownsURLSession {
+            urlSession.invalidateAndCancel()
+        }
     }
 
     func setAutoCheckEnabled(_ enabled: Bool) {
@@ -119,9 +132,14 @@ final class UpdateService {
         defaults.set(enabled, forKey: DefaultsKey.autoCheckEnabled)
         onStateChanged?()
         if enabled {
-            Task { [weak self] in
-                await self?.checkAutomaticallyIfDue()
-            }
+            launchAutomaticCheck()
+        }
+    }
+
+    private func launchAutomaticCheck() {
+        scheduledCheckTask?.cancel()
+        scheduledCheckTask = Task { [weak self] in
+            await self?.checkAutomaticallyIfDue()
         }
     }
 
@@ -153,18 +171,31 @@ final class UpdateService {
 
         do {
             let latest = try await fetchAndValidateLatest()
+            guard !Task.isCancelled else { return }
             let rawCurrentVersion = currentVersionProvider()
             guard let currentVersion = AppVersion(parsing: rawCurrentVersion) else {
                 throw UpdateValidationError.invalidVersion(rawCurrentVersion)
             }
             defaults.set(now().timeIntervalSince1970, forKey: DefaultsKey.lastCheckDate)
             handleValidatedUpdate(latest, currentVersion: currentVersion, manual: manual)
+        } catch is CancellationError {
+            return
         } catch {
-            logger.error("更新检查失败: \(error.localizedDescription, privacy: .public)")
+            logger.error("更新检查失败: \(error.localizedDescription, privacy: .private)")
             if manual {
-                onManualResult?(.failed(message: error.localizedDescription))
+                onManualResult?(.failed(message: userFacingErrorMessage(for: error)))
             }
         }
+    }
+
+    private func userFacingErrorMessage(for error: Error) -> String {
+        if let fetchError = error as? UpdateFetchError, let message = fetchError.errorDescription {
+            return message
+        }
+        if let validationError = error as? UpdateValidationError, let message = validationError.errorDescription {
+            return message
+        }
+        return "检查更新失败，请检查网络连接后重试。"
     }
 
     private func fetchAndValidateLatest() async throws -> ValidatedReleaseUpdate {
@@ -177,15 +208,52 @@ final class UpdateService {
         if let dataLoader {
             (data, response) = try await dataLoader(request)
         } else {
-            (data, response) = try await urlSession.data(for: request)
+            (data, response) = try await loadBoundedData(for: request)
         }
-        if let httpResponse = response as? HTTPURLResponse, !(200 ..< 300).contains(httpResponse.statusCode) {
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw UpdateFetchError.invalidResponse
+        }
+        if let finalScheme = httpResponse.url?.scheme?.lowercased(), finalScheme != "https" {
+            throw UpdateFetchError.invalidManifestEndpoint
+        }
+        guard (200 ..< 300).contains(httpResponse.statusCode) else {
             throw UpdateFetchError.badHTTPStatus(httpResponse.statusCode)
+        }
+        guard data.count <= UpdateManifestValidator.maxManifestByteCount else {
+            throw UpdateFetchError.manifestTooLarge
         }
         return try UpdateManifestValidator.decodeAndValidate(data: data, repositorySlug: repositorySlug)
     }
 
+    private func loadBoundedData(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let (bytes, response) = try await urlSession.bytes(for: request)
+        let limit = UpdateManifestValidator.maxManifestByteCount
+        if response.expectedContentLength > Int64(limit) {
+            throw UpdateFetchError.manifestTooLarge
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(min(Int(response.expectedContentLength), limit))
+        }
+        for try await byte in bytes {
+            if data.count >= limit {
+                throw UpdateFetchError.manifestTooLarge
+            }
+            data.append(byte)
+        }
+        return (data, response)
+    }
+
     private func handleValidatedUpdate(_ latest: ValidatedReleaseUpdate, currentVersion: AppVersion, manual: Bool) {
+        let hasUpdate = latest.version > currentVersion
+        guard hasUpdate else {
+            availableUpdate = nil
+            if manual {
+                onManualResult?(.upToDate(currentVersion: currentVersion.coreString))
+            }
+            return
+        }
+
         let osVersion = ProcessInfo.processInfo.operatingSystemVersion
         guard latest.isSystemCompatible(osVersion) else {
             availableUpdate = nil
@@ -200,11 +268,10 @@ final class UpdateService {
             return
         }
 
-        let hasUpdate = latest.version > currentVersion
-        availableUpdate = hasUpdate ? latest : nil
+        availableUpdate = latest
         if manual {
-            onManualResult?(hasUpdate ? .updateAvailable(latest) : .upToDate(currentVersion: currentVersion.coreString))
-        } else if hasUpdate, lastAutoNotifiedVersion != latest.displayVersion {
+            onManualResult?(.updateAvailable(latest))
+        } else if lastAutoNotifiedVersion != latest.displayVersion {
             lastAutoNotifiedVersion = latest.displayVersion
             onAutomaticUpdateFound?(latest)
         }

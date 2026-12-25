@@ -206,7 +206,9 @@ enum RenderEngine {
         context.saveGState()
         let lineWidth = style.borderWidth * scale
         let borderRect = contentRect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
-        let borderRadius = max(0, radius - lineWidth / 2)
+        guard !borderRect.isNull, borderRect.width > 0, borderRect.height > 0 else { return }
+        let maxBorderRadius = min(borderRect.width, borderRect.height) / 2
+        let borderRadius = min(max(0, radius - lineWidth / 2), maxBorderRadius)
         let borderPath = CGPath(
             roundedRect: borderRect,
             cornerWidth: borderRadius,

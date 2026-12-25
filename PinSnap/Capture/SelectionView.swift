@@ -207,10 +207,16 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     func detachColorPanelIfOwned() {
         guard ToolbarView.activeColorPanelOwner === toolbarView else { return }
         ToolbarView.activeColorPanelOwner = nil
+        let savedLevel = ToolbarView.savedColorPanelLevel
+        let savedBehavior = ToolbarView.savedColorPanelCollectionBehavior
+        ToolbarView.savedColorPanelLevel = nil
+        ToolbarView.savedColorPanelCollectionBehavior = nil
         guard NSColorPanel.sharedColorPanelExists else { return }
         let panel = NSColorPanel.shared
         panel.setTarget(nil)
         panel.setAction(nil)
+        if let savedLevel { panel.level = savedLevel }
+        if let savedBehavior { panel.collectionBehavior = savedBehavior }
         panel.orderOut(nil)
     }
 

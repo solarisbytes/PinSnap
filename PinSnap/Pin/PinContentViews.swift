@@ -134,6 +134,8 @@ final class TextCardPinView: NSView {
 
     init(text: String) {
         super.init(frame: .zero)
+        // 固定浅色纸张外观与高对比度深色正文，避免深色模式下动态 .labelColor 变白导致白底白字。
+        appearance = NSAppearance(named: .aqua)
         wantsLayer = true
         layer?.cornerRadius = 8
         layer?.masksToBounds = true
@@ -154,7 +156,7 @@ final class TextCardPinView: NSView {
         textView.drawsBackground = false
         textView.textContainerInset = NSSize(width: 14, height: 12)
         textView.font = NSFont.systemFont(ofSize: 13)
-        textView.textColor = .labelColor
+        textView.textColor = NSColor(white: 0.12, alpha: 1.0)
         textView.string = text
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false

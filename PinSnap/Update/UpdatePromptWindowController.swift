@@ -160,6 +160,7 @@ final class UpdatePromptWindowController: NSWindowController {
     private func openInBrowser(_ url: URL) {
         if !NSWorkspace.shared.open(url) {
             logger.error("无法打开更新链接")
+            detailLabel.stringValue = "无法自动打开浏览器，请手动前往 GitHub Releases 页面下载更新。"
         }
     }
 }

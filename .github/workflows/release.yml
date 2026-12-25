@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Show toolchain versions
         run: |
@@ -99,13 +101,24 @@ jobs:
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "$ZIP_PATH" "$FIXED_ZIP_PATH" "$MANIFEST_PATH" "$INSTALLER_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --notes-file "$NOTES_PATH"
+            if [[ ${#GH_FLAGS[@]} -gt 0 ]]; then
+              gh release edit "$RELEASE_TAG" --notes-file "$NOTES_PATH" "${GH_FLAGS[@]}"
+            else
+              gh release edit "$RELEASE_TAG" --notes-file "$NOTES_PATH"
+            fi
           else
-            gh release create "$RELEASE_TAG" "$ZIP_PATH" "$FIXED_ZIP_PATH" "$MANIFEST_PATH" "$INSTALLER_PATH" \
-              --target "$RELEASE_SHA" \
-              --title "PinSnap $RELEASE_TAG" \
-              --notes-file "$NOTES_PATH" \
-              "${GH_FLAGS[@]}"
+            if [[ ${#GH_FLAGS[@]} -gt 0 ]]; then
+              gh release create "$RELEASE_TAG" "$ZIP_PATH" "$FIXED_ZIP_PATH" "$MANIFEST_PATH" "$INSTALLER_PATH" \
+                --target "$RELEASE_SHA" \
+                --title "PinSnap $RELEASE_TAG" \
+                --notes-file "$NOTES_PATH" \
+                "${GH_FLAGS[@]}"
+            else
+              gh release create "$RELEASE_TAG" "$ZIP_PATH" "$FIXED_ZIP_PATH" "$MANIFEST_PATH" "$INSTALLER_PATH" \
+                --target "$RELEASE_SHA" \
+                --title "PinSnap $RELEASE_TAG" \
+                --notes-file "$NOTES_PATH"
+            fi
           fi
 
       - name: Check Homebrew Tap update eligibility

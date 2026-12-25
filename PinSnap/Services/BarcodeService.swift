@@ -33,7 +33,7 @@ final class BarcodeService: Sendable {
               let url = URL(string: unique[0]),
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
-              url.host != nil
+              let host = url.host, !host.isEmpty
         else {
             return nil
         }
@@ -45,11 +45,13 @@ final class BarcodeService: Sendable {
             let worker = Task.detached(priority: .userInitiated) {
                 try Self.performDetection(in: image)
             }
-            return try await withTaskCancellationHandler {
+            let payloads = try await withTaskCancellationHandler {
                 try await worker.value
             } onCancel: {
                 worker.cancel()
             }
+            try Task.checkCancellation()
+            return payloads
         }
     }
 
@@ -65,13 +67,7 @@ final class BarcodeService: Sendable {
         }
         try Task.checkCancellation()
 
-        let observations = (request.results ?? []).sorted { lhs, rhs in
-            let lineTolerance = max(lhs.boundingBox.height, rhs.boundingBox.height) * 0.5
-            if abs(lhs.boundingBox.midY - rhs.boundingBox.midY) > lineTolerance {
-                return lhs.boundingBox.midY > rhs.boundingBox.midY
-            }
-            return lhs.boundingBox.minX < rhs.boundingBox.minX
-        }
+        let observations = OCRService.sortInReadingOrder(request.results ?? [], boundingBox: \.boundingBox)
         let payloads = mergePayloads(observations.compactMap(\.payloadStringValue))
         guard !payloads.isEmpty else {
             throw BarcodeError.noBarcodeFound

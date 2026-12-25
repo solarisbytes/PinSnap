@@ -43,8 +43,8 @@ if not re.fullmatch(r"[0-9a-f]{64}", sha256):
     raise SystemExit(f"error: 非法 sha256：{sha256!r}")
 
 expected_url = f"https://github.com/{repository_slug}/releases/download/v{version}/PinSnap-{version}.zip"
-if download_url and download_url != expected_url:
-    raise SystemExit(f"error: downloadURL ({download_url}) 与预期 ({expected_url}) 不一致")
+if download_url != expected_url:
+    raise SystemExit(f"error: downloadURL ({download_url!r}) 与预期 ({expected_url!r}) 不一致")
 
 macos_symbols = {
     "13": ":ventura",

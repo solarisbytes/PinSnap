@@ -88,8 +88,8 @@ final class TempScreenshotFileStore {
 
     /// 仅删除本临时目录内的 PNG 文件，用于取消/失败的文件复制回滚，避免残留或误删其他路径。
     func removeTemporaryPNG(at url: URL) {
-        let standardizedDir = directoryURL.standardizedFileURL
-        let standardizedFile = url.standardizedFileURL
+        let standardizedDir = directoryURL.resolvingSymlinksInPath().standardizedFileURL
+        let standardizedFile = url.resolvingSymlinksInPath().standardizedFileURL
         guard standardizedFile.deletingLastPathComponent().path == standardizedDir.path,
               standardizedFile.pathExtension.lowercased() == "png"
         else { return }
@@ -185,7 +185,10 @@ final class PasteboardService {
     /// 写入图像，NSImage 的 size 使用屏幕 point 尺寸，保证粘贴到预览等应用时物理尺寸正常。
     @discardableResult
     func writeImage(_ image: CGImage, pointSize: CGSize) -> Bool {
-        guard image.width > 0, image.height > 0, pointSize.width > 0, pointSize.height > 0 else {
+        guard image.width > 0, image.height > 0,
+              pointSize.width.isFinite, pointSize.height.isFinite,
+              pointSize.width > 0, pointSize.height > 0
+        else {
             return false
         }
         pasteboard.clearContents()
@@ -254,11 +257,12 @@ final class PasteboardService {
                 return nil
             }
             let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            if let parsed = ColorConversion.parseHex(trimmed) {
-                return .color(hex: parsed.hex, color: parsed.color)
+            if !trimmed.isEmpty {
+                if let parsed = ColorConversion.parseHex(trimmed) {
+                    return .color(hex: parsed.hex, color: parsed.color)
+                }
+                return .text(string)
             }
-            return .text(string)
         }
         lastReadErrorMessage = imageResult.failureMessage
         return nil
@@ -273,7 +277,35 @@ final class PasteboardService {
             if let image = result.image { return (image, nil) }
             lastFailure = result.failureMessage
         }
+        if let fileData = readOwnTempPNGFileData() {
+            let result = await decodeImageRepresentation(fileData, isPNG: true)
+            if Task.isCancelled { return (nil, nil) }
+            if let image = result.image { return (image, nil) }
+            lastFailure = result.failureMessage
+        }
         return (nil, lastFailure)
+    }
+
+    /// 兼容“复制截图为文件对象”模式：仅允许读取本应用沙盒临时目录内未经过符号链接的 PNG 文件。
+    private func readOwnTempPNGFileData() -> Data? {
+        guard let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL], urls.count == 1, let candidate = urls.first else {
+            return nil
+        }
+        let tempDir = tempFileStore.directoryURL.resolvingSymlinksInPath().standardizedFileURL
+        let resolvedFile = candidate.resolvingSymlinksInPath().standardizedFileURL
+        guard resolvedFile.deletingLastPathComponent().path == tempDir.path,
+              resolvedFile.pathExtension.lowercased() == "png",
+              let values = try? candidate.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey]),
+              values.isSymbolicLink != true,
+              let fileSize = values.fileSize,
+              fileSize > 0, fileSize <= Self.maxImageDataByteCount
+        else {
+            return nil
+        }
+        return try? Data(contentsOf: resolvedFile, options: .mappedIfSafe)
     }
 
     private func decodeImageRepresentation(
@@ -332,9 +364,11 @@ final class PasteboardService {
         }
         let pixelWidth = width.intValue
         let pixelHeight = height.intValue
-        guard pixelWidth > 0, pixelHeight > 0,
-              pixelWidth <= maxDimension, pixelHeight <= maxDimension,
-              pixelWidth <= maxPixelCount / max(pixelHeight, 1)
+        guard pixelWidth > 0, pixelHeight > 0 else {
+            throw PasteboardImageReadError.undecodable
+        }
+        guard pixelWidth <= maxDimension, pixelHeight <= maxDimension,
+              pixelWidth <= maxPixelCount / pixelHeight
         else {
             throw PasteboardImageReadError.tooLarge
         }

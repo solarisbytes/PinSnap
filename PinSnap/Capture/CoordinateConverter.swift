@@ -49,15 +49,18 @@ enum CoordinateConverter {
         imagePixelSize: CGSize
     ) -> CGRect {
         let standardized = rect.standardized
-        guard screenSize.width > 0, screenSize.height > 0 else { return .zero }
+        guard screenSize.width > 0, screenSize.height > 0,
+              standardized.width > 0, standardized.height > 0
+        else { return .zero }
         let scaleX = imagePixelSize.width / screenSize.width
         let scaleY = imagePixelSize.height / screenSize.height
         let topOffsetY = screenSize.height - standardized.maxY
 
-        let rawMinX = (standardized.minX * scaleX).rounded(.down)
-        let rawMaxX = (standardized.maxX * scaleX).rounded(.up)
-        let rawMinY = (topOffsetY * scaleY).rounded(.down)
-        let rawMaxY = ((topOffsetY + standardized.height) * scaleY).rounded(.up)
+        let epsilon: CGFloat = 1e-6
+        let rawMinX = (standardized.minX * scaleX + epsilon).rounded(.down)
+        let rawMaxX = (standardized.maxX * scaleX - epsilon).rounded(.up)
+        let rawMinY = (topOffsetY * scaleY + epsilon).rounded(.down)
+        let rawMaxY = ((topOffsetY + standardized.height) * scaleY - epsilon).rounded(.up)
 
         let minX = min(max(rawMinX, 0), imagePixelSize.width)
         let maxX = min(max(rawMaxX, minX), imagePixelSize.width)

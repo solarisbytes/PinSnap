@@ -22,9 +22,15 @@ struct PinManagerTests {
         return image
     }
 
+    private func makeHeadlessPinManager() -> PinManager {
+        let manager = PinManager()
+        manager.ordersWindowsFront = false
+        return manager
+    }
+
     @Test("restoreAllMouseEvents 只计数实际恢复的贴图且幂等，closeAll 清空全部贴图")
     func restoreMouseEventsCountAndCloseAll() throws {
-        let manager = PinManager()
+        let manager = makeHeadlessPinManager()
         let image = try makeTestImage()
 
         let pinA = manager.addPin(image: image, frame: CGRect(x: 100, y: 100, width: 40, height: 40))
@@ -45,7 +51,7 @@ struct PinManagerTests {
 
     @Test("非图像贴图忽略旋转，图像贴图旋转 4 次恢复原状")
     func rotationOnlyAppliesToImagePins() throws {
-        let manager = PinManager()
+        let manager = makeHeadlessPinManager()
         let image = try makeTestImage(width: 60, height: 30)
         let imagePin = manager.addPin(image: image, frame: CGRect(x: 100, y: 100, width: 60, height: 30))
         let colorPin = manager.addPin(
@@ -144,7 +150,7 @@ struct PinManagerTests {
 
     @Test("贴图透明度限制、穿透通知与旋转后缩放行为正确")
     func pinOpacityMouseThroughAndRotatedZoom() throws {
-        let manager = PinManager()
+        let manager = makeHeadlessPinManager()
         var toggleCount = 0
         manager.onMouseThroughChanged = { toggleCount += 1 }
         let image = try makeTestImage(width: 60, height: 30)
@@ -173,7 +179,7 @@ struct PinManagerTests {
 
     @Test("贴图实际命中视图接受首次鼠标事件，避免非焦点状态下首次拖动失效")
     func pinContentViewAcceptsFirstMouse() throws {
-        let manager = PinManager()
+        let manager = makeHeadlessPinManager()
         let image = try makeTestImage()
 
         let imagePin = manager.addPin(image: image, frame: CGRect(x: 100, y: 100, width: 40, height: 40))

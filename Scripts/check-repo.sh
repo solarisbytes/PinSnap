@@ -30,7 +30,7 @@ import re
 import sys
 
 root = Path.cwd()
-ignored_dirs = {'.git', '.build', 'DerivedData', 'build'}
+ignored_dirs = {'.git', '.build', 'DerivedData', 'build', 'xcuserdata'}
 text_suffixes = {'.swift', '.md', '.sh', '.yml', '.yaml', '.json', '.plist', '.entitlements', '.gitignore'}
 explicit_files = {'.editorconfig', '.gitignore', '.swiftformat', '.swiftlint.yml', 'Brewfile', 'Makefile'}
 errors = []
@@ -39,7 +39,7 @@ files = []
 for path in root.rglob('*'):
     if not path.is_file() or any(part in ignored_dirs for part in path.parts):
         continue
-    if '.xcodeproj' in path.parts:
+    if any(part.endswith('.xcodeproj') for part in path.parts):
         continue
     if path.suffix in text_suffixes or path.name in explicit_files:
         files.append(path)

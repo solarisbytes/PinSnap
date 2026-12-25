@@ -3,10 +3,19 @@ import OSLog
 
 @MainActor
 final class HotKeyManager {
+    private final class WeakBox {
+        weak var manager: HotKeyManager?
+        init(_ manager: HotKeyManager) { self.manager = manager }
+    }
+
+    private static var nextToken: UInt = 1
+    private static var registry: [UInt: WeakBox] = [:]
+
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
         category: "HotKey"
     )
+    private let token: UInt
 
     private var hotKeyRefs: [HotKeyAction: EventHotKeyRef] = [:]
     private var eventHandlerRef: EventHandlerRef?
@@ -17,10 +26,30 @@ final class HotKeyManager {
 
     private static let signature: OSType = 0x5053_4E50 // 'PSNP'
 
+    init() {
+        token = Self.nextToken
+        Self.nextToken &+= 1
+        if Self.nextToken == 0 { Self.nextToken = 1 }
+    }
+
+    fileprivate static func dispatch(token: UInt, actionID: UInt32) {
+        guard let box = registry[token], let manager = box.manager else {
+            registry.removeValue(forKey: token)
+            return
+        }
+        manager.handleHotKey(actionID: actionID)
+    }
+
     /// 启动事件监听并注册全部动作快捷键；返回注册失败的快捷键描述，便于上层提示冲突。
     @discardableResult
     func start(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
-        installEventHandlerIfNeeded()
+        unregisterHotKeys()
+        guard installEventHandlerIfNeeded() else {
+            isRunning = false
+            return HotKeyAction.allCases.compactMap { action in
+                shortcuts[action].map { "\(action.title)(\($0.displayString))" }
+            }
+        }
         isRunning = true
         return register(shortcuts: shortcuts)
     }
@@ -30,11 +59,22 @@ final class HotKeyManager {
         unregisterHotKeys()
     }
 
-    /// 注销旧热键后注册新热键；失败时不残留半注册状态。
+    /// 注销旧热键后注册新热键；`rollbackOnFailure` 为 true 时失败不残留半注册状态。
     @discardableResult
-    func update(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
+    func update(shortcuts: [HotKeyAction: HotKeyShortcut], rollbackOnFailure: Bool = true) -> [String] {
         unregisterHotKeys()
-        return register(shortcuts: shortcuts)
+        guard installEventHandlerIfNeeded() else {
+            isRunning = false
+            return HotKeyAction.allCases.compactMap { action in
+                shortcuts[action].map { "\(action.title)(\($0.displayString))" }
+            }
+        }
+        isRunning = true
+        let failures = register(shortcuts: shortcuts)
+        if rollbackOnFailure, !failures.isEmpty {
+            unregisterHotKeys()
+        }
+        return failures
     }
 
     func stop() {
@@ -43,10 +83,11 @@ final class HotKeyManager {
             RemoveEventHandler(eventHandlerRef)
             self.eventHandlerRef = nil
         }
+        Self.registry.removeValue(forKey: token)
         isRunning = false
     }
 
-    fileprivate func handleHotKey(actionID: UInt32) {
+    private func handleHotKey(actionID: UInt32) {
         guard let action = HotKeyAction.from(carbonID: actionID) else { return }
         if shouldIgnoreEvent?() == true {
             logger.info("前台应用在忽略列表中，已跳过热键动作: \(action.rawValue, privacy: .public)")
@@ -55,13 +96,17 @@ final class HotKeyManager {
         onAction?(action)
     }
 
-    private func installEventHandlerIfNeeded() {
-        guard eventHandlerRef == nil else { return }
+    private func installEventHandlerIfNeeded() -> Bool {
+        if eventHandlerRef != nil {
+            Self.registry[token] = WeakBox(self)
+            return true
+        }
         var eventType = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
         )
-        let userData = Unmanaged.passUnretained(self).toOpaque()
+        Self.registry[token] = WeakBox(self)
+        let userData = UnsafeMutableRawPointer(bitPattern: token)
         let status = InstallEventHandler(
             GetApplicationEventTarget(),
             hotKeyEventCallback,
@@ -71,8 +116,11 @@ final class HotKeyManager {
             &eventHandlerRef
         )
         if status != noErr {
+            Self.registry.removeValue(forKey: token)
             logger.error("安装全局热键事件处理器失败: \(status, privacy: .public)")
+            return false
         }
+        return true
     }
 
     private func register(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
@@ -134,12 +182,10 @@ private func hotKeyEventCallback(
     guard status == noErr else { return status }
     guard hotKeyID.signature == 0x5053_4E50 else { return OSStatus(eventNotHandledErr) }
 
-    // Carbon 应用事件处理器固定在主线程调用；以整数地址跨闭包传递避免指针发送告警。
-    let userDataAddress = UInt(bitPattern: userData)
+    // Carbon 应用事件处理器固定在主线程调用；以整数令牌跨闭包传递，通过弱引用表分发避免悬空指针。
+    let token = UInt(bitPattern: userData)
     MainActor.assumeIsolated {
-        guard let pointer = UnsafeMutableRawPointer(bitPattern: userDataAddress) else { return }
-        let manager = Unmanaged<HotKeyManager>.fromOpaque(pointer).takeUnretainedValue()
-        manager.handleHotKey(actionID: hotKeyID.id)
+        HotKeyManager.dispatch(token: token, actionID: hotKeyID.id)
     }
     return noErr
 }

@@ -152,9 +152,9 @@ final class ImageSaveService {
         beforeCommit: (() throws -> Void)? = nil
     ) throws {
         try Task.checkCancellation()
-        // 直接编码到同目录临时文件并原子替换，避免在内存中同时保留整份 PNG Data 副本。
-        let directory = url.deletingLastPathComponent()
-        let tempURL = directory.appendingPathComponent(".PinSnap-\(UUID().uuidString).png")
+        // 先编码到沙盒始终可写的系统临时目录，避免在 NSSavePanel 仅授权单文件的外部目录创建同级临时文件触发 EPERM。
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinSnap-Save-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: tempURL) }
 
         guard let destination = CGImageDestinationCreateWithURL(
@@ -178,14 +178,25 @@ final class ImageSaveService {
             )
         }
 
-        // 编码完成后、替换目标前最后检查取消，确保取消路径不会留下已写入文件。
+        // 编码完成后、提交目标前最后检查取消，确保取消路径不会留下已写入或损坏文件。
         try Task.checkCancellation()
         try beforeCommit?()
         try Task.checkCancellation()
-        if FileManager.default.fileExists(atPath: url.path) {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: tempURL)
-        } else {
-            try FileManager.default.moveItem(at: tempURL, to: url)
+        try commitTemporaryFile(at: tempURL, to: url)
+    }
+
+    private nonisolated static func commitTemporaryFile(at tempURL: URL, to destinationURL: URL) throws {
+        let fileManager = FileManager.default
+        do {
+            if fileManager.fileExists(atPath: destinationURL.path) {
+                _ = try fileManager.replaceItemAt(destinationURL, withItemAt: tempURL)
+            } else {
+                try fileManager.moveItem(at: tempURL, to: destinationURL)
+            }
+        } catch {
+            // App Sandbox Powerbox 单文件授权或跨卷移动不支持在父目录换名时，直接将已校验的 PNG 数据写入授权目标文件（不建同级临时文件）。
+            let encodedData = try Data(contentsOf: tempURL, options: .mappedIfSafe)
+            try encodedData.write(to: destinationURL, options: [])
         }
     }
 

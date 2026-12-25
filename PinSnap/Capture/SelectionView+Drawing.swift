@@ -235,7 +235,7 @@ extension SelectionView {
                 kind: $0,
                 color: activeColor,
                 lineWidth: activeLineWidth,
-                opacity: activeOpacity,
+                opacity: tool.usesOpacity ? activeOpacity : 1.0,
                 lineStyle: activeLineStyle,
                 arrowStyle: activeArrowStyle,
                 textStyle: tool == .text ? currentTextStyle() : .none

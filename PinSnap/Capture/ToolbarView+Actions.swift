@@ -20,6 +20,12 @@ extension ToolbarView {
     @objc
     func customColorClicked() {
         let panel = NSColorPanel.shared
+        if Self.savedColorPanelLevel == nil {
+            Self.savedColorPanelLevel = panel.level
+            Self.savedColorPanelCollectionBehavior = panel.collectionBehavior
+        }
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        panel.collectionBehavior.formUnion([.canJoinAllSpaces, .fullScreenAuxiliary])
         panel.showsAlpha = false
         panel.setTarget(self)
         panel.setAction(#selector(customColorPanelChanged(_:)))

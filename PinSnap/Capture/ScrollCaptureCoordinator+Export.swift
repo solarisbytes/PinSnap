@@ -59,10 +59,7 @@ extension ScrollCaptureCoordinator {
         worker: ScrollStitchingWorker,
         generation: UInt64
     ) async {
-        let capturePixelSize = CGSize(
-            width: request.screenFrame.width * request.screenScale,
-            height: request.screenFrame.height * request.screenScale
-        )
+        let capturePixelSize = request.screenPixelSize
         while !Task.isCancelled, isCurrentSession(generation), !isPaused {
             do {
                 try await Task.sleep(for: pollInterval)
@@ -204,6 +201,7 @@ extension ScrollCaptureCoordinator {
 
     func performExport(_ action: ExportAction) {
         guard isActive, !isExporting, let request = activeRequest, let worker else { return }
+        let wasPausedBeforeExport = isPaused || needsBaselineReset
         isExporting = true
         isPaused = true
         stopSamplingTask()
@@ -218,7 +216,19 @@ extension ScrollCaptureCoordinator {
                 if isCurrentSession(generation) {
                     exportTask = nil
                     isExporting = false
-                    if let recovery {
+                    if wasPausedBeforeExport || needsBaselineReset {
+                        isPaused = true
+                        previewPanel?.setResumeVisible(!isLimitReached && !isScreenConfigInvalid)
+                        if let recovery, recovery.isWarning {
+                            previewPanel?.updatePreview(
+                                thumbnail: nil,
+                                width: lastStitchedWidth,
+                                height: lastStitchedHeight,
+                                status: recovery.status,
+                                isWarning: true
+                            )
+                        }
+                    } else if let recovery {
                         resumeSampling(statusMessage: recovery.status, statusIsWarning: recovery.isWarning)
                     }
                 }

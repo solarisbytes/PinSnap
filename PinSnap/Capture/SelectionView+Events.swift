@@ -12,6 +12,9 @@ extension SelectionView {
             return
         }
         if isEditingExactSize {
+            if let editorFrame = exactSizeEditorView?.frame, editorFrame.contains(point) {
+                return
+            }
             if !commitExactSizeInput() { cancelExactSizeInput() }
             return
         }
@@ -250,7 +253,7 @@ extension SelectionView {
         let point = convert(event.locationInWindow, from: nil)
         updateCursor(for: point)
         let overToolbar = !toolbarView.isHidden && toolbarView.frame.contains(point)
-        if isMagnifierEnabled, !overToolbar, activeTextField == nil, dragMode == nil {
+        if isMagnifierEnabled, !overToolbar, activeTextField == nil, !isInlineBarActive, dragMode == nil {
             magnifierView.update(forLocalPoint: point, in: bounds)
         } else {
             magnifierView.isHidden = true
@@ -345,17 +348,21 @@ extension SelectionView {
             handleEscapeKey()
         case kVK_Return, kVK_ANSI_KeypadEnter:
             handleReturnKey()
-        case kVK_ANSI_C where !hasAnyColorModifier && activeTextField == nil:
+        case kVK_ANSI_C where !hasAnyColorModifier && activeTextField == nil && !isInlineBarActive:
             handleColorPickKey()
-        case kVK_ANSI_U where !hasAnyColorModifier && activeTextField == nil:
+        case kVK_ANSI_U where !hasAnyColorModifier && activeTextField == nil && !isInlineBarActive:
             toggleSizeUnit()
         case kVK_Delete, kVK_ForwardDelete:
-            if activeTextField == nil, selectedAnnotationID != nil {
+            if activeTextField == nil, !isInlineBarActive, selectedAnnotationID != nil {
                 deleteSelectedAnnotation()
             } else {
                 super.keyDown(with: event)
             }
         case kVK_LeftArrow, kVK_RightArrow, kVK_DownArrow, kVK_UpArrow:
+            guard !isInlineBarActive else {
+                super.keyDown(with: event)
+                return
+            }
             moveSelectionWithArrow(keyCode: event.keyCode, isShiftPressed: event.modifierFlags.contains(.shift))
         default:
             super.keyDown(with: event)
