@@ -45,7 +45,7 @@ enum SizeDisplayUnit: String, CaseIterable, Sendable {
     }
 }
 
-/// 选区纯几何计算：坐标均为屏幕局部 AppKit point（左下原点）。
+/// Pure selection geometry: coordinates are screen-local AppKit points (bottom-left origin).
 enum SelectionGeometry {
     static func makeRect(
         from start: CGPoint,
@@ -114,7 +114,7 @@ enum SelectionGeometry {
             .intersection(bounds)
     }
 
-    /// 按锁定比例调整选区大小并钳制在 bounds 内，保持对应锚点固定。
+    /// Resizes the selection with a locked aspect ratio, clamps within bounds, and keeps the anchor point fixed.
     static func resize( // swiftlint:disable:this function_parameter_count
         rect: CGRect,
         handle: SelectionHandle,
@@ -221,7 +221,8 @@ enum SelectionGeometry {
         return CGRect(x: minX, y: minY, width: size.width, height: size.height)
     }
 
-    /// 精确调整选区到目标 point 尺寸，尽量保持中心不变并钳制在 bounds 与 minSize 内。
+    /// Resizes the selection to the exact target point size, keeping the center fixed when possible and clamping within
+    /// bounds and minSize.
     static func resizedToSize(
         rect: CGRect,
         targetSize: CGSize,
@@ -246,7 +247,7 @@ enum SelectionGeometry {
         )
     }
 
-    /// 将尺寸标签放在选区上方或下方，并保证不超出可视区域。
+    /// Places the size label above or below the selection while keeping it within the visible area.
     static func labelFrame(
         labelSize: CGSize,
         near selection: CGRect,
@@ -260,7 +261,7 @@ enum SelectionGeometry {
             originY = selection.minY - spacing - labelSize.height
         }
         if originY < bounds.minY + margin {
-            // 上下都放不下时贴住上边缘内侧，再整体 clamp。
+            // If neither above nor below fits, align inside the top edge, then clamp the whole label.
             originY = bounds.maxY - labelSize.height - margin
         }
         originY = min(
@@ -292,7 +293,8 @@ enum SelectionGeometry {
         in rect: CGRect,
         hitRadius: CGFloat = 6
     ) -> SelectionHandle? {
-        // 外侧保留完整 hitRadius，内侧按选区尺寸比例收敛，避免小选区中心被边框完全吞掉导致无法拖动/双击。
+        // Keep the full hitRadius outside and shrink the inner region proportionally to the selection size so small
+        // selections do not lose their center to border hit areas, which would break dragging or double-clicking.
         let innerX = min(hitRadius, rect.width * 0.25)
         let innerY = min(hitRadius, rect.height * 0.25)
         let withinX = point.x >= rect.minX - hitRadius && point.x <= rect.maxX + hitRadius

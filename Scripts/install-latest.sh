@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 一键安装 GitHub Releases 最新稳定版 PinSnap（或指定版本下载地址）。
-# 用法：
+# One-line installer for the latest stable PinSnap from GitHub Releases (or a specific version download URL).
+# Usage:
 #   curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash
 #   curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- "$HOME/Applications"
-#   # 第 1 个参数为安装目录，第 2 个可选参数为指定版本 zip URL（优先级高于 PINSNAP_DOWNLOAD_URL 环境变量）。
-# 自定义包可通过 PINSNAP_SHA256 提供预期 SHA256 做完整性校验；非官方 URL 不会自动清除 quarantine。
-# 仅使用 macOS 自带工具，不依赖 python3 或 Homebrew。
+#   # Arg 1 is the install directory; optional arg 2 is a version-specific zip URL (takes priority over PINSNAP_DOWNLOAD_URL).
+# Custom packages can provide an expected SHA256 via PINSNAP_SHA256 for integrity verification; non-official URLs do not auto-remove quarantine.
+# Uses only built-in macOS tools; no python3 or Homebrew dependency.
 set -euo pipefail
 
 DEST_DIR="${1-/Applications}"
@@ -23,15 +23,15 @@ if [[ "$DOWNLOAD_URL" == "$DEFAULT_DOWNLOAD_URL" ]]; then
 fi
 
 if [[ -z "$DEST_DIR" || "$DEST_DIR" == "/" ]]; then
-    echo "error: 安装目录不合法：$DEST_DIR" >&2
+    echo "error: Invalid install directory: $DEST_DIR" >&2
     exit 1
 fi
 if [[ ! "$DOWNLOAD_URL" =~ ^(https|file):// ]]; then
-    echo "error: 下载地址只允许 https://（或本地测试 file://）协议" >&2
+    echo "error: Download URL must use https:// (or file:// for local tests)" >&2
     exit 1
 fi
 if [[ ! "$QUIT_TICKS" =~ ^[0-9]+$ || "$QUIT_TICKS" -lt 1 ]]; then
-    echo "error: PINSNAP_QUIT_WAIT_TICKS 必须是正整数" >&2
+    echo "error: PINSNAP_QUIT_WAIT_TICKS must be a positive integer" >&2
     exit 1
 fi
 
@@ -53,7 +53,7 @@ cleanup() {
             if [[ "$COMMITTED" == "1" ]]; then
                 rm -rf "$BACKUP_APP"
             elif [[ ! -e "$TARGET_APP" && ! -L "$TARGET_APP" ]]; then
-                # 兜底：若替换未完成且原目标不在位，尽力从备份恢复
+                # Fallback: if replacement did not finish and the original target is missing, restore from backup as best we can
                 mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true
             fi
         fi
@@ -68,18 +68,18 @@ verify_bundle() {
     local bundle_id signature_info
     bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist" 2>/dev/null || true)"
     if [[ "$bundle_id" != "$EXPECTED_BUNDLE_ID" ]]; then
-        echo "error: 应用 Bundle ID 不符合预期（$bundle_id）" >&2
+        echo "error: Unexpected app Bundle ID ($bundle_id)" >&2
         return 1
     fi
     signature_info="$(codesign -dv --verbose=4 "$app" 2>&1)" || return 1
     local adhoc_pattern='flags=0x[0-9a-fA-F]+\(adhoc\)|Signature=adhoc'
     if [[ ! "$signature_info" =~ $adhoc_pattern ]]; then
-        echo "error: 仅接受符合发布策略的 ad hoc 签名包" >&2
+        echo "error: Only ad-hoc signed packages matching the release policy are accepted" >&2
         return 1
     fi
 }
 
-echo "1/4 下载版本包：$DOWNLOAD_URL"
+echo "1/4 Downloading package: $DOWNLOAD_URL"
 ZIP_PATH="$WORK_DIR/PinSnap.zip"
 UNPACK_DIR="$WORK_DIR/unpack"
 mkdir -p "$UNPACK_DIR"
@@ -89,11 +89,11 @@ else
     curl -fsSL --retry 3 --connect-timeout 15 --max-filesize 524288000 -o "$ZIP_PATH" "$DOWNLOAD_URL"
 fi
 
-# 官方直链下载时读取同一稳定通道的 update.json 校验版本与 SHA256；自定义 URL 可用 PINSNAP_SHA256 显式指定。
+# For official direct downloads, read update.json from the same stable channel to verify version and SHA256; custom URLs can specify PINSNAP_SHA256 explicitly.
 if [[ "$IS_OFFICIAL_URL" == "1" && ( -z "$EXPECTED_SHA256" || -z "$EXPECTED_VERSION" ) ]]; then
     MANIFEST_URL="${PINSNAP_MANIFEST_URL:-$DEFAULT_MANIFEST_URL}"
     if [[ ! "$MANIFEST_URL" =~ ^https:// ]]; then
-        echo "error: 更新清单地址必须使用 HTTPS" >&2
+        echo "error: Update manifest URL must use HTTPS" >&2
         exit 1
     fi
     curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 15 --max-filesize 1048576 -o "$WORK_DIR/update.json" "$MANIFEST_URL"
@@ -107,45 +107,45 @@ if [[ "$IS_OFFICIAL_URL" == "1" && ( -z "$EXPECTED_SHA256" || -z "$EXPECTED_VERS
 fi
 if [[ "$IS_OFFICIAL_URL" == "1" ]]; then
     if [[ -z "$EXPECTED_SHA256" || -z "$EXPECTED_VERSION" ]]; then
-        echo "error: 官方 update.json 缺少有效的 sha256 或 version 字段，已中止安装" >&2
+        echo "error: Official update.json is missing a valid sha256 or version field; installation aborted" >&2
         exit 1
     fi
     if [[ ! "$EXPECTED_VERSION" =~ ^[0-9A-Za-z.+-]+$ ]]; then
-        echo "error: 官方 update.json 的 version 格式无效，已中止安装" >&2
+        echo "error: Official update.json has an invalid version format; installation aborted" >&2
         exit 1
     fi
 fi
 if [[ -n "$EXPECTED_SHA256" ]]; then
     if [[ ! "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-        echo "error: SHA256 格式无效" >&2
+        echo "error: Invalid SHA256 format" >&2
         exit 1
     fi
     ACTUAL_SHA256="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
     if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
-        echo "error: 安装包 SHA256 校验不匹配，已中止安装" >&2
+        echo "error: Package SHA256 mismatch; installation aborted" >&2
         exit 1
     fi
-    echo "SHA256 校验通过。"
+    echo "SHA256 verification passed."
 fi
 
-echo "2/4 解压并校验应用包签名..."
+echo "2/4 Extracting and verifying app bundle signature..."
 ditto -x -k "$ZIP_PATH" "$UNPACK_DIR"
 EXTRACTED_APP="$UNPACK_DIR/PinSnap.app"
 if [[ -L "$EXTRACTED_APP" || ! -d "$EXTRACTED_APP" ]]; then
-    echo "error: 压缩包内未找到合法的 PinSnap.app 目录" >&2
+    echo "error: No valid PinSnap.app bundle found in the archive" >&2
     exit 1
 fi
 verify_bundle "$EXTRACTED_APP"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$EXTRACTED_APP/Contents/Info.plist")"
 if [[ -n "$EXPECTED_VERSION" && "$VERSION" != "$EXPECTED_VERSION" ]]; then
-    echo "error: 应用版本 $VERSION 与清单版本 $EXPECTED_VERSION 不一致" >&2
+    echo "error: App version $VERSION does not match manifest version $EXPECTED_VERSION" >&2
     exit 1
 fi
 
-echo "3/4 准备安装目录：$DEST_DIR"
+echo "3/4 Preparing install directory: $DEST_DIR"
 if ! mkdir -p "$DEST_DIR" 2>/dev/null || [[ ! -w "$DEST_DIR" ]]; then
-    echo "error: 目录不存在或不可写：$DEST_DIR（本脚本不使用 sudo）" >&2
-    echo "可改装到用户目录，无需 sudo：" >&2
+    echo "error: Directory does not exist or is not writable: $DEST_DIR (this script does not use sudo)" >&2
+    echo "You can install to a user directory without sudo:" >&2
     echo "  curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- \"\$HOME/Applications\"" >&2
     exit 1
 fi
@@ -153,7 +153,7 @@ fi
 if [[ "$NO_RESTART" != "1" ]]; then
     CURRENT_UID="$(id -u)"
     if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
-        echo "退出正在运行的旧版本 PinSnap..."
+        echo "Stopping running old version of PinSnap..."
         pkill -u "$CURRENT_UID" -x PinSnap 2>/dev/null || true
         for _ in $(seq 1 "$QUIT_TICKS"); do
             pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1 || break
@@ -161,12 +161,12 @@ if [[ "$NO_RESTART" != "1" ]]; then
         done
     fi
     if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
-        echo "error: PinSnap 进程未在限定时间内退出，已中止安装，原有应用未改动。" >&2
+        echo "error: PinSnap did not exit within the time limit; installation aborted and the existing app was not modified." >&2
         exit 1
     fi
 fi
 
-# 同文件系统随机目录暂存，避免可预测路径被预置符号链接。
+# Stage in a random directory on the same filesystem to avoid predictable paths pre-populated with symlinks.
 STAGING_DIR="$(mktemp -d "$DEST_DIR/.PinSnap.app.staging.XXXXXX")"
 STAGE_APP="$STAGING_DIR/PinSnap.app"
 cp -R "$EXTRACTED_APP" "$STAGE_APP"
@@ -185,11 +185,11 @@ else
     if [[ -n "$BACKUP_APP" && ( -e "$BACKUP_APP" || -L "$BACKUP_APP" ) ]]; then
         mv "$BACKUP_APP" "$TARGET_APP"
     fi
-    echo "error: 替换应用失败，已恢复原版本。" >&2
+    echo "error: Failed to replace app; the original version was restored." >&2
     exit 1
 fi
 
-# 只有经过官方 update.json 校验的官方直链包才自动去 quarantine；自定义 URL 留给用户显式放行。
+# Only official direct-download packages validated by official update.json auto-remove quarantine; custom URLs require explicit user approval.
 if [[ "$IS_OFFICIAL_URL" == "1" && -n "$EXPECTED_SHA256" ]]; then
     xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
 fi
@@ -199,10 +199,10 @@ if [[ -x "$LSREGISTER" ]]; then
     "$LSREGISTER" -f "$TARGET_APP" >/dev/null 2>&1 || true
 fi
 
-echo "4/4 安装完成：PinSnap $VERSION -> $TARGET_APP"
+echo "4/4 Installation complete: PinSnap $VERSION -> $TARGET_APP"
 if [[ "$NO_RESTART" != "1" ]]; then
     open "$TARGET_APP"
-    echo "已启动新版本。若屏幕录制权限失效，请在系统设置中移除旧项后重新授权。"
+    echo "Started the new version. If Screen Recording permission stopped working, remove the old entry in System Settings and grant it again."
 else
-    echo "启动命令：open \"$TARGET_APP\""
+    echo "Launch command: open \"$TARGET_APP\""
 fi

@@ -10,7 +10,8 @@ struct AnnotationEffectContext {
     let patchCache: EffectPatchCache?
 }
 
-/// 预览会话级马赛克/模糊结果缓存，随 SelectionView 释放，避免每次重绘重复运行 CoreImage。
+/// Session-scoped mosaic/blur result cache for preview; released with SelectionView to avoid rerunning CoreImage on
+/// every redraw.
 final class EffectPatchCache {
     struct Key: Hashable {
         let mode: AnnotationEffectMode
@@ -46,12 +47,13 @@ enum AnnotationEffectMode: Hashable {
     case gaussianBlur
 }
 
-/// 预览与导出共用的标注渲染器。
-/// 坐标以原始截图局部 AppKit point（左下原点）输入，按 scaleX/scaleY 映射到目标 CGContext。
+/// Annotation renderer shared by preview and export.
+/// Coordinates are input in the original screenshot's local AppKit points (bottom-left origin) and mapped to the target
+/// CGContext by scaleX/scaleY.
 enum AnnotationRenderer {
     static let ciContext = CIContext()
 
-    /// 在目标 `CGContext` 中按像素分辨率绘制全部标注。
+    /// Draws all annotations into the target `CGContext` at pixel resolution.
     static func drawAnnotations(
         _ annotations: [AnnotationItem],
         in context: CGContext,
@@ -81,7 +83,8 @@ enum AnnotationRenderer {
         }
     }
 
-    /// 在 NSView 的 `draw(_:)` 中直接预览标注（矢量用 point 坐标，效果区域共用 CoreImage 参数）。
+    /// Previews annotations directly in NSView's `draw(_:)` (vectors use point coordinates; effect regions share
+    /// CoreImage parameters).
     @MainActor
     static func drawAnnotationsForPreview(
         _ annotations: [AnnotationItem],
@@ -141,7 +144,7 @@ enum AnnotationRenderer {
         context.saveGState()
         defer { context.restoreGState() }
         if case .highlighter = item.kind {
-            // 荧光笔在 transparency layer 内统一应用 opacity，避免双重相乘变淡。
+            // Apply opacity to the highlighter inside a transparency layer to avoid double multiplication fading.
         } else if AnnotationEditing.tool(for: item).usesOpacity, item.opacity < 0.999 {
             context.setAlpha(min(max(item.opacity, 0.1), 1.0))
         }

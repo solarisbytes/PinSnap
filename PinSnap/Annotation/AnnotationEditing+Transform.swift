@@ -189,12 +189,14 @@ extension AnnotationEditing {
         return clone(item, kind: .text(origin: origin, content: content, fontSize: fontSize))
     }
 
-    /// 无边界截断地平移标注（供历史记录相对坐标归一化与回放映射使用）。
+    /// Translates an annotation without boundary clipping (used for history relative-coordinate normalization and
+    /// replay mapping).
     static func translated(_ item: AnnotationItem, by delta: CGPoint) -> AnnotationItem {
         scaledAndTranslated(item, scaleX: 1, scaleY: 1, offset: delta)
     }
 
-    /// 按比例缩放并平移标注（用于跨分辨率/缩小容器回放历史标注）。
+    /// Scales and translates an annotation (used to replay history annotations across resolutions or in a downscaled
+    /// container).
     static func scaledAndTranslated(
         _ item: AnnotationItem,
         scaleX: CGFloat,

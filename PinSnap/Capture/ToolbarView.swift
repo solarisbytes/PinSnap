@@ -5,7 +5,8 @@ enum ToolbarMode: Equatable, Sendable {
     case pinAnnotation
 }
 
-/// 截图选区下方的紧凑浮动工具栏（空间不足时置于上方，始终 clamp 在当前屏幕内）。
+/// Compact floating toolbar below the capture selection (placed above when space is insufficient, always clamped within
+/// the current screen).
 @MainActor
 final class ToolbarView: NSView {
     let mode: ToolbarMode

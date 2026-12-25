@@ -1,8 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// 检测并掩码右侧滚动条区域：仅在确认右侧窄带存在独立于正文位移的瞬态像素（滑块/轨道）时，
-/// 才用该行左侧相邻干净背景色回填，避免无滚动条的选区被误裁切或误涂抹。
+/// Detects and masks the right-side scrollbar area: only when the right strip is confirmed to contain transient pixels
+/// (thumb/track) that move independently of the body,
+/// fill it with the adjacent clean background color from the left of that row, avoiding false cropping or smearing in
+/// selections without a scrollbar.
 enum ScrollScrollbarMasker {
     struct RightEdgeStrip: Sendable {
         let imageWidth: Int
@@ -45,8 +47,10 @@ enum ScrollScrollbarMasker {
         )
     }
 
-    /// 比较上一帧与当前帧右侧带在 `shift` 位移下的像素一致性，返回全局 X 坐标的滚动条列范围。
-    /// 使用绝对失配像素数与最长连续垂直失配段判定，避免在 2x Retina 高视口 + 短采样步长下被整高比例稀释漏检。
+    /// Compares right-strip pixel consistency between the previous and current frame under `shift`, returning the
+    /// scrollbar column range in global X coordinates.
+    /// Uses absolute mismatch pixel count and the longest contiguous vertical mismatch run to avoid missed detection
+    /// from full-height dilution on tall 2x Retina viewports with short sampling steps.
     static func detectBand(
         prev: RightEdgeStrip,
         curr: RightEdgeStrip,
@@ -80,7 +84,8 @@ enum ScrollScrollbarMasker {
         return (curr.startX + localStart) ..< (curr.startX + localEnd)
     }
 
-    /// 判断两个候选滚动条带是否重叠或相邻（间距 ≤ 2px），防止跨干净正文空隙错误合并。
+    /// Checks whether two candidate scrollbar bands overlap or are adjacent (gap <= 2px) to prevent incorrect merging
+    /// across clean body gaps.
     static func canMergeBands(_ existing: Range<Int>, _ candidate: Range<Int>) -> Bool {
         let adjacent = candidate.lowerBound <= existing.upperBound + 2 &&
             candidate.upperBound >= existing.lowerBound - 2
@@ -90,7 +95,8 @@ enum ScrollScrollbarMasker {
         return (mergedEnd - mergedStart) <= maxScrollbarWidth
     }
 
-    /// 仅裁剪目标列带及其左侧参考像素，快速判断该图像切片是否确实包含可见滚动条像素。
+    /// Crops only the target column band and its left reference pixels to quickly determine whether the image slice
+    /// actually contains visible scrollbar pixels.
     static func hasVisibleBandContent(
         in image: CGImage,
         band: Range<Int>,
@@ -135,7 +141,8 @@ enum ScrollScrollbarMasker {
         return diffRows >= minDiffRows && Float(diffRows) / Float(sampleCount) >= visibleRowRatio
     }
 
-    /// 用每行左侧相邻的干净背景像素中值回填 `band` 列范围，保留原色彩空间与图像宽度。
+    /// Fills the `band` column range with the median of adjacent clean background pixels to the left of each row,
+    /// preserving the original color space and image width.
     static func maskBand(
         in image: CGImage,
         band: Range<Int>,
@@ -255,7 +262,8 @@ enum ScrollScrollbarMasker {
         let bandWidth = localEnd - localStart
         guard bandWidth >= minScrollbarWidth, bandWidth <= maxScrollbarWidth else { return nil }
 
-        // 左侧必须存在足够且与位移一致的锚点列，防止整屏失配或右侧正文误判为滚动条。
+        // Sufficient anchor columns consistent with the shift must exist on the left to prevent full-screen mismatch or
+        // misclassifying right-side body content as a scrollbar.
         guard localStart >= anchorColumnCount else { return nil }
         let anchorRange = (localStart - anchorColumnCount) ..< localStart
         guard anchorRange.allSatisfy({ idx in
@@ -338,7 +346,8 @@ private struct RGBAPixel {
     }
 }
 
-/// 跳过紧贴轨道左缘的 1px（可能含 1px 分隔线），取最多 3 个像素的各通道中值。
+/// Skips 1px next to the track's left edge (which may contain a 1px divider) and takes the per-channel median of up to
+/// 3 pixels.
 private func referencePixel(
     in rgba: [UInt8],
     row: Int,

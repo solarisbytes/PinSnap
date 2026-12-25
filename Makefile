@@ -4,53 +4,53 @@ INSTALL_DIR ?= /Applications
 
 .DEFAULT_GOAL := help
 
-help: ## 显示所有可用目标
+help: ## Show all available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-12s %s\n", $$1, $$2}'
 
-bootstrap: ## 安装开发工具并生成 Xcode 工程
+bootstrap: ## Install developer tools and generate the Xcode project
 	./Scripts/bootstrap.sh
 
-generate: ## 根据 project.yml 生成 Xcode 工程
+generate: ## Generate the Xcode project from project.yml
 	./Scripts/generate-project.sh
 
-format: ## 使用 SwiftFormat 格式化 Swift 源码
+format: ## Format Swift sources with SwiftFormat
 	./Scripts/format.sh
 
-lint: ## 检查 Swift 代码格式与 lint
+lint: ## Check Swift formatting and lint
 	./Scripts/lint.sh
 
-check: ## 检查 Shell、Workflow、Plist、链接和文本卫生
+check: ## Check Shell, workflows, Plist, links, and text hygiene
 	./Scripts/check-repo.sh
 
-lint-ci: lint check ## 执行所有非编译类检查
+lint-ci: lint check ## Run all non-build checks
 
-build: ## 编译 Debug 版本
+build: ## Build the Debug version
 	./Scripts/build.sh
 
-run: build ## 编译 Debug 并重启 PinSnap
+run: build ## Build Debug and restart PinSnap
 	pkill -x PinSnap 2>/dev/null || true
 	open .build/DerivedData/Build/Products/Debug/PinSnap.app
 
-dev: ## 监听源码变化，自动重编译并重启 PinSnap（Ctrl+C 停止）
+dev: ## Watch sources, rebuild, and restart PinSnap (Ctrl+C to stop)
 	./Scripts/dev.sh
 
-install: ## 按 project.yml 版本编译 Release、安装并重启到 INSTALL_DIR（默认 /Applications）
+install: ## Build Release from project.yml version, install, and restart into INSTALL_DIR (default /Applications)
 	./Scripts/install.sh "$(INSTALL_DIR)"
 
-uninstall: ## 从 INSTALL_DIR 卸载 PinSnap.app 并清理本地偏好设置
+uninstall: ## Uninstall PinSnap.app from INSTALL_DIR and clean local preferences
 	./Scripts/uninstall.sh "$(INSTALL_DIR)"
 
-analyze: ## 运行 Xcode 静态分析
+analyze: ## Run Xcode static analysis
 	./Scripts/analyze.sh
 
-test: ## 运行单元测试
+test: ## Run unit tests
 	./Scripts/test.sh
 
-release: ## 编译本地 Release 版本（官方 zip 打包用 Scripts/package-release.sh）
+release: ## Build local Release version (use Scripts/package-release.sh for official zip packaging)
 	./Scripts/build.sh Release
 
-verify: ## 执行提交前完整验证
+verify: ## Run full pre-commit verification
 	./Scripts/verify.sh
 
-hooks: ## 为此仓库启用可选 pre-commit hook
+hooks: ## Enable the optional pre-commit hook for this repository
 	./Scripts/setup-hooks.sh

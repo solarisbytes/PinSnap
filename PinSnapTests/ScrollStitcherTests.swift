@@ -10,7 +10,8 @@ struct ScrollStitcherTests {
         let blue: UInt8
     }
 
-    /// 生成带有唯一水平纹理特征的测试“长文档”像素缓冲（每行颜色和横向条纹均唯一，模拟真实文本行）。
+    /// Generates a test "long document" pixel buffer with unique horizontal texture features (unique row color and
+    /// horizontal stripes per row, simulating real text lines).
     private func makeDocumentPixels(width: Int, height: Int, seedOffset: Int = 0) -> [UInt8] {
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         for row in 0 ..< height {
@@ -26,7 +27,8 @@ struct ScrollStitcherTests {
                     pixels[idx + 2] = UInt8((wave + docY * 19 + band * 47) & 0xFF)
                     pixels[idx + 3] = 255
                 } else {
-                    // 带轻微横向变化的浅灰底色，保证行间可区分且类似真实页面排版。
+                    // Light gray background with slight horizontal variation so rows are distinguishable and resemble
+                    // real page layout.
                     let tint = UInt8(220 + ((docY + col / 8) % 30))
                     pixels[idx] = tint
                     pixels[idx + 1] = UInt8(215 + ((docY * 3 + col / 6) % 35))
@@ -126,7 +128,7 @@ struct ScrollStitcherTests {
         return RGBPixel(red: pixel[0], green: pixel[1], blue: pixel[2])
     }
 
-    @Test("垂直向下滚动拼接结果高度和像素与原文档严格一致")
+    @Test("Vertical downward scroll stitching produces height and pixels exactly matching the original document")
     func basicVerticalStitchMatchesSourceDocument() throws {
         let width = 120
         let frameHeight = 160
@@ -145,7 +147,7 @@ struct ScrollStitcherTests {
         #expect(stitched.width == width)
         #expect(stitched.height == 295)
 
-        // 抽样校验拼接接缝前后的像素精确一致。
+        // Spot-check that pixels immediately around the stitch seam match exactly.
         for checkY in [10, 159, 160, 219, 220, 290] {
             let actual = samplePixel(in: stitched, col: 40, row: checkY)
             let idx = (checkY * width + 40) * 4
@@ -153,7 +155,7 @@ struct ScrollStitcherTests {
         }
     }
 
-    @Test("静止帧去重不增长高度")
+    @Test("Static frame deduplication does not increase height")
     func staticFramesAreDeduplicated() throws {
         let doc = makeDocumentPixels(width: 100, height: 300)
         var stitcher = ScrollStitcher()
@@ -166,7 +168,7 @@ struct ScrollStitcherTests {
         #expect(stitcher.frameCount == 1)
     }
 
-    @Test("固定顶栏与固定底栏不重复出现在拼接结果中")
+    @Test("Fixed headers and footers do not appear repeatedly in the stitched result")
     func stickyHeaderAndFooterAreNotDuplicated() throws {
         let width = 120
         let frameHeight = 200
@@ -209,7 +211,7 @@ struct ScrollStitcherTests {
         let stitched = try #require(stitcher.renderStitchedImage())
         #expect(stitched.height == 310)
 
-        // 中间内容区 [header ..< 310 - footer] 应精确对应 doc[0 ..< 250]。
+        // The middle content region [header ..< 310 - footer] should correspond exactly to doc[0 ..< 250].
         for bodyY in [0, 139, 140, 189, 190, 249] {
             let actual = samplePixel(in: stitched, col: 50, row: header + bodyY)
             let idx = (bodyY * width + 50) * 4
@@ -217,7 +219,9 @@ struct ScrollStitcherTests {
         }
     }
 
-    @Test("轻微向上回滚不重复拼接，继续向下滚动超过前沿后无缝衔接")
+    @Test(
+        "Slight upward scrollback does not duplicate content and resumes seamlessly past high-water mark"
+    )
     func minorRollbackDoesNotDuplicateSlices() throws {
         let width = 120
         let frameHeight = 160
@@ -239,7 +243,7 @@ struct ScrollStitcherTests {
         #expect(stitcher.appendFrame(fPast) == .appended(deltaHeight: 40, totalHeight: 270))
     }
 
-    @Test("无重叠快速滚动返回 noOverlap 且不污染已有长图")
+    @Test("Fast scrolling without overlap returns noOverlap and does not pollute the existing tall image")
     func noOverlapReturnsWarningWithoutCorruptingResult() throws {
         let width = 120
         let frameHeight = 160
@@ -256,7 +260,7 @@ struct ScrollStitcherTests {
         #expect(stitcher.frameCount == 1)
     }
 
-    @Test("达到最大高度上限或总像素上限时安全停下")
+    @Test("Stops safely when the max height limit or total pixel limit is reached")
     func heightAndTotalPixelLimitsAreEnforced() throws {
         let width = 120
         let frameHeight = 160
@@ -277,7 +281,7 @@ struct ScrollStitcherTests {
         #expect(stitcher.isLimitReached)
         #expect(stitcher.appendFrame(f2) == .limitReached(totalHeight: 200))
 
-        // 总像素预算限制测试：120 * 180 = 21_600 -> effectiveMaxHeight = 180
+        // Total pixel budget test: 120 * 180 = 21_600 -> effectiveMaxHeight = 180
         let pixelLimits = ScrollStitchLimits(
             maxHeightPixels: 10000,
             maxTotalPixels: width * 180,
@@ -290,7 +294,7 @@ struct ScrollStitcherTests {
         #expect(pixelStitcher.appendFrame(f2) == .limitReached(totalHeight: 180))
     }
 
-    @Test("宽度不一致被拒绝且纯空白帧不产生误匹配")
+    @Test("Mismatched widths are rejected and blank frames do not produce false matches")
     func rejectsWidthMismatchAndUniformFrames() throws {
         let doc = makeDocumentPixels(width: 120, height: 300)
         var stitcher = ScrollStitcher()
@@ -306,7 +310,7 @@ struct ScrollStitcherTests {
         #expect(blankStitcher.appendFrame(lightGray) == .noOverlap)
     }
 
-    @Test("缩略图按比例缩放且 reset 清空全部状态")
+    @Test("Thumbnails scale proportionally and reset clears all state")
     func thumbnailScalingAndReset() throws {
         let doc = makeDocumentPixels(width: 240, height: 600)
         var stitcher = ScrollStitcher()

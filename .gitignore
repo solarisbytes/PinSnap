@@ -1,4 +1,4 @@
-# XcodeGen（唯一事实源是 project.yml，本地生成工程）
+# XcodeGen (project.yml is the single source of truth; the Xcode project is generated locally)
 /*.xcodeproj
 
 # Xcode / Cocoa user state
@@ -16,7 +16,7 @@ build/
 *.dSYM
 *.dSYM.zip
 
-# Swift Package Manager（Package.resolved 需要提交）
+# Swift Package Manager (Package.resolved should be committed)
 .swiftpm/
 Packages/
 

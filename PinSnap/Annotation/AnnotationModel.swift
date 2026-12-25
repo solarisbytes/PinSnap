@@ -131,7 +131,7 @@ enum AnnotationKind: Equatable, Sendable {
     case blur(rect: CGRect)
 }
 
-/// 统一存储在原始截图局部 AppKit point 坐标系中的标注模型。
+/// Annotation model stored uniformly in the original screenshot's local AppKit point coordinate space.
 struct AnnotationItem: Equatable, Sendable, Identifiable {
     let id: UUID
     let kind: AnnotationKind
@@ -166,7 +166,7 @@ struct AnnotationItem: Equatable, Sendable, Identifiable {
     }
 }
 
-/// 仅属于单个 CaptureSession 的标注撤销/重做栈。
+/// Annotation undo/redo stack owned by a single CaptureSession.
 struct AnnotationHistory: Sendable {
     static let maxUndoDepth = 100
 
@@ -182,7 +182,8 @@ struct AnnotationHistory: Sendable {
     var canRedo: Bool { !redoStack.isEmpty }
     var undoCount: Int { undoStack.count }
 
-    /// 下一个序号标注编号：取现有序号最大值 + 1，删除/撤销后不静默重排已有编号。
+    /// Next numbered annotation index: max existing number + 1; existing numbers are never silently renumbered after
+    /// delete/undo.
     var nextStepNumber: Int {
         var maxNumber = 0
         for item in annotations {
@@ -199,13 +200,14 @@ struct AnnotationHistory: Sendable {
         annotations.append(item)
     }
 
-    /// 预览拖拽期间直接替换标注，不写入撤销栈；结束时再调用 `commitChange(previousAnnotations:)`。
+    /// Replaces annotations directly during a preview drag without touching the undo stack; call
+    /// `commitChange(previousAnnotations:)` on completion.
     mutating func previewReplace(id: UUID, with updated: AnnotationItem) {
         guard let index = annotations.firstIndex(where: { $0.id == id }) else { return }
         annotations[index] = updated
     }
 
-    /// 仅在最终结果与拖拽前不同时提交单个撤销快照。
+    /// Commits a single undo snapshot only when the final result differs from the pre-drag state.
     mutating func commitChange(previousAnnotations: [AnnotationItem]) {
         guard annotations != previousAnnotations else { return }
         undoStack.append(previousAnnotations)

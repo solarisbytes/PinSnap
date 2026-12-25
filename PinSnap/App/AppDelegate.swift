@@ -62,7 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        // 单元测试宿主下跳过生产状态栏、全局热键与更新定时器，避免热键冲突弹窗阻塞 CI 或污染宿主环境。
+        // Skip production status bar, global hotkeys, and update timers in the unit-test host to avoid hotkey conflict
+        // dialogs blocking CI or polluting the host environment.
         guard !Self.isRunningUnitTests else { return }
         loadPreferences()
         setupPinCallbacks()

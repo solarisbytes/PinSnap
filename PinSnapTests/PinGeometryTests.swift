@@ -3,7 +3,7 @@ import CoreGraphics
 import Testing
 
 struct PinGeometryTests {
-    @Test("zoomedFrame 保持锚点对应的图像位置不变并限制 10%～1000%")
+    @Test("zoomedFrame keeps the image point under the anchor fixed and limits scale to 10%-1000%")
     func zoomAroundAnchorAndClamp() {
         let initial = CGRect(x: 100, y: 200, width: 200, height: 100)
         let anchor = CGPoint(x: 150, y: 250) // normalized (0.25, 0.5)
@@ -26,7 +26,7 @@ struct PinGeometryTests {
         #expect(PinGeometry.clampedOpacity(2.0) == 1.0)
     }
 
-    @Test("rotatedFrame 保持中心不变并交换宽高")
+    @Test("rotatedFrame keeps the center fixed and swaps width and height")
     func rotatePreservesCenter() {
         let frame = CGRect(x: 100, y: 200, width: 300, height: 100)
         let rotated = PinGeometry.rotatedFrame(currentFrame: frame)
@@ -38,7 +38,7 @@ struct PinGeometryTests {
         #expect(PinGeometry.normalizedQuarterTurns(5) == 1)
     }
 
-    @Test("initialImagePointSize 限制在可视区域 80% 并保持宽高比")
+    @Test("initialImagePointSize limits size to 80% of the visible area and preserves aspect ratio")
     func initialImagePointSizeRespectsLimit() {
         let visible = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let small = PinGeometry.initialImagePointSize(
@@ -57,7 +57,7 @@ struct PinGeometryTests {
         #expect(huge.height == 400)
     }
 
-    @Test("clampFrame 将断开副屏上的贴图拉回可见屏幕")
+    @Test("clampFrame pulls pins from a disconnected secondary screen back onto a visible screen")
     func clampOffscreenPinBackToVisibleScreen() {
         let mainVisible = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let offscreen = CGRect(x: -1200, y: 200, width: 300, height: 200)
@@ -70,7 +70,9 @@ struct PinGeometryTests {
         #expect(abs((fitted.width / fitted.height) - 2.0) < 0.01)
     }
 
-    @Test("M9 & L2: 极端长宽比贴图尺寸至少 1pt，小屏低于最小缩放时缩小不反向放大、放大不脱节")
+    @Test(
+        "M9 & L2: Extreme-aspect pins stay >=1pt; shrinking below minScale never zooms in, enlarging stays continuous"
+    )
     func extremeAspectRatioAndSubMinScaleZoom() {
         let visible = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let ultraWide = PinGeometry.initialImagePointSize(
@@ -109,7 +111,7 @@ struct PinGeometryTests {
         #expect(zoomedOut.frame == CGRect(x: 100, y: 100, width: 50, height: 25))
     }
 
-    @Test("PinOrientation 完整支持旋转与水平/垂直翻转组合交换律")
+    @Test("PinOrientation fully supports the commutation of rotations with horizontal/vertical flips")
     func orientationDihedralGroupComposition() {
         var orientation = PinOrientation.identity
         #expect(orientation.isIdentity)
@@ -130,7 +132,7 @@ struct PinGeometryTests {
         let rotateCCWThenFlipH = PinOrientation.identity.rotated(by: -1).flippedHorizontally()
         #expect(flipVThenRotateCCW == rotateCCWThenFlipH)
 
-        // 连续旋转 4 次恢复原方向
+        // Four consecutive rotations restore the original orientation
         let fullTurn = orientation
             .flippedHorizontally()
             .rotated(by: 1)

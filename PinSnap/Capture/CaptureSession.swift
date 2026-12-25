@@ -204,13 +204,15 @@ final class CaptureSession {
         )
     }
 
-    /// 所有结束路径的唯一出口；幂等，重复调用只执行一次清理。
+    /// Single exit point for all finish paths; idempotent, so repeated calls clean up only once.
     @discardableResult
     func finish(reason: FinishReason) -> Bool {
         guard !isFinished else { return false }
-        // 后台保存期间禁止 F3 等旧会话导出重入；显式取消或本次保存完成除外。
+        // Block re-entry from old-session exports such as F3 during background saves, except explicit cancellation or
+        // completion of this save.
         if isSaveInProgress, reason != .savePNG, reason != .cancel { return false }
-        // 内联精确尺寸输入未回车时，通过全局快捷键（如 F3）导出也需应用已输入的合法尺寸。
+        // If inline exact-size input has not been committed with Return, exporting via a global shortcut such as F3
+        // must still apply a valid entered size.
         _ = selectionView.commitExactSizeInput()
         switch reason {
         case .copy, .pin, .scrollCapture:

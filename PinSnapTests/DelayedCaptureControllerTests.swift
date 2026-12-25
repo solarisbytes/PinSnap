@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct DelayedCaptureControllerTests {
-    @Test("倒计时按虚拟时钟递减并在归零后回调完成，期间拒绝重复触发")
+    @Test("Countdown decrements on a virtual clock, calls completion at zero, and rejects duplicate triggers")
     func countdownCompletesAndBlocksReentry() async {
         let controller = DelayedCaptureController()
         controller.ordersPanelFront = false
@@ -19,7 +19,7 @@ struct DelayedCaptureControllerTests {
         #expect(started)
         #expect(controller.isCountingDown)
 
-        // 重入拦截
+        // Re-entry interception
         let second = controller.start(seconds: 2, canStart: { true }, onComplete: {})
         #expect(!second)
 
@@ -35,7 +35,7 @@ struct DelayedCaptureControllerTests {
         #expect(states.last == .idle)
     }
 
-    @Test("canStart 为 false 或中途 cancel 时不触发完成回调")
+    @Test("Completion callback does not fire when canStart is false or cancelled mid-way")
     func blockedOrCancelledCountdownDoesNotFire() {
         let controller = DelayedCaptureController()
         controller.ordersPanelFront = false
@@ -55,7 +55,9 @@ struct DelayedCaptureControllerTests {
         #expect(!fired)
     }
 
-    @Test("全局 Esc 热键回调可跨应用取消倒计时，结束时注销热键并隐藏浮层")
+    @Test(
+        "Global Esc hotkey callback cancels the countdown across apps and unregisters the hotkey and overlay on finish"
+    )
     func globalEscapeCallbackCancelsAndUnregisters() async {
         let controller = DelayedCaptureController()
         controller.ordersPanelFront = false

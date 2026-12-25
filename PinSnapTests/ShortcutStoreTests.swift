@@ -12,7 +12,7 @@ private final class ShortcutTestLaunchAtLogin: LaunchAtLoginProviding {
 }
 
 struct ShortcutStoreTests {
-    @Test("默认快捷键为 F1 截图与 F3 贴图，并支持持久化读写")
+    @Test("Default shortcuts are F1 capture and F3 pin and support persistent read/write")
     func defaultsAndPersistence() throws {
         let suiteName = "PinSnapTests.ShortcutStore.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -37,7 +37,7 @@ struct ShortcutStoreTests {
         #expect(HotKeyShortcut.defaultCapture.displayString == "F1")
     }
 
-    @Test("组合键格式化、修饰键转换与合法性校验正确")
+    @Test("Shortcut formatting, modifier conversion, and validity checks are correct")
     func modifierCombinationFormattingAndValidation() {
         let allMods = HotKeyShortcut.carbonModifiers(from: [.control, .option, .shift, .command])
         let combo = HotKeyShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: allMods)
@@ -65,7 +65,7 @@ struct ShortcutStoreTests {
         #expect(HotKeyShortcut(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(cmdKey)).displayString == "⌘Space")
     }
 
-    @Test("损坏的负数或越界 UserDefaults 值安全回退到默认快捷键")
+    @Test("Corrupt negative or out-of-range UserDefaults values safely fall back to default shortcuts")
     func corruptedDefaultsFallbackSafely() throws {
         let suiteName = "PinSnapTests.ShortcutStore.Corrupt.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -82,7 +82,7 @@ struct ShortcutStoreTests {
         #expect(store.allShortcuts[.capture] == .defaultCapture)
         #expect(store.allShortcuts[.pin] == .defaultPin)
 
-        // 裸字母与越界修饰位也应回退到默认快捷键
+        // Bare letters and out-of-range modifier bits should also fall back to default shortcuts
         defaults.set(kVK_ANSI_A, forKey: "shortcut.capture.keyCode")
         defaults.set(0, forKey: "shortcut.capture.modifiers")
         defaults.set(kVK_F5, forKey: "shortcut.pin.keyCode")
@@ -92,7 +92,7 @@ struct ShortcutStoreTests {
     }
 
     @MainActor
-    @Test("快捷键设置窗口关闭后再次调用仍触发 onClose 且保留保存回调")
+    @Test("After the shortcut settings window closes, calling again still triggers onClose and keeps save callbacks")
     func settingsControllerCloseAndSaveLifecycle() throws {
         struct AppliedSettings {
             let shortcuts: [HotKeyAction: HotKeyShortcut]
@@ -133,7 +133,10 @@ struct ShortcutStoreTests {
             copyAsFileEnabled: true
         ))
 
-        let saveButton = try #require(findButton(titled: "保存", in: controller.window?.contentView))
+        let saveButton = try #require(findButton(
+            titled: L10n.tr("settings.button.save"),
+            in: controller.window?.contentView
+        ))
         saveButton.performClick(nil)
         #expect(applied?.shortcuts[.capture] == updatedCapture)
         #expect(applied?.shortcuts[.pin] == .defaultPin)
@@ -142,7 +145,9 @@ struct ShortcutStoreTests {
     }
 
     @MainActor
-    @Test("录制时触发暂停/恢复热键回调，且恢复默认会取消录制态并重置标题")
+    @Test(
+        "Recording triggers pause/resume hotkey callbacks and resetting defaults cancels recording and resets title"
+    )
     func recordingSuspendsHotKeysAndResetCancelsRecording() throws {
         var recordingStates: [Bool] = []
         let suiteName = "PinSnapTests.ShortcutWindow.Recording.\(UUID().uuidString)"
@@ -163,16 +168,19 @@ struct ShortcutStoreTests {
 
         let captureRecorder = try #require(findButton(titled: "F1", in: controller.window?.contentView))
         captureRecorder.performClick(nil)
-        #expect(captureRecorder.title == "请按下快捷键…")
+        #expect(captureRecorder.title == L10n.tr("settings.shortcuts.recording"))
         #expect(recordingStates == [true])
 
-        let resetButton = try #require(findButton(titled: "恢复默认", in: controller.window?.contentView))
+        let resetButton = try #require(findButton(
+            titled: L10n.tr("settings.button.reset"),
+            in: controller.window?.contentView
+        ))
         resetButton.performClick(nil)
         #expect(captureRecorder.title == "F1")
         #expect(recordingStates == [true, false])
     }
 
-    @Test("多动作快捷键注册表支持可选动作持久化、清除与冲突检测")
+    @Test("Multi-action shortcut registry supports optional action persistence, clearing, and conflict detection")
     func multiActionRegistryAndConflictDetection() throws {
         let suiteName = "PinSnapTests.ShortcutStore.Multi.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -198,7 +206,7 @@ struct ShortcutStoreTests {
         #expect(ShortcutStore.findConflict(in: [.capture: .defaultCapture, .pin: .defaultPin]) == nil)
     }
 
-    @Test("忽略应用 Bundle ID 列表规范化去重并忽略大小写匹配")
+    @Test("Ignored app Bundle ID list normalizes, deduplicates, and matches case-insensitively")
     func ignoredBundleIdentifiersNormalizationAndMatching() throws {
         let suiteName = "PinSnapTests.ShortcutStore.Ignore.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -213,7 +221,7 @@ struct ShortcutStoreTests {
         #expect(!store.shouldIgnoreHotKey(forBundleID: nil))
     }
 
-    @Test("临时 PNG 文件存储按保留上限清理并在 cleanupAll 时移除目录")
+    @Test("Temporary PNG file storage cleans up by retention limit and removes the directory on cleanupAll")
     func tempScreenshotFileStorePrunesAndCleansUp() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PinSnapTests-TempStore-\(UUID().uuidString)", isDirectory: true)
@@ -229,7 +237,7 @@ struct ShortcutStoreTests {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ), let image = context.makeImage() else {
-            Issue.record("无法创建测试图像")
+            Issue.record("Unable to create test image")
             return
         }
 

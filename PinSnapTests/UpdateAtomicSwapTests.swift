@@ -4,7 +4,9 @@ import Testing
 
 @MainActor
 struct UpdateAtomicSwapTests {
-    @Test("原子交换失败时原 App 留在目标路径且清理暂存目录，不进入半替换状态")
+    @Test(
+        "Atomic swap failure keeps original app at target and cleans staging without a half-replaced state"
+    )
     func failedCommitLeavesOriginalIntact() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -25,7 +27,9 @@ struct UpdateAtomicSwapTests {
         #expect(!FileManager.default.fileExists(atPath: staged.stageDirectoryURL.path))
     }
 
-    @Test("回滚原子交换失败时绝不删除装有原版本的暂存目录，之后仍可恢复")
+    @Test(
+        "Failed rollback atomic swap keeps staging directory with original version for later restore"
+    )
     func failedRollbackPreservesOriginalBundle() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -55,7 +59,9 @@ struct UpdateAtomicSwapTests {
         #expect(!FileManager.default.fileExists(atPath: staged.stageDirectoryURL.path))
     }
 
-    @Test("目录写入探测失败返回明确权限错误且原 App 不动；错误文案含保留路径")
+    @Test(
+        "Directory write probe failure returns clear permission error without moving app; error includes preserved path"
+    )
     func writeProbeFailureAndRestoreMessage() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -78,10 +84,11 @@ struct UpdateAtomicSwapTests {
         #expect(try readMarker(fixture.targetApp) == "old-app")
         let message = UpdateInstallError.restoreFailed(backupPath: "/Applications/.PinSnapUpdate-kept").errorDescription
         #expect(message?.contains("/Applications/.PinSnapUpdate-kept") == true)
-        #expect(message?.contains("完整保留") == true)
+        #expect(message?
+            .contains(L10n.format("update.error.restoreFailed", "/Applications/.PinSnapUpdate-kept")) == true)
     }
 
-    @Test("ZIP local header 文件名与中央目录不一致或实际文件总量超预算均拒绝")
+    @Test("ZIP local header filename mismatch with central directory or actual extracted size over budget is rejected")
     func localHeaderMismatchAndExtractedBudgetRejected() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -90,7 +97,7 @@ struct UpdateAtomicSwapTests {
 
         var bytes = try Data(contentsOf: zipURL)
         guard bytes.count > 40 else { throw UpdateInstallError.invalidArchive }
-        // 第一个 local header 的文件名首字节改掉，中央目录保持不动。
+        // Change the first byte of the first local header filename while leaving the central directory untouched.
         bytes[30] = bytes[30] == 0x50 ? 0x58 : 0x50
         let corruptedZip = fixture.root.appendingPathComponent("corrupted.zip")
         try bytes.write(to: corruptedZip)
@@ -103,7 +110,9 @@ struct UpdateAtomicSwapTests {
         try UpdateBundleVerifier.validateExtractedByteBudget(in: fixture.sourceApp, maxBytes: 100_000_000)
     }
 
-    @Test("启动清理只删除非符号链接的遗留暂存目录，保留外部目录与普通目录")
+    @Test(
+        "Launch cleanup deletes only non-symlink leftover staging dirs and preserves external and regular dirs"
+    )
     func staleStagingCleanupIsScopedAndSymlinkSafe() throws {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

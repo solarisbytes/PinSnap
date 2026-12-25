@@ -74,7 +74,7 @@ struct InstallLatestScriptTests {
         return process.terminationStatus
     }
 
-    /// 制作一个最小、可通过 codesign --verify 的假 PinSnap.app 并打成 zip，用于隔离测试安装脚本。
+    /// Builds a minimal fake PinSnap.app that passes codesign --verify and zips it for isolated install-script tests.
     func makeFakeAppZip(
         in root: URL,
         version: String,
@@ -120,10 +120,15 @@ struct InstallLatestScriptTests {
         let content = try String(data: Data(contentsOf: marker), encoding: .utf8)
         #expect(content == "healthy-original-binary")
         let siblings = try FileManager.default.contentsOfDirectory(atPath: destDir.path)
-        #expect(!siblings.contains { $0.hasPrefix(".PinSnap.app.") }, "不应遗留 staging/backup 临时目录，实际：\(siblings)")
+        #expect(
+            !siblings.contains { $0.hasPrefix(".PinSnap.app.") },
+            "No staging/backup temporary directories should remain; actual: \(siblings)"
+        )
     }
 
-    @Test("脚本与 bash -s 管道安装到指定目录并做原子替换，第二参数指定 URL 优先于环境变量")
+    @Test(
+        "Script and bash -s pipe install atomically; second argument URL beats env var"
+    )
     func installsVerifiedBundleAtomicallyViaDirectAndPipeModes() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -136,7 +141,7 @@ struct InstallLatestScriptTests {
             arguments: [directDest.path],
             environment: ["PINSNAP_NO_RESTART": "1", "PINSNAP_DOWNLOAD_URL": zipURLString]
         )
-        #expect(directResult.status == 0, "安装失败 stderr: \(directResult.stderr)")
+        #expect(directResult.status == 0, "Install failed stderr: \(directResult.stderr)")
 
         let pipeDest = root.appendingPathComponent("pipe-dest", isDirectory: true)
         let pipeResult = try runBash(
@@ -144,7 +149,7 @@ struct InstallLatestScriptTests {
             environment: ["PINSNAP_NO_RESTART": "1", "PINSNAP_DOWNLOAD_URL": "file:///nonexistent/wrong.zip"],
             pipeScript: true
         )
-        #expect(pipeResult.status == 0, "管道安装失败 stderr: \(pipeResult.stderr)")
+        #expect(pipeResult.status == 0, "Pipe install failed stderr: \(pipeResult.stderr)")
         #expect(!pipeResult.stdout.contains("nonexistent"))
 
         for dest in [directDest, pipeDest] {
@@ -171,12 +176,15 @@ struct InstallLatestScriptTests {
         }
     }
 
-    /// 通过 Bash 导出的函数环境变量注入桩函数：在 bash 进程内执行，不触发沙盒对临时脚本 execve 的限制。
+    /// Injects stub functions via Bash-exported function environment variables: they run inside bash and avoid sandbox
+    /// execve restrictions on temporary scripts.
     func funcEnv(_ name: String, _ body: String) -> [String: String] {
         ["BASH_FUNC_\(name)%%": "() {\n\(body)\n}"]
     }
 
-    @Test("拒绝错误 Bundle ID 或 SHA256 不匹配的包，原有 App 与剪贴目标保持不变")
+    @Test(
+        "Rejects wrong Bundle ID or SHA256 mismatch while keeping existing app and clipboard target"
+    )
     func rejectsUnexpectedBundleIDAndChecksumMismatch() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -218,12 +226,12 @@ struct InstallLatestScriptTests {
                 "PINSNAP_SHA256": digest
             ]
         )
-        #expect(verifiedResult.status == 0, "安装失败 stderr: \(verifiedResult.stderr)")
+        #expect(verifiedResult.status == 0, "Install failed stderr: \(verifiedResult.stderr)")
         let marker = dest.appendingPathComponent("PinSnap.app/Contents/marker.txt")
         #expect(try String(contentsOf: marker) == "verified-sha")
     }
 
-    @Test("故障注入：暂存 cp 写失败时旧 App 完好且不遗留临时目录")
+    @Test("Fault injection: a staging cp write failure leaves the old app intact and no temporary directories behind")
     func stagingCopyFailurePreservesOriginalApp() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -250,7 +258,9 @@ struct InstallLatestScriptTests {
         try assertOriginalUntouched(in: dest)
     }
 
-    @Test("故障注入：原子替换 mv 失败时回滚备份，原有健康 App 完好且不遗留临时目录")
+    @Test(
+        "Fault injection: failed replacement mv rolls back backup and leaves healthy app intact"
+    )
     func swapMoveFailureRollsBackOriginalApp() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -287,7 +297,9 @@ struct InstallLatestScriptTests {
         try assertOriginalUntouched(in: dest)
     }
 
-    @Test("故障注入：旧进程拒绝退出时中止安装，绝不触碰目标包或真实进程（pgrep/pkill 全部为函数桩）")
+    @Test(
+        "Fault injection: old process refusing exit aborts install without touching bundle or real processes"
+    )
     func unkillableProcessAbortsBeforeTouchingTarget() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -299,7 +311,8 @@ struct InstallLatestScriptTests {
             "PINSNAP_QUIT_WAIT_TICKS": "2",
             "PINSNAP_DOWNLOAD_URL": zip.absoluteString
         ]
-        // 函数桩在 bash 内执行：pgrep 恒报存在（用 return 不用 exit），pkill 只写测试日志、绝不触碰真实进程
+        // Function stubs run inside bash: pgrep always reports presence (return, not exit), and pkill only writes a
+        // test log and never touches real processes
         env.merge(funcEnv("pgrep", "return 0")) { _, new in new }
         env.merge(funcEnv("pkill", "echo called >> \"$PKILL_LOG\"")) { _, new in new }
 
@@ -307,7 +320,7 @@ struct InstallLatestScriptTests {
         try installOriginalDummyApp(in: dest)
         let result = try runBash(arguments: [dest.path], environment: env)
         #expect(result.status != 0)
-        #expect(result.stderr.contains("未在限定时间内退出"))
+        #expect(result.stderr.contains("did not exit within the time limit"))
         try assertOriginalUntouched(in: dest)
         let log = try String(contentsOf: pkillLog, encoding: .utf8)
         #expect(log.contains("called"))

@@ -45,7 +45,7 @@ extension InstallLatestScriptTests {
         return env
     }
 
-    @Test("官方安装遇到 update.json 缺少 sha256 或 version 时 fail-closed，不触碰原应用")
+    @Test("Official install fails closed when update.json lacks sha256 or version without touching the existing app")
     func officialManifestMissingFieldsAbortsInstall() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -65,12 +65,14 @@ extension InstallLatestScriptTests {
                 environment: officialCurlEnv(zip: zip, manifest: manifestURL)
             )
             #expect(result.status != 0)
-            #expect(result.stderr.contains("缺少有效的 sha256 或 version"))
+            #expect(result.stderr.contains("missing a valid sha256 or version"))
             try assertOriginalUntouched(in: dest)
         }
     }
 
-    @Test("官方安装校验版本一致后才放行，并通过官方校验时才移除 quarantine")
+    @Test(
+        "Official install proceeds only after version checks and removes quarantine only after official validation"
+    )
     func officialManifestVersionAndQuarantinePolicy() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -87,7 +89,7 @@ extension InstallLatestScriptTests {
             environment: officialCurlEnv(zip: zip, manifest: manifestURL)
         )
         #expect(mismatch.status != 0)
-        #expect(mismatch.stderr.contains("与清单版本"))
+        #expect(mismatch.stderr.contains("does not match manifest version"))
         try assertOriginalUntouched(in: dest)
 
         try Data("{\"version\":\"0.2.0\",\"sha256\":\"\(digest)\"}".utf8).write(to: manifestURL)
@@ -99,7 +101,7 @@ extension InstallLatestScriptTests {
         )
         env.merge(bashFunc("xattr", "echo called >> \"$XATTR_LOG\"")) { _, new in new }
         let success = try runBash(arguments: [dest.path], environment: env)
-        #expect(success.status == 0, "官方安装失败 stderr: \(success.stderr)")
+        #expect(success.status == 0, "Official install failed stderr: \(success.stderr)")
         #expect(FileManager.default.fileExists(atPath: xattrLog))
         #expect(try String(contentsOf: dest.appendingPathComponent("PinSnap.app/Contents/marker.txt")) ==
             "official-good")
@@ -119,10 +121,12 @@ struct ReleasePolicyScriptTests {
         var createBinary: Bool = true
         var nmOutput: String = ""
         var extraEnv: [String: String] = [:]
-        var expectedError: String = "本机路径残留"
+        var expectedError: String = "local path residue"
     }
 
-    @Test("发布策略门禁接受合法包，并拒绝缺 network.client、get-task-allow、非 ad hoc 或缺架构")
+    @Test(
+        "Release policy gate accepts valid bundles and rejects missing entitlements, ad-hoc, or arch"
+    )
     func releasePolicyAcceptsOnlyExpectedBundle() throws {
         let fixture = try makePolicyBundle(name: "Policy.app")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -151,7 +155,7 @@ struct ReleasePolicyScriptTests {
         ).status != 0)
     }
 
-    @Test("发布策略门禁拦截本机路径、runner 目录、HOME、nm 符号表及缺失主二进制")
+    @Test("Release policy gate blocks local paths, runner directories, HOME, nm symbol tables, and missing main binary")
     func releasePolicyRejectsPathLeaksAndMissingBinary() throws {
         let fixture = try makePolicyBundle(name: "PolicyLeak.app")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -165,7 +169,7 @@ struct ReleasePolicyScriptTests {
                 nmOutput: "00000000 s ___profc_/opt/custom-home/App.swift",
                 extraEnv: ["HOME": "/opt/custom-home"]
             ),
-            .init(contents: Data(), createBinary: false, expectedError: "缺少主二进制")
+            .init(contents: Data(), createBinary: false, expectedError: "missing main binary")
         ]
         for testCase in cases {
             let result = try runPolicy(

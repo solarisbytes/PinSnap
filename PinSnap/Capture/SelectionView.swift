@@ -40,7 +40,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var hintText: String?
     private var hintGeneration = 0
 
-    // 标注状态（绑定原始截图局部 AppKit point 坐标系）
+    // Annotation state (bound to the original screenshot's local AppKit point coordinate system)
     var history = AnnotationHistory()
     var annotationState = AnnotationToolState(tool: .select)
     var activeColorFormat: ColorFormat = .hexUpper

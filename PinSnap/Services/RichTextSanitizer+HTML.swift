@@ -86,7 +86,7 @@ extension RichTextSanitizer {
         let isSelfClosing: Bool
     }
 
-    /// 轻量白名单 HTML 解析器（不使用 WebView 或 NSAttributedString HTML 导入器）。
+    /// Lightweight allowlist HTML parser (does not use WebView or NSAttributedString HTML import).
     nonisolated static func parseSafeHTML(_ data: Data) -> PinRichTextPayload? {
         guard !data.isEmpty, data.count <= maxInputByteCount,
               let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16)
@@ -139,7 +139,8 @@ extension RichTextSanitizer {
         }
     }
 
-    /// 返回 true 表示标签已被跳过状态消费；活动跳过栈为空时同时负责进入跳过块。
+    /// Returns true when the tag is consumed by skip state; when the active skip stack is empty, also enters the skip
+    /// block.
     private nonisolated static func updateSkippedStack(
         for parsed: ParsedTagHeader,
         state: inout HTMLParseState

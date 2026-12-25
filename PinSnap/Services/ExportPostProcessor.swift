@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 
-/// 统一导出后的自动保存后处理，供截图、贴图、代码卡片与长截图共用。
+/// Unified post-export auto-save processing shared by screenshots, pins, code cards, and scroll captures.
 @MainActor
 final class ExportPostProcessor {
     private let imageSaveService: ImageSaveService

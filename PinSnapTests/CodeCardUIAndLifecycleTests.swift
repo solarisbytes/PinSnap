@@ -6,7 +6,9 @@ import Testing
 
 @MainActor
 struct CodeCardUIAndLifecycleTests {
-    @Test("C2/H2: 重载更短代码后清空撤销栈避免闪退，且正常 Undo 同步文档与预览回调")
+    @Test(
+        "C2/H2: Reloading shorter code clears undo stack to avoid crashes; normal Undo syncs document and preview"
+    )
     func reloadClearsUndoAndUndoSyncsDocument() throws {
         let editor = CodeCardEditorView(frame: NSRect(x: 0, y: 0, width: 420, height: 320))
         let window = NSWindow(
@@ -39,14 +41,16 @@ struct CodeCardUIAndLifecycleTests {
         #expect(editor.editorTextView.string == "hello world")
         #expect(emittedCodes.last == "hello world")
 
-        // 重载更短代码后撤销栈必须清空且 undo 不崩溃、不破坏文本
+        // After reloading shorter code the undo stack must be cleared and undo must not crash or corrupt text
         editor.applyDocument(CodeCardDocument(code: "x", title: "short.swift", language: .swift))
         #expect(undoManager.canUndo == false)
         undoManager.undo()
         #expect(editor.editorTextView.string == "x")
     }
 
-    @Test("H3/H4/M9: Gutter 滚动触发重绘、框选多行应用高亮且 CRLF 行选区精确")
+    @Test(
+        "H3/H4/M9: Gutter scrolling redraws, multi-line selection highlights, and CRLF line selection is exact"
+    )
     func gutterScrollDragAndCRLF() throws {
         let editor = CodeCardEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 220))
         let window = NSWindow(
@@ -67,14 +71,16 @@ struct CodeCardUIAndLifecycleTests {
         scrollView.reflectScrolledClipView(scrollView.contentView)
         #expect(gutter.needsDisplay == true)
 
-        // CRLF 精确行选区
+        // Exact CRLF line selection
         editor.applyDocument(CodeCardDocument(code: "aaa\r\nbbb\r\nccc"))
         gutter.selectLines(from: 1, to: 1)
         #expect(editor.editorTextView.selectedRange() == NSRange(location: 5, length: 3))
         #expect(editor.selectedLineIndices() == [1])
     }
 
-    @Test("H5/H6/M3: 应用 Diff 后隐藏 +/- 仍可见、clearAll 重置状态、未标记行清除全量与横幅重置")
+    @Test(
+        "H5/H6/M3: Hide +/- stays visible after diff apply, clearAll resets, clearing unmarked line clears all marks"
+    )
     func diffControlsClearAndBannerReset() {
         let editor = CodeCardEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         let patch = [
@@ -88,18 +94,18 @@ struct CodeCardUIAndLifecycleTests {
         editor.triggerDismissDiffBanner()
         #expect(editor.diffBannerView.isHidden)
 
-        // 载入新 Diff 时 dismissedDiffBanner 必须重置
+        // dismissedDiffBanner must reset when loading a new diff
         let patchTwo = patch + "\n let ctx = 3"
         editor.applyDocument(CodeCardDocument(code: patchTwo))
         #expect(!editor.diffBannerView.isHidden)
 
-        // 应用标记后横幅隐藏但隐藏 +/- 仍可交互
+        // After applying marks the banner hides but Hide +/- remains interactive
         editor.triggerApplyDetectedDiff()
         #expect(editor.diffBannerView.isHidden)
         #expect(!editor.hideDiffToggleButton.isHidden)
         #expect(editor.hideDiffToggleButton.isEnabled)
 
-        // 光标停在未标记行 0 点清除应清空全量标记并同步开关
+        // Clicking clear on unmarked line 0 clears all marks and syncs the toggle
         editor.dimToggleButton.state = .on
         editor.editorTextView.setSelectedRange(NSRange(location: 0, length: 0))
         editor.triggerClearMarks()
@@ -109,7 +115,9 @@ struct CodeCardUIAndLifecycleTests {
         #expect(editor.hideDiffToggleButton.state == .off)
     }
 
-    @Test("H11/L2/M10: 默认字体 SFMono-Regular 始终可选中、padding 含 80pt、隐藏 ColorWell 自动反激活")
+    @Test(
+        "H11/L2/M10: Default SFMono-Regular selectable, padding includes 80pt, hiding ColorWell auto-deactivates"
+    )
     func fontCatalogPaddingAndColorWellDeactivation() {
         let names = CodeCardFontCatalog.availableMonospaceFontNames()
         #expect(names.contains(CodeCardStyle.defaultFontName))
@@ -136,7 +144,7 @@ struct CodeCardUIAndLifecycleTests {
         controls.cleanup()
     }
 
-    @Test("保留持久化的手动语言偏好，剪贴板重载传 nil 语言时不重置为 auto")
+    @Test("Persisted manual language preference is retained and a nil clipboard reload language does not reset to auto")
     func manualLanguagePreferenceSurvivesNilLanguageReload() throws {
         let suite = "PinSnapTests.CodeCardLang.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -153,7 +161,9 @@ struct CodeCardUIAndLifecycleTests {
         controller.close()
     }
 
-    @Test("H10/M11: 最小尺寸窗口控件不溢出、⌘W 关闭窗口且 IME 组合态阻止 ⌘↩ 复制")
+    @Test(
+        "H10/M11: Minimum-size window controls do not overflow, ⌘W closes, IME composition blocks ⌘↩ copy"
+    )
     func layoutBoundsAndKeyboardShortcuts() throws {
         let suite = "PinSnapTests.CodeCardUI.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

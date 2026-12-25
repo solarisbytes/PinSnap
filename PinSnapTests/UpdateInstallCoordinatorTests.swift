@@ -124,7 +124,9 @@ private final class MockAccessProvider: DirectoryAccessProviding {
 
 @MainActor
 struct UpdateInstallCoordinatorTests {
-    @Test("取消慢 prepare 后在新任务收尾前保持 busy，拒绝启动 B，旧任务退出后只回一次取消")
+    @Test(
+        "Cancelling slow prepare stays busy until old task exits, rejects B, and reports cancellation once"
+    )
     func cancelWaitsForSlowPreparationAndRejectsConcurrentB() async throws {
         let updateA = try makeUpdate(version: "0.2.0")
         let updateB = try makeUpdate(version: "0.3.0")
@@ -165,7 +167,9 @@ struct UpdateInstallCoordinatorTests {
         #expect(failures == 0)
     }
 
-    @Test("授权面板挂起期间取消：面板迟到返回后仍立即取消检查，释放 lease 且不暂存")
+    @Test(
+        "Cancel during suspended auth panel: late panel return cancels check, releases lease, skips staging"
+    )
     func cancellationAfterAccessResumeReleasesLeaseBeforePrepare() async throws {
         let updateA = try makeUpdate(version: "0.2.0")
         let driver = MockInstallDriver(target: URL(fileURLWithPath: "/tmp/CoordinatorTests.app"))
@@ -194,7 +198,9 @@ struct UpdateInstallCoordinatorTests {
         #expect(access.leases.first?.isReleased == true)
     }
 
-    @Test("启动新版本失败进入回滚后，回滚完成前禁止重入与取消打断；回滚失败保留路径且不做收尾删除")
+    @Test(
+        "New version launch failure enters rollback; block re-entry/cancel until done; failure keeps path"
+    )
     func rollbackBlocksReentryAndPreservesBackupOnFailure() async throws {
         let updateA = try makeUpdate(version: "0.2.0")
         let updateB = try makeUpdate(version: "0.3.0")
@@ -231,7 +237,9 @@ struct UpdateInstallCoordinatorTests {
         #expect(access.allLeasesReleased)
     }
 
-    @Test("回滚成功后才回到 idle 并允许下一次安装，且回滚完成前新安装一直被拒绝")
+    @Test(
+        "Return to idle and allow next install only after rollback succeeds; new installs stay rejected until then"
+    )
     func successfulRollbackCompletesBeforeNextStart() async throws {
         let updateA = try makeUpdate(version: "0.2.0")
         let updateB = try makeUpdate(version: "0.3.0")
@@ -256,7 +264,9 @@ struct UpdateInstallCoordinatorTests {
         #expect(driver.rollbackCount == 1)
     }
 
-    @Test("新实例启动成功后等待旧包清理完成再退出，退出调用前状态保持 restarting")
+    @Test(
+        "After new instance launches, wait for old bundle cleanup before exit; state stays restarting until exit call"
+    )
     func successfulLaunchFinishesCleanupBeforeTerminate() async throws {
         let updateA = try makeUpdate(version: "0.2.0")
         let updateB = try makeUpdate(version: "0.3.0")

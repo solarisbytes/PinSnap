@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 for tool in shellcheck actionlint plutil python3; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "error: 未找到 $tool，请先执行 ./Scripts/bootstrap.sh" >&2
+        echo "error: $tool not found; run ./Scripts/bootstrap.sh first" >&2
         exit 1
     fi
 done
@@ -14,7 +14,7 @@ done
 while IFS= read -r script; do
     bash -n "$script"
     if [[ ! -x "$script" ]]; then
-        echo "error: 脚本缺少可执行权限：$script" >&2
+        echo "error: Script is missing executable permission: $script" >&2
         exit 1
     fi
 done < <(find Scripts .githooks -type f -name '*.sh' -o -path '.githooks/pre-commit')
@@ -47,13 +47,13 @@ for raw_line in project_yml.splitlines():
 marketing_version = project_values.get('MARKETING_VERSION', '')
 build_version = project_values.get('CURRENT_PROJECT_VERSION', '')
 if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?', marketing_version):
-    errors.append(f'project.yml: MARKETING_VERSION 非法：{marketing_version!r}')
+    errors.append(f'project.yml: invalid MARKETING_VERSION: {marketing_version!r}')
 if not re.fullmatch(r'[0-9]+', build_version):
-    errors.append(f'project.yml: CURRENT_PROJECT_VERSION 必须是非负整数：{build_version!r}')
+    errors.append(f'project.yml: CURRENT_PROJECT_VERSION must be a non-negative integer: {build_version!r}')
 if '    PINSNAP_RELEASE_CHANNEL: "NO"' not in project_yml:
-    errors.append('project.yml: base 必须保持 PINSNAP_RELEASE_CHANNEL="NO"（Debug 手动检查）')
+    errors.append('project.yml: base must keep PINSNAP_RELEASE_CHANNEL="NO" (Debug manual checks)')
 if '      PINSNAP_RELEASE_CHANNEL: "YES"' not in project_yml:
-    errors.append('project.yml: Release 必须设置 PINSNAP_RELEASE_CHANNEL="YES"')
+    errors.append('project.yml: Release must set PINSNAP_RELEASE_CHANNEL="YES"')
 
 with open(root / 'PinSnap/Info.plist', 'rb') as info_file:
     info_plist = plistlib.load(info_file)
@@ -64,18 +64,18 @@ expected_info_values = {
 }
 for key, expected in expected_info_values.items():
     if info_plist.get(key) != expected:
-        errors.append(f'PinSnap/Info.plist: {key} 必须绑定 {expected}')
+        errors.append(f'PinSnap/Info.plist: {key} must be bound to {expected}')
 
 release_workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
 if 'github.run_number' in release_workflow:
-    errors.append('release.yml: 构建号必须来自 project.yml CURRENT_PROJECT_VERSION，不能改用 run_number 漂移')
+    errors.append('release.yml: build number must come from project.yml CURRENT_PROJECT_VERSION, not drift to run_number')
 
 expected_tag = f'v{marketing_version}'
 for readme_name in ('README.md', 'README.zh-CN.md'):
     readme_text = (root / readme_name).read_text(encoding='utf-8')
     for example_tag in re.findall(r'releases/download/(v[^/]+)/', readme_text):
         if example_tag != expected_tag:
-            errors.append(f'{readme_name}: 固定下载示例 {example_tag} 应与 project.yml {expected_tag} 一致')
+            errors.append(f'{readme_name}: fixed download example {example_tag} must match project.yml {expected_tag}')
 
 files = []
 for path in root.rglob('*'):
@@ -93,10 +93,23 @@ for path in sorted(files):
         continue
     relative = path.relative_to(root)
     if content and not content.endswith('\n'):
-        errors.append(f'{relative}: 文件末尾缺少换行')
+        errors.append(f'{relative}: missing trailing newline')
     for number, line in enumerate(content.splitlines(), start=1):
         if line.endswith((' ', '\t')) and path.suffix != '.md':
-            errors.append(f'{relative}:{number}: 存在行尾空格')
+            errors.append(f'{relative}:{number}: trailing whitespace')
+
+allowed_chinese_paths = {Path('README.zh-CN.md')}
+cjk_pattern = re.compile(r'[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]')
+for path in sorted(files):
+    if 'zh-Hans.lproj' in path.parts or path.relative_to(root) in allowed_chinese_paths:
+        continue
+    try:
+        content = path.read_text(encoding='utf-8')
+    except UnicodeDecodeError:
+        continue
+    for number, line in enumerate(content.splitlines(), start=1):
+        if cjk_pattern.search(line):
+            errors.append(f'{path.relative_to(root)}:{number}: CJK text is only allowed in translation files')
 
 link_pattern = re.compile(r'(?<!!)\[[^]]+\]\(([^)]+)\)')
 for path in sorted(path for path in files if path.suffix == '.md'):
@@ -107,11 +120,11 @@ for path in sorted(path for path in files if path.suffix == '.md'):
             continue
         resolved = (path.parent / target).resolve()
         if not resolved.exists():
-            errors.append(f'{path.relative_to(root)}: Markdown 链接不存在 -> {raw_target}')
+            errors.append(f'{path.relative_to(root)}: Markdown link does not exist -> {raw_target}')
 
 if errors:
     print('\n'.join(f'error: {item}' for item in errors), file=sys.stderr)
     sys.exit(1)
 
-print(f'仓库检查通过（检查 {len(files)} 个文本文件）。')
+print(f'Repository check passed ({len(files)} text files checked).')
 PY

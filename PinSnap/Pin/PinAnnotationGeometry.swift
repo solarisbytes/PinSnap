@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// 贴图二次标注纯几何与烘焙工具。
+/// Pure geometry and baking utilities for pin re-annotation.
 enum PinAnnotationGeometry {
     static func viewToLogical(_ point: CGPoint, viewSize: CGSize, logicalSize: CGSize) -> CGPoint {
         guard viewSize.width > 0, viewSize.height > 0, logicalSize.width > 0, logicalSize.height > 0 else {
@@ -23,7 +23,8 @@ enum PinAnnotationGeometry {
         )
     }
 
-    /// 将独立浮动工具栏放置在贴图外侧（优先下方，不足则上方，最终 clamp 在可视屏幕内），适配极小尺寸贴图。
+    /// Places the standalone floating toolbar outside the pin (below first, above if needed, finally clamped within the
+    /// visible screen), supporting very small pins.
     static func toolbarPanelFrame(
         toolbarSize: CGSize,
         aroundPinFrame pinFrame: CGRect,
@@ -49,7 +50,8 @@ enum PinAnnotationGeometry {
         return CGRect(origin: CGPoint(x: originX, y: originY), size: clampedSize)
     }
 
-    /// 将矢量标注按贴图逻辑像素坐标系烘焙到已包含当前视觉方向的底图上（不额外叠加阴影）。
+    /// Bakes vector annotations into the base image already oriented to the current visual direction, using pin logical
+    /// pixel coordinates (no extra shadow overlay).
     static func bakeAnnotatedImage(
         baseImage: CGImage,
         logicalSize: CGSize,

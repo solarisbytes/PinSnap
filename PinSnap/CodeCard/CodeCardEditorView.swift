@@ -36,7 +36,7 @@ final class CodeCardEditorView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     var currentLanguage: CodeLanguage { selectedLanguage }
     var annotations: CodeLineAnnotations { currentAnnotations }
 
-    // 测试可观测入口
+    // Test observability hook
     var editorTextView: CodeEditorTextView { textView }
     var gutterRulerView: CodeLineGutterRulerView? { gutterView }
     var diffBannerView: NSView { diffBanner }

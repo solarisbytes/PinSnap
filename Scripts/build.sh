@@ -7,11 +7,11 @@ cd "$ROOT_DIR"
 CONFIGURATION="${1:-Debug}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/.build/DerivedData}"
 if [[ "$CONFIGURATION" != "Debug" && "$CONFIGURATION" != "Release" ]]; then
-    echo "error: 配置只能是 Debug 或 Release，收到：$CONFIGURATION" >&2
+    echo "error: Configuration must be Debug or Release; received: $CONFIGURATION" >&2
     exit 1
 fi
 
-# 可选读取被 Git 忽略的本地签名配置（命令行环境变量优先级更高）。
+# Optionally read Git-ignored local signing config (command-line environment variables take precedence).
 SIGNING_ENV_FILE="$ROOT_DIR/.env.signing.local"
 if [[ -f "$SIGNING_ENV_FILE" ]]; then
     while IFS='=' read -r raw_key raw_value || [[ -n "$raw_key" ]]; do

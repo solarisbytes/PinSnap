@@ -45,7 +45,8 @@ extension ScrollStitcher {
         }
     }
 
-    /// 首次确认或相邻扩带时，仅对确实含可见滚动条像素的早期切片（含首帧）补做掩码。
+    /// On first confirmation or adjacent band expansion, retroactively mask only early slices (including the first
+    /// frame) that actually contain visible scrollbar pixels.
     private mutating func retroactivelyMaskExistingSlices(band: Range<Int>) {
         if let base = baseSlice {
             let rowRange = lockedTopHeight ..< base.height

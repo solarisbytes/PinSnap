@@ -6,7 +6,7 @@ import Testing
 struct AnnotationEditingTests {
     private let bounds = CGRect(x: 0, y: 0, width: 400, height: 300)
 
-    @Test("hitTest 按顶层优先命中标注")
+    @Test("hitTest hits annotations in topmost-first order")
     func hitTestTopmostFirst() {
         let bottom = AnnotationItem(kind: .rectangle(rect: CGRect(x: 20, y: 20, width: 200, height: 150)))
         let top = AnnotationItem(kind: .stepCounter(center: CGPoint(x: 80, y: 80), number: 1, radius: 14))
@@ -17,7 +17,7 @@ struct AnnotationEditingTests {
         #expect(AnnotationEditing.hitTest(point: CGPoint(x: 350, y: 250), in: annotations) == nil)
     }
 
-    @Test("hitTest 准确命中箭头线段与自由画笔")
+    @Test("hitTest accurately hits arrow segments and freehand strokes")
     func hitTestArrowAndFreehand() {
         let arrow = AnnotationItem(kind: .arrow(start: CGPoint(x: 10, y: 10), end: CGPoint(x: 110, y: 10)))
         let line = AnnotationItem(kind: .freehand(points: [CGPoint(x: 20, y: 60), CGPoint(x: 120, y: 60)]))
@@ -28,7 +28,7 @@ struct AnnotationEditingTests {
         #expect(AnnotationEditing.hitTest(point: CGPoint(x: 60, y: 35), in: annotations) == nil)
     }
 
-    @Test("moved 将标注钳制在截图边界内")
+    @Test("moved clamps annotations within screenshot bounds")
     func movedClampsToBounds() {
         let rectItem = AnnotationItem(kind: .rectangle(rect: CGRect(x: 300, y: 200, width: 80, height: 60)))
         let moved = AnnotationEditing.moved(rectItem, by: CGPoint(x: 100, y: 100), in: bounds)
@@ -36,7 +36,7 @@ struct AnnotationEditingTests {
             #expect(rect.maxX <= bounds.maxX)
             #expect(rect.maxY <= bounds.maxY)
         } else {
-            Issue.record("期望保持 rectangle 类型")
+            Issue.record("Expected rectangle kind")
         }
 
         let step = AnnotationItem(kind: .stepCounter(center: CGPoint(x: 20, y: 20), number: 3, radius: 14))
@@ -46,11 +46,11 @@ struct AnnotationEditingTests {
             #expect(number == 3)
             #expect(radius == 14)
         } else {
-            Issue.record("期望保持 stepCounter 类型")
+            Issue.record("Expected stepCounter kind")
         }
     }
 
-    @Test("resized 支持矩形与箭头控制点调整，且样式更新保留 ID")
+    @Test("resized supports rectangle and arrow handle adjustments and preserves ID on style updates")
     func resizedAndStyleUpdate() {
         let arrow = AnnotationItem(kind: .arrow(start: CGPoint(x: 10, y: 20), end: CGPoint(x: 80, y: 90)))
         let handle = AnnotationEditing.hitTestHandle(at: CGPoint(x: 80, y: 90), for: arrow)
@@ -67,7 +67,7 @@ struct AnnotationEditingTests {
             #expect(start == CGPoint(x: 10, y: 20))
             #expect(end == CGPoint(x: 150, y: 120))
         } else {
-            Issue.record("期望保持 arrow 类型")
+            Issue.record("Expected arrow kind")
         }
 
         let textItem = AnnotationItem(kind: .text(origin: CGPoint(x: 10, y: 10), content: "Old", fontSize: 14))
@@ -77,11 +77,11 @@ struct AnnotationEditingTests {
             #expect(content == "Old")
             #expect(fontSize == 26)
         } else {
-            Issue.record("期望保持 text 类型")
+            Issue.record("Expected text kind")
         }
     }
 
-    @Test("箭头与手绘标注触边移动保持整体形状不被压扁")
+    @Test("arrow and freehand annotations keep their overall shape when moved against edges")
     func movedArrowAndFreehandPreserveShapeAtEdge() {
         let arrow = AnnotationItem(kind: .arrow(start: CGPoint(x: 300, y: 100), end: CGPoint(x: 380, y: 100)))
         let movedArrow = AnnotationEditing.moved(arrow, by: CGPoint(x: 100, y: 0), in: bounds)
@@ -89,7 +89,7 @@ struct AnnotationEditingTests {
             #expect(end.x == bounds.maxX)
             #expect(end.x - start.x == 80)
         } else {
-            Issue.record("期望保持 arrow 类型")
+            Issue.record("Expected arrow kind")
         }
 
         let freehand = AnnotationItem(kind: .freehand(points: [
@@ -103,13 +103,13 @@ struct AnnotationEditingTests {
             #expect(points[2].x == bounds.maxX)
             #expect(points[2].x - points[0].x == 60)
         } else {
-            Issue.record("期望保持 freehand 类型")
+            Issue.record("Expected freehand kind")
         }
     }
 
-    @Test("中文文字标注 boundingRect 使用真实字体度量并可命中右侧字符")
+    @Test("CJK text annotation boundingRect uses real font metrics and hits characters on the right")
     func cjkTextBoundingAndHitTest() {
-        let cjkText = "这是一段中文测试文本"
+        let cjkText = "\u{8FD9}\u{662F}\u{4E00}\u{6BB5}\u{4E2D}\u{6587}\u{6D4B}\u{8BD5}\u{6587}\u{672C}"
         let item = AnnotationItem(kind: .text(origin: CGPoint(x: 20, y: 100), content: cjkText, fontSize: 26))
         let rect = AnnotationEditing.boundingRect(for: item)
         #expect(rect.width > 240)
@@ -118,7 +118,7 @@ struct AnnotationEditingTests {
     }
 
     @MainActor
-    @Test("ToolbarView 在 select 工具选中标注时显示对应样式选项并同步高亮")
+    @Test("ToolbarView shows matching style options and highlights when select tool targets an annotation")
     func toolbarShowsOptionsForSelectedAnnotation() {
         let toolbar = ToolbarView(frame: CGRect(x: 0, y: 0, width: 420, height: 60))
         toolbar.selectedTool = .select
@@ -136,7 +136,9 @@ struct AnnotationEditingTests {
         #expect(toolbar.fittingSize.height < 50)
     }
 
-    @Test("圆角矩形与放大镜标注支持命中测试、移动钳制、源区域拖拽与样式保留")
+    @Test(
+        "Rounded rectangle and magnifier support hit testing, move clamping, source drag, and style retention"
+    )
     func roundedRectAndMagnifierEditing() {
         let rounded = AnnotationItem(
             kind: .roundedRectangle(rect: CGRect(x: 40, y: 40, width: 100, height: 60), cornerRadius: 10),
@@ -177,7 +179,7 @@ struct AnnotationEditingTests {
             #expect(abs(newSource.midY - 80) < 0.001)
             #expect(newTarget == CGRect(x: 120, y: 20, width: 80, height: 80))
         } else {
-            Issue.record("期望保持 magnifier 类型")
+            Issue.record("Expected magnifier kind")
         }
 
         let updatedMag = AnnotationEditing.updatedMagnifier(mag, magnification: 4.0, shape: .square, in: bounds)
@@ -186,11 +188,11 @@ struct AnnotationEditingTests {
             #expect(shape == .square)
             #expect(abs(src.width - 20) < 0.001)
         } else {
-            Issue.record("期望保持 magnifier 类型")
+            Issue.record("Expected magnifier kind")
         }
     }
 
-    @Test("文字标注背景底色扩展 boundingRect，且切换描边保留底色")
+    @Test("text annotation background extends boundingRect and toggling stroke preserves background")
     @MainActor
     func textPillBoundsAndStyleToggle() throws {
         let plainText = AnnotationItem(kind: .text(origin: CGPoint(x: 40, y: 40), content: "Hi", fontSize: 18))
@@ -219,7 +221,7 @@ struct AnnotationEditingTests {
         #expect(updatedText.textStyle.strokeWidth > 0)
     }
 
-    @Test("cleanup 仅解绑自身持有的 NSColorPanel，透明度变更可单步撤销")
+    @Test("cleanup only detaches its own NSColorPanel and opacity changes undo in one step")
     @MainActor
     func colorPanelDetachAndOpacityUndo() throws {
         let plainText = AnnotationItem(kind: .text(origin: CGPoint(x: 40, y: 40), content: "Hi", fontSize: 18))
@@ -247,7 +249,7 @@ struct AnnotationEditingTests {
         #expect(!panel.isVisible)
     }
 
-    @Test("直线与荧光笔支持命中测试、移动缩放，橡皮擦支持单步撤销/重做")
+    @Test("line and highlighter support hit testing and move/scale; eraser supports single-step undo/redo")
     func lineHighlighterAndEraserEditing() {
         let line = AnnotationItem(kind: .line(start: CGPoint(x: 20, y: 20), end: CGPoint(x: 120, y: 20)))
         let highlighter = AnnotationItem(
@@ -270,13 +272,13 @@ struct AnnotationEditingTests {
             #expect(start == CGPoint(x: 20, y: 20))
             #expect(end == CGPoint(x: 160, y: 40))
         } else {
-            Issue.record("期望保持 line 类型")
+            Issue.record("Expected line kind")
         }
 
         let movedRect = AnnotationEditing.moved(rect, by: CGPoint(x: 10, y: 10), in: bounds)
         #expect(movedRect.isFilled)
 
-        // 橡皮擦单次拖拽移除多项 -> 仅产生 1 条撤销记录
+        // A single eraser drag removing multiple items produces only one undo entry
         var history = AnnotationHistory(initialAnnotations: [line, highlighter, rect])
         let baseline = history.annotations
         let removedLine = history.previewRemove(id: line.id)

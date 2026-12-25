@@ -9,8 +9,9 @@ enum FileCopyOutcome: Equatable, Sendable {
     case cancelled
 }
 
-/// 截图、贴图二次标注、代码卡片与长截图共用的“复制为文件对象”服务。
-/// 统一处理剪贴板 changeCount 快照、临时 PNG 清理、取消代际与设置关闭后的兜底校验。
+/// Shared "copy as file object" service for screenshots, pin re-annotation, code cards, and scroll captures.
+/// Handles pasteboard changeCount snapshots, temporary PNG cleanup, cancellation generations, and fallback checks after
+/// the setting is disabled.
 @MainActor
 final class ImageFileCopyService {
     private let pasteboardService: PasteboardService

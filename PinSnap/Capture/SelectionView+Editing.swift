@@ -60,7 +60,7 @@ extension SelectionView {
             toolbarView.isHidden = true
             return
         }
-        // 必须先设置非零尺寸再布局，避免 StackView 在 0x0 容器下产生约束冲突。
+        // Set a non-zero size before layout to avoid StackView constraint conflicts in a 0x0 container.
         let toolbarSize = toolbarView.fittingSize
         let anchorPoint = CGPoint(x: selection.midX, y: selection.minY)
         let host = overlayHost(forPrimaryLocalPoint: anchorPoint)

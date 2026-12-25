@@ -12,7 +12,8 @@ protocol ScreenCapturing: Sendable {
         excludingWindowNumbers: [Int]
     ) async throws -> CGImage
 
-    /// 仅截取显示器上的局部选区；默认实现回退为整屏截图后裁剪，生产实现使用 sourceRect 直接采集。
+    /// Captures only a local selection on a display; the default implementation falls back to full-screen capture plus
+    /// cropping, while production uses sourceRect directly.
     func captureRegion(
         displayID: CGDirectDisplayID,
         localSelectionRect: CGRect,
@@ -117,7 +118,8 @@ private actor ScreenCaptureFilterCache {
             excludingWindowNumbers.contains(Int($0.windowID))
         }
         let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
-        // 仅当全部待排除窗口都已出现在快照中时才缓存，避免新创建的边框/提示窗口被漏排。
+        // Cache only when all windows to exclude are present in the snapshot, so newly created border or hint windows
+        // are not missed.
         if excludedWindows.count == excludingWindowNumbers.count {
             entry = Entry(
                 displayID: displayID,
@@ -145,8 +147,9 @@ private actor ScreenCaptureFilterCache {
     }
 }
 
-/// 使用 ScreenCaptureKit 单帧截取指定显示器或局部选区，不做持续流式采集。
-/// 短周期缓存 `SCContentFilter`（按显示器与排除窗口集合校验），减少滚动截图逐帧调用 `SCShareableContent` 的 IPC 延迟。
+/// Uses ScreenCaptureKit for single-frame capture of a display or local selection, without continuous streaming.
+/// Short-lived cache of `SCContentFilter` (validated by display and excluded window set) to reduce IPC latency from
+/// per-frame `SCShareableContent` calls during scroll capture.
 struct ScreenCaptureService: ScreenCapturing {
     private let filterCache = ScreenCaptureFilterCache()
 
@@ -180,7 +183,8 @@ struct ScreenCaptureService: ScreenCapturing {
             screenSize: screenSize,
             imagePixelSize: screenPixelSize
         )
-        // 由已整像素对齐的 pixelRect 反推 display-local sourceRect，确保与首帧裁剪 1:1 对齐且不拉伸。
+        // Derive display-local sourceRect from the pixel-aligned pixelRect to keep 1:1 alignment with the first frame
+        // crop without stretching.
         let scaleX = screenSize.width > 0 ? screenPixelSize.width / screenSize.width : 1
         let scaleY = screenSize.height > 0 ? screenPixelSize.height / screenSize.height : 1
         let sourceRect: CGRect = if scaleX > 0, scaleY > 0, pixelRect.width >= 1, pixelRect.height >= 1 {

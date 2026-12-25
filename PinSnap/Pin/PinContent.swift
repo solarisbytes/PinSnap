@@ -47,7 +47,7 @@ final class PinItem {
     var content: PinContent
     let window: PinWindow
 
-    /// 原始基准尺寸（未缩放、未旋转）。
+    /// Original base size (unscaled, unrotated).
     var baseSize: CGSize
     var scale: CGFloat = 1.0
     var opacity: CGFloat = 1.0

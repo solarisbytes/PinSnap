@@ -9,4 +9,4 @@ cd "$ROOT_DIR"
 "$ROOT_DIR/Scripts/analyze.sh"
 "$ROOT_DIR/Scripts/test.sh"
 
-echo "全部本地校验通过。测试结果位于 .build/TestResults.xcresult。"
+echo "All local checks passed. Test results are in .build/TestResults.xcresult."

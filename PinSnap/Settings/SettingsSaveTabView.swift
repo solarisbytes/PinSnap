@@ -26,7 +26,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     private(set) var directoryChange: SaveDirectoryChange = .unchanged
     var onStatusMessage: ((String) -> Void)?
 
-    /// 测试可注入目录选择回调，避免弹出真实 NSOpenPanel。
+    /// Test-injectable directory selection callback to avoid presenting a real NSOpenPanel.
     var directoryPicker: (@MainActor () -> URL?)?
 
     var preferences: SavePreferences {

@@ -138,7 +138,8 @@ final class TextCardPinView: NSView {
     }
 
     private func configureAppearanceAndScrollView(isTruncated: Bool) {
-        // 固定浅色纸张外观与高对比度深色正文，避免深色模式下动态 .labelColor 变白导致白底白字。
+        // Fixed light paper appearance with high-contrast dark body text so dynamic .labelColor does not turn white in
+        // dark mode and make text invisible on the white background.
         appearance = NSAppearance(named: .aqua)
         wantsLayer = true
         layer?.cornerRadius = 8
@@ -198,7 +199,8 @@ final class TextCardPinView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard frame.contains(point) else { return nil }
         let localPoint = convert(point, from: superview)
-        // 保持垂直滚动条与滚轮可交互；正文区域的拖拽/双击/右键交给 PinContainerView。
+        // Keep the vertical scroller and wheel interactive; pass drag/double-click/right-click in the body area to
+        // PinContainerView.
         if let scroller = scrollView.verticalScroller, !scroller.isHidden {
             let scrollerPoint = scroller.convert(localPoint, from: self)
             if scroller.bounds.contains(scrollerPoint) {

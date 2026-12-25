@@ -7,4 +7,4 @@ cd "$ROOT_DIR"
 chmod +x .githooks/pre-commit
 git config --local core.hooksPath .githooks
 
-echo "已为此仓库启用 .githooks（仅修改本仓库 Git 配置）。提交前会运行 Scripts/lint.sh。"
+echo "Enabled .githooks for this repository (only modifies this repo's Git config). Scripts/lint.sh runs before commits."

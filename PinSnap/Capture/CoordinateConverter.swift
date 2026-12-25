@@ -1,10 +1,11 @@
 import CoreGraphics
 import Foundation
 
-/// 集中管理 AppKit 全局 point、Quartz 全局坐标、屏幕局部 point 与截图像素坐标之间的转换。
-/// 所有方法均为纯函数，不依赖窗口实例。
+/// Centralizes conversions among AppKit global points, Quartz global coordinates, screen-local points, and screenshot
+/// pixel coordinates.
+/// All methods are pure functions and do not depend on window instances.
 enum CoordinateConverter {
-    /// Quartz（主屏左上原点，y 向下）→ AppKit 全局（主屏左下原点，y 向上）。
+    /// Quartz (main-screen top-left origin, y down) -> AppKit global (main-screen bottom-left origin, y up).
     static func appKitRect(fromQuartz rect: CGRect, primaryMaxY: CGFloat) -> CGRect {
         let maxY = primaryMaxY - rect.origin.y
         return CGRect(
@@ -15,13 +16,13 @@ enum CoordinateConverter {
         )
     }
 
-    /// AppKit 全局 → Quartz 全局。
+    /// AppKit global -> Quartz global.
     static func quartzRect(fromAppKit rect: CGRect, primaryMaxY: CGFloat) -> CGRect {
         let quartzOriginY = primaryMaxY - rect.maxY
         return CGRect(x: rect.origin.x, y: quartzOriginY, width: rect.width, height: rect.height)
     }
 
-    /// AppKit 全局 point → 屏幕局部 AppKit point（相对该屏幕左下角）。
+    /// AppKit global point -> screen-local AppKit point (relative to that screen's bottom-left corner).
     static func localAppKitRect(fromGlobal rect: CGRect, screenFrame: CGRect) -> CGRect {
         CGRect(
             x: rect.origin.x - screenFrame.minX,
@@ -31,7 +32,7 @@ enum CoordinateConverter {
         )
     }
 
-    /// 屏幕局部 AppKit point → AppKit 全局 point。
+    /// Screen-local AppKit point -> AppKit global point.
     static func globalAppKitRect(fromLocal rect: CGRect, screenFrame: CGRect) -> CGRect {
         CGRect(
             x: rect.origin.x + screenFrame.minX,
@@ -41,8 +42,8 @@ enum CoordinateConverter {
         )
     }
 
-    /// 屏幕局部 AppKit point 选区 → 截图像素裁剪矩形。
-    /// 向下取整 min 边、向上取整 max 边以完整覆盖选区，并 clamp 到图像边界内。
+    /// Screen-local AppKit point selection -> screenshot pixel crop rectangle.
+    /// Floors the min edge and ceils the max edge to fully cover the selection, then clamps within image bounds.
     static func pixelCropRect(
         forLocalAppKit rect: CGRect,
         screenSize: CGSize,
@@ -70,7 +71,8 @@ enum CoordinateConverter {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
-    /// 屏幕局部 AppKit point（左下原点）→ 该显示器逻辑点坐标（左上原点，y 向下），供 SCStreamConfiguration.sourceRect 使用。
+    /// Screen-local AppKit point (bottom-left origin) -> display logical point coordinates (top-left origin, y down)
+    /// for SCStreamConfiguration.sourceRect.
     static func displayLocalTopLeftRect(fromLocalAppKit rect: CGRect, screenSize: CGSize) -> CGRect {
         let standardized = rect.standardized
         return CGRect(
@@ -81,7 +83,7 @@ enum CoordinateConverter {
         )
     }
 
-    /// 将截图像素步进（如 1 px / 10 px）换算为当前屏幕上的 point 步进。
+    /// Converts a screenshot pixel step (such as 1 px / 10 px) to a point step on the current screen.
     static func pointDelta(forPixelDelta pixels: CGFloat, imagePixels: CGFloat, screenPoints: CGFloat) -> CGFloat {
         guard imagePixels > 0 else { return pixels }
         return pixels * screenPoints / imagePixels

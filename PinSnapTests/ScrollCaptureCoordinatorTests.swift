@@ -72,7 +72,7 @@ struct ScrollCaptureCoordinatorTests {
         return true
     }
 
-    @Test("滚动采集动态排除自身与 toast 窗口，取消后立即停止采样")
+    @Test("Scroll capture dynamically excludes itself and toast windows and stops sampling immediately on cancel")
     func excludesOwnAndToastWindowsAndStopsOnCancel() async throws {
         let fullImage = try makeDocumentImage(width: 200, height: 200)
         let service = RecordingScrollCaptureService(frames: [fullImage])
@@ -121,7 +121,7 @@ struct ScrollCaptureCoordinatorTests {
         #expect(await service.callCount == countAfterCancel)
     }
 
-    @Test("采样中断保留已拼接高度，且 resumeSampling 可恢复采样")
+    @Test("Sampling interruption preserves stitched height and resumeSampling restores sampling")
     func errorPreservesHeightAndResumeWorks() async throws {
         let f1 = try makeDocumentImage(width: 120, height: 120, startY: 0)
         let f2 = try makeDocumentImage(width: 120, height: 120, startY: 40)
@@ -158,7 +158,7 @@ struct ScrollCaptureCoordinatorTests {
         coordinator.cancel()
     }
 
-    @Test("初始帧即达上限时自动暂停采样且不可恢复")
+    @Test("If the initial frame already hits the limit, sampling pauses automatically and cannot resume")
     func initialFrameAtLimitPausesImmediately() async throws {
         let image = try makeDocumentImage(width: 100, height: 120)
         let service = RecordingScrollCaptureService(frames: [image])
@@ -198,7 +198,7 @@ struct ScrollCaptureCoordinatorTests {
         coordinator.cancel()
     }
 
-    @Test("导出复制（含文件模式）与贴图缩放正确")
+    @Test("Export copy (including file mode) and pin scaling are correct")
     func exportCopyFileAndPinScaling() async throws {
         let initial = try makeDocumentImage(width: 120, height: 240)
         let service = RecordingScrollCaptureService(frames: [initial])
@@ -233,7 +233,7 @@ struct ScrollCaptureCoordinatorTests {
         coordinator.performExport(.copy)
         #expect(await waitUntil { !coordinator.isActive })
         #expect(!coordinator.isActive)
-        #expect(statuses.contains("已复制长截图文件"))
+        #expect(statuses.contains(L10n.tr("scroll.copy.file")))
         let copiedURLs = pb.pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL]
         #expect(copiedURLs?.isEmpty == false)
 
@@ -245,7 +245,7 @@ struct ScrollCaptureCoordinatorTests {
         pinManager.closeAll()
     }
 
-    @Test("带 cardPreset 导出样式的长图贴图正确外扩尺寸且保留烘焙阴影")
+    @Test("Scroll capture pin with cardPreset export style expands dimensions correctly and preserves baked shadow")
     func exportStyledPinPreservesBakedShadow() async throws {
         let initial = try makeDocumentImage(width: 120, height: 240)
         let service = RecordingScrollCaptureService(frames: [initial])
@@ -281,13 +281,13 @@ struct ScrollCaptureCoordinatorTests {
             #expect(styledImg.width > initial.width)
             #expect(styledImg.height > initial.height)
         } else {
-            Issue.record("期望生成图像贴图")
+            Issue.record("Expected an image pin to be created")
         }
         #expect(!styledPin.window.hasShadow)
         pinManager.closeAll()
     }
 
-    @Test("滚动过快暂停后可显式以当前画面重建参考并继续拼接")
+    @Test("After pausing for fast scrolling, explicitly rebasing to the current frame resumes stitching")
     func noOverlapPausesAndResumeRebasesFromCurrentFrame() async throws {
         let width = 120
         let frameHeight = 160
@@ -326,11 +326,13 @@ struct ScrollCaptureCoordinatorTests {
         coordinator.resumeSampling()
         #expect(await waitUntil { coordinator.lastStitchedHeight == 200 })
         #expect(!coordinator.needsBaselineReset)
-        #expect(messages.contains { $0.contains("已从当前画面重新接续") })
+        #expect(messages.contains { $0.contains(L10n.tr("scroll.status.rebased")) })
         coordinator.cancel()
     }
 
-    @Test("预览面板优先放置在选区右侧，空间不足时切到左侧并 clamp 在屏幕内")
+    @Test(
+        "Preview panel prefers right of selection, falls back left, and clamps within screen"
+    )
     func previewPanelPreferredFrameLayout() {
         let visible = CGRect(x: -1440, y: 0, width: 1440, height: 900)
         let panelSize = CGSize(width: 240, height: 360)

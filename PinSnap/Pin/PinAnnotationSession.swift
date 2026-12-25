@@ -1,6 +1,6 @@
 import AppKit
 
-/// 协调单张图像贴图的二次标注模式与独立浮动工具栏生命周期。
+/// Coordinates re-annotation mode and the standalone floating toolbar lifecycle for a single image pin.
 @MainActor
 final class PinAnnotationSession {
     let item: PinItem

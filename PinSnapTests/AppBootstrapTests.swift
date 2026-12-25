@@ -3,7 +3,7 @@ import Testing
 
 @MainActor
 struct AppBootstrapTests {
-    @Test("后台菜单栏应用以 accessory 模式启动")
+    @Test("Background menu bar app launches in accessory mode")
     func runsAsAccessoryApplication() {
         #expect(NSApplication.shared.activationPolicy() == .accessory)
     }

@@ -87,7 +87,8 @@ final class PinManager: PinWindowActionDelegate {
         return item
     }
 
-    /// 从剪贴板载荷创建贴图，放置在鼠标所在屏幕中心附近并级联偏移。
+    /// Creates a pin from a pasteboard payload, placing it near the center of the screen under the mouse with cascade
+    /// offset.
     @discardableResult
     func addClipboardPin(payload: PasteboardPinPayload, on screen: NSScreen) -> PinItem {
         let resolved = resolveContentAndSize(for: payload, on: screen)
@@ -155,7 +156,7 @@ final class PinManager: PinWindowActionDelegate {
         onPinsStateChanged?()
     }
 
-    /// 恢复所有贴图接收鼠标事件；返回实际恢复的贴图数量（幂等）。
+    /// Restores mouse event handling for all pins; returns the number actually restored (idempotent).
     @discardableResult
     func restoreAllMouseEvents() -> Int {
         var restoredCount = 0

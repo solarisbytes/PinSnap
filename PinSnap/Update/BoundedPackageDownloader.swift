@@ -42,7 +42,8 @@ nonisolated struct BoundedPackageDownloader: Sendable {
     }
 }
 
-/// 直接以 dataTask 流式写入目标文件，在响应头或累计字节超限时立即取消。可变状态全部由 lock 保护。
+/// Streams directly to the destination file via dataTask and cancels immediately when response headers or cumulative
+/// bytes exceed limits. All mutable state is protected by a lock.
 private final class PackageDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let maxBytes: Int64

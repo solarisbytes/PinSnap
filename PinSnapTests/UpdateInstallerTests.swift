@@ -7,7 +7,9 @@ import Testing
 struct UpdateInstallerTests {
     private let bundleID = "io.github.solarisbytes.PinSnap"
 
-    @Test("下载后校验 SHA256、解压并验证签名与版本，随后原子替换、回滚与清理备份")
+    @Test(
+        "Download verifies SHA256, extracts, checks signature/version, then replaces, rolls back, cleans backups"
+    )
     func downloadVerifyReplaceAndRollback() async throws {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -60,7 +62,9 @@ struct UpdateInstallerTests {
         #expect(remainingNames == ["PinSnap.app"])
     }
 
-    @Test("SHA256 不匹配、缺失 SHA256、HTTP 错误与超大响应均拒绝解压且保留原文件")
+    @Test(
+        "SHA256 mismatch/missing, HTTP errors, and oversized responses reject extraction and keep original files"
+    )
     func downloadIntegrityAndHTTPBoundaries() async throws {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -116,7 +120,9 @@ struct UpdateInstallerTests {
         }
     }
 
-    @Test("Bundle ID、版本或签名任一不符都拒绝安装；逃逸出应用目录的符号链接被拒绝")
+    @Test(
+        "Any Bundle ID, version, or signature mismatch rejects install; symlinks escaping app dir are rejected"
+    )
     func bundleIdentitySignatureAndSymlinkChecks() async throws {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -166,7 +172,9 @@ struct UpdateInstallerTests {
         }
     }
 
-    @Test("ZIP 中央目录预检拒绝路径穿越、陌生顶层目录、加密项与解压炸弹声明")
+    @Test(
+        "ZIP central directory preflight rejects traversal, unknown top-level dirs, encrypted entries, zip-bomb claims"
+    )
     func zipCentralDirectoryValidation() throws {
         let valid = centralEntry(name: "PinSnap.app/Contents/Info.plist", size: 100)
         try UpdateZipValidator.validateCentralDirectory(valid, maxExtractedBytes: 1000)
@@ -195,7 +203,7 @@ struct UpdateInstallerTests {
         }
     }
 
-    @Test("目标为符号链接时不进入替换")
+    @Test("When the target is a symlink, replacement is not attempted")
     func replacementPreconditions() throws {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -225,11 +233,11 @@ struct UpdateInstallerTests {
     ) async {
         do {
             try await operation()
-            Issue.record("预期抛出 \(expected)，但操作成功")
+            Issue.record("Expected to throw \(expected), but the operation succeeded")
         } catch let error as UpdateInstallError {
             #expect(error == expected)
         } catch {
-            Issue.record("抛出非预期错误：\(error)")
+            Issue.record("Threw an unexpected error: \(error)")
         }
     }
 

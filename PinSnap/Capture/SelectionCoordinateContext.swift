@@ -1,7 +1,9 @@
 import CoreGraphics
 
-/// 统一截图选区在单屏、跨屏与历史回放三种模式下的坐标与裁剪计算。
-/// 所有方法只依赖当前会话上下文，避免调用方重复分支并发生像素契约漂移。
+/// Unifies selection coordinates and cropping calculations across single-screen, cross-screen, and history replay
+/// modes.
+/// All methods depend only on the current session context, preventing duplicated caller branching and pixel-contract
+/// drift.
 @MainActor
 struct SelectionCoordinateContext {
     let screenFrame: CGRect

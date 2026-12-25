@@ -57,7 +57,7 @@ struct MultiScreenCaptureTests {
         return TestRGBA(red: bytes[offset], green: bytes[offset + 1], blue: bytes[offset + 2], alpha: bytes[offset + 3])
     }
 
-    @Test("混合 1x/2x DPI 且含负坐标原点的非对齐双屏选区正确拼接")
+    @Test("Unaligned dual-screen selections with mixed 1x/2x DPI and negative-origin coordinates stitch correctly")
     func mixedDPINegativeOriginStitching() throws {
         let leftImage = try makeSolidImage(width: 100, height: 80, rgb: TestRGB(red: 255, green: 0, blue: 0))
         let rightImage = try makeSolidImage(width: 200, height: 200, rgb: TestRGB(red: 0, green: 0, blue: 255))
@@ -99,7 +99,7 @@ struct MultiScreenCaptureTests {
         #expect(single.width == 30 && single.height == 20)
     }
 
-    @Test("跨屏像素预算保护会在超大选区时等比降采样")
+    @Test("Cross-screen pixel budget protection downsamples proportionally for oversized selections")
     func outputScaleRespectsPixelBudget() throws {
         let leftImg = try makeSolidImage(width: 200, height: 100, rgb: TestRGB(red: 255, green: 0, blue: 0))
         let rightImg = try makeSolidImage(width: 200, height: 100, rgb: TestRGB(red: 0, green: 255, blue: 0))
@@ -125,7 +125,7 @@ struct MultiScreenCaptureTests {
         #expect(total <= 10100)
     }
 
-    @Test("多屏 CaptureSession 创建多个遮罩窗口并在取消时一次性关闭")
+    @Test("Multi-screen CaptureSession creates multiple overlay windows and closes them all at once on cancel")
     func multiScreenSessionClosesAllOverlayWindows() throws {
         let leftImg = try makeSolidImage(width: 100, height: 100, rgb: TestRGB(red: 20, green: 20, blue: 20))
         let rightImg = try makeSolidImage(width: 100, height: 100, rgb: TestRGB(red: 40, green: 40, blue: 40))
@@ -166,7 +166,9 @@ struct MultiScreenCaptureTests {
         )
     }
 
-    @Test("副屏单色选区的滚动长截图请求使用副屏 displayID、帧与局部裁剪而非主屏")
+    @Test(
+        "Secondary-screen solid selection scroll capture uses secondary displayID, frame, and local crop"
+    )
     func scrollCaptureOnSecondaryScreenUsesMatchingTile() throws {
         let leftImage = try makeSolidImage(width: 200, height: 100, rgb: TestRGB(red: 255, green: 0, blue: 0))
         let rightImage = try makeSolidImage(width: 400, height: 200, rgb: TestRGB(red: 0, green: 0, blue: 255))
@@ -200,7 +202,7 @@ struct MultiScreenCaptureTests {
         #expect(manager.makeScrollCaptureRequest(from: session, displayID: 20) == nil)
     }
 
-    @Test("保存面板期间隐藏并恢复全部副屏与主屏遮罩窗口")
+    @Test("All secondary and primary overlay windows hide and restore during the save panel")
     func savePanelHidesAndRestoresAllOverlayWindows() async throws {
         let leftImage = try makeSolidImage(width: 100, height: 100, rgb: TestRGB(red: 20, green: 20, blue: 20))
         let rightImage = try makeSolidImage(width: 100, height: 100, rgb: TestRGB(red: 40, green: 40, blue: 40))
@@ -237,7 +239,9 @@ struct MultiScreenCaptureTests {
         #expect(session.overlayWindows.allSatisfy { $0.isVisible })
     }
 
-    @Test("副屏取色、放大镜、工具栏与文本输入均映射到副屏内容与窗口")
+    @Test(
+        "Secondary-screen color picking, magnifier, toolbar, and text input map to secondary content and window"
+    )
     func secondaryScreenInteractionUsesSecondaryHost() throws {
         let leftImage = try makeSolidImage(width: 100, height: 100, rgb: TestRGB(red: 255, green: 0, blue: 0))
         let rightImage = try makeSolidImage(width: 200, height: 200, rgb: TestRGB(red: 0, green: 0, blue: 255))
@@ -285,11 +289,11 @@ struct MultiScreenCaptureTests {
         let field = try #require(view.activeTextField)
         #expect(field.superview === secondary)
         #expect(secondary.bounds.intersects(field.frame))
-        field.stringValue = "跨屏文字"
+        field.stringValue = "Cross-screen text"
         view.commitActiveTextIfNeeded()
         #expect(view.activeTextField == nil)
         #expect(view.annotations.contains { item in
-            if case let .text(_, content, _) = item.kind { return content == "跨屏文字" }
+            if case let .text(_, content, _) = item.kind { return content == "Cross-screen text" }
             return false
         })
     }

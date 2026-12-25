@@ -7,7 +7,8 @@ extension CaptureManager {
             session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
-        // 保存面板默认层级低于 .screenSaver，弹出前临时隐藏全部遮罩，防止弹窗被遮挡假死。
+        // The save panel sits below .screenSaver by default, so temporarily hide all overlays before presenting it to
+        // avoid a blocked, unresponsive dialog.
         guard !session.isSaveInProgress else { return }
         let previousLevels = session.overlayWindows.map(\.level)
         ocrRequestID &+= 1
@@ -114,7 +115,8 @@ extension CaptureManager {
         }
         switch reason {
         case .copy:
-            // “复制为文件”走 resolveFinishOutcome 中的后台编码路径，这里只处理内存图像复制。
+            // "Copy as file" uses the background encoding path in resolveFinishOutcome; here we only handle in-memory
+            // image copying.
             let success = pasteboardService.writeImage(cropped, pointSize: globalRect.size)
             if !success {
                 return L10n.tr("common.clipboardWriteFailed")
@@ -130,7 +132,7 @@ extension CaptureManager {
         return nil
     }
 
-    // 自动保存入口统一由 CaptureManager.triggerAutoSaveIfNeeded 转发到 ExportPostProcessor。
+    // The auto-save entry point is forwarded to ExportPostProcessor via CaptureManager.triggerAutoSaveIfNeeded.
 
     func handleOCR(from session: CaptureSession) {
         guard activeSession === session else { return }

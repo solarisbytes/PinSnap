@@ -7,9 +7,10 @@ enum BarcodeError: Error, Equatable {
     case detectionFailed(String)
 }
 
-/// 离线 Vision 二维码 / 条形码解码服务：在后台执行并返回去重后的载荷列表。
+/// Offline Vision QR/barcode decoding service: runs in the background and returns a deduplicated payload list.
 final class BarcodeService: Sendable {
-    /// 清理、过滤空串并按首次出现顺序去重，避免多码场景重复复制或静默丢失。
+    /// Trims, filters empty strings, and deduplicates by first appearance to avoid duplicate copying or silent loss
+    /// with multiple codes.
     static func mergePayloads(_ payloads: [String]) -> [String] {
         var seen = Set<String>()
         var result: [String] = []
@@ -21,12 +22,13 @@ final class BarcodeService: Sendable {
         return result
     }
 
-    /// 合并多个载荷为剪贴板文本。
+    /// Joins multiple payloads into pasteboard text.
     static func formatClipboardText(from payloads: [String]) -> String {
         mergePayloads(payloads).joined(separator: "\n")
     }
 
-    /// 返回单个合法的 http/https URL（供用户显式确认打开，绝不自动在后台打开浏览器）。
+    /// Returns a single valid http/https URL (for explicit user confirmation to open; never opens the browser
+    /// automatically in the background).
     static func webURL(from payloads: [String]) -> URL? {
         let unique = mergePayloads(payloads)
         guard unique.count == 1,

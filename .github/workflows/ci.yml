@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   verify:
-    # 自托管 runner 属于公开仓库资产：禁止 fork PR 在本机执行代码。
+    # Self-hosted runners are public repository assets: forbid fork PRs from executing code on the machine.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30

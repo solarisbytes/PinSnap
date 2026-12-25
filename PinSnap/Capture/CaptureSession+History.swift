@@ -22,7 +22,8 @@ extension CaptureSession {
         }
     }
 
-    /// 生成可入栈的内存历史条目（仅保存无标注独立裁剪底图与相对选区坐标的标注列表）。
+    /// Builds an in-memory history entry (stores only the annotation-free cropped base image and annotations in
+    /// relative selection coordinates).
     func makeHistoryEntry() -> CaptureHistoryEntry? {
         guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
         let context = coordinateContext

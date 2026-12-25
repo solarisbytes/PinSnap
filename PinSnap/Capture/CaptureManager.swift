@@ -72,7 +72,7 @@ final class CaptureManager {
     var ordersOverlayFront = true
     var screenSnapshotProvider: (() -> CaptureScreenSnapshot?)?
 
-    /// 由 App 层注入，用于无权限时展示授权引导或截图失败提示。
+    /// Injected by the App layer to show permission guidance or capture failure notices when access is missing.
     var extraExcludedWindowNumbersProvider: (() -> [Int])?
     var onPermissionDenied: (() -> Void)?
     var onCaptureError: ((String) -> Void)?
@@ -113,7 +113,8 @@ final class CaptureManager {
             self?.onStatusMessage?(message)
         }
         scrollCaptureCoordinator.onError = { [weak self] message in
-            // 滚动会话进行中面板仍可见，错误用非模态 toast + 面板状态呈现，避免 NSAlert 模态打断与层级问题。
+            // The panel stays visible during a scroll session; present errors via a non-modal toast and panel state to
+            // avoid NSAlert modality and window-level issues.
             self?.onStatusMessage?(message)
         }
     }
@@ -127,7 +128,8 @@ final class CaptureManager {
     }
 
     private func startCapture(autoOCR: Bool) {
-        // 默认“忽略重复触发”：已有会话或正在异步截图时均不叠加会话。
+        // Default "ignore duplicate triggers": never stack sessions when one is active or an async capture is in
+        // progress.
         guard !hasActiveSession, !isCapturingTransition else {
             logger.info("Ignored duplicate capture trigger")
             return

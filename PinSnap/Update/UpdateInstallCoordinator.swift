@@ -100,7 +100,8 @@ private final class LiveUpdateInstallDriver: UpdateInstallDriving {
     }
 }
 
-/// 单一活动安装会话状态机：取消后等待旧任务真正清理完成才回到 idle，杜绝旧任务收尾清除新任务。
+/// Single active install session state machine: after cancellation, waits for the old task to fully clean up before
+/// returning to idle so old-task teardown cannot clear a new task.
 @MainActor
 final class UpdateInstallCoordinator {
     private let driver: any UpdateInstallDriving
@@ -291,7 +292,8 @@ final class UpdateInstallCoordinator {
             resetToIdle(sessionID: sessionID)
             onFailure?(update, L10n.tr("update.error.launchFailedRestored"))
         } catch {
-            // UpdateInstaller 回滚交换失败时故意不删除备份目录，原版本仍在 stagedAppURL 处。
+            // When UpdateInstaller's rollback swap fails, the backup directory is intentionally kept and the original
+            // version remains at stagedAppURL.
             lease.release()
             await Self.removeTemporaryDirectory(workDirectory)
             let detail = userMessage(for: error)

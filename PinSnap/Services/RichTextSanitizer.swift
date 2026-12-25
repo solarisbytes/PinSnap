@@ -28,12 +28,13 @@ struct PinRichTextPayload: Equatable, Sendable {
     }
 }
 
-/// 纯本地、零网络、零脚本的富文本白名单解析与净化器。
+/// Purely local, zero-network, zero-script rich text allowlist parser and sanitizer.
 enum RichTextSanitizer {
     nonisolated static let maxInputByteCount = 64 * 1024
     nonisolated static let maxRenderedCharacters = 12000
 
-    /// 本地 RTF 白名单提取：仅保留安全文本与基础排版样式，彻底丢弃附件与链接。
+    /// Local RTF allowlist extraction: keeps only safe text and basic typography styles, dropping attachments and links
+    /// entirely.
     nonisolated static func parseSafeRTF(_ data: Data) -> PinRichTextPayload? {
         guard !data.isEmpty, data.count <= maxInputByteCount,
               let attributed = try? NSAttributedString(
@@ -163,7 +164,7 @@ enum RichTextSanitizer {
         fallback: NSColor
     ) -> NSColor {
         guard let color else { return fallback }
-        // 避免白底纸张卡片上出现极浅或纯白不可读文本。
+        // Avoid very light or pure white unreadable text on white paper cards.
         return color.relativeLuminance > 0.85 ? fallback : color.nsColor
     }
 }

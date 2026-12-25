@@ -39,7 +39,7 @@ extension SelectionView {
         return bounds
     }
 
-    /// `,` 切换到更早一条截图历史（无历史时仅轻提示）。
+    /// `,` switches to the previous capture history entry (shows only a brief hint when none exists).
     func stepHistoryBackward() {
         guard activeTextField == nil, !isInlineBarActive, dragMode == nil else { return }
         guard let store = historyStore, !store.isEmpty else {
@@ -69,7 +69,7 @@ extension SelectionView {
         }
     }
 
-    /// `.` 切换到更新一条截图历史，越过最新一条时返回当前实时截图。
+    /// `.` switches to the next capture history entry; past the newest entry, returns to the live capture.
     func stepHistoryForward() {
         guard activeTextField == nil, !isInlineBarActive, dragMode == nil else { return }
         guard let store = historyStore, let current = replayState else {

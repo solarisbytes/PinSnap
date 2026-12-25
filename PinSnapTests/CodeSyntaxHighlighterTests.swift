@@ -10,7 +10,7 @@ private struct LanguageTokenCase {
 }
 
 struct CodeSyntaxHighlighterTests {
-    @Test("语言识别遵守 文件名后缀 > 启发式打分 > 回退纯文本 三级优先级")
+    @Test("Language detection follows the three-level priority: file extension > heuristic score > plain text fallback")
     func threeTierLanguageResolution() {
         #expect(CodeSyntaxHighlighter.resolveLanguage(
             explicit: .python,
@@ -49,7 +49,9 @@ struct CodeSyntaxHighlighterTests {
         ) == .plainText)
     }
 
-    @Test("Swift 高亮覆盖关键字、属性、类型、函数、字符串转义、数字与嵌套块注释")
+    @Test(
+        "Swift highlighting covers keywords, attributes, types, functions, escapes, numbers, nested block comments"
+    )
     func swiftTokenizationAndNestedComments() {
         let lines = [
             "/* outer /* inner */",
@@ -72,7 +74,7 @@ struct CodeSyntaxHighlighterTests {
         #expect(tokenText(tokens[3], line: lines[3], kind: .comment).contains("// tail comment"))
     }
 
-    @Test("覆盖 Python、JS/TS、Go、Rust、Bash、JSON、HTML、CSS、SQL、C/Java 与纯文本")
+    @Test("Covers Python, JS/TS, Go, Rust, Bash, JSON, HTML, CSS, SQL, C/Java, and plain text")
     func multiLanguageTokenCoverage() {
         for testCase in Self.multiLanguageCases {
             let result = CodeSyntaxHighlighter.highlight(lines: testCase.lines, language: testCase.language)
@@ -82,7 +84,7 @@ struct CodeSyntaxHighlighterTests {
             }
             #expect(
                 matched.contains(testCase.expectedText),
-                "语言 \(testCase.language.rawValue) 应将 \(testCase.expectedText) 标记为 \(testCase.expectedKind.rawValue)"
+                "Language token kind mismatch for \(testCase.expectedText)"
             )
         }
         let plainLines = ["func hello() { /* not comment */ }"]
@@ -153,7 +155,7 @@ struct CodeSyntaxHighlighterTests {
         )
     ]
 
-    @Test("多语言启发式识别覆盖 SQL、CSS、C++、Go、Rust、TypeScript、HTML")
+    @Test("Multi-language heuristic detection covers SQL, CSS, C++, Go, Rust, TypeScript, and HTML")
     func heuristicDetectionCoverage() {
         #expect(CodeSyntaxLanguageDetector.detectLanguageByHeuristics(
             code: "SELECT id FROM orders WHERE total > 100 ORDER BY id;"
@@ -178,7 +180,9 @@ struct CodeSyntaxHighlighterTests {
         ) == .html)
     }
 
-    @Test("M7: CSS 点与单位、JSON 负数、Go/Bash 无转义串、JSX/TS/CRLF 启发式与 HTML 跨行标签")
+    @Test(
+        "M7: CSS dots/units, JSON negatives, Go/Bash raw strings, JSX/TS/CRLF heuristics, HTML multiline tags"
+    )
     func lexerAndDetectorEdgeCases() {
         let cssLines = [".card { width: 90deg; margin: 2em; height: 1e-5; }"]
         let cssTokens = CodeSyntaxHighlighter.highlight(lines: cssLines, language: .css)

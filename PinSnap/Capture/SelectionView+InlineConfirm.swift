@@ -1,6 +1,7 @@
 import AppKit
 
-/// 截图会话内的非模态确认条：直接作为 SelectionView 子视图存在，不运行模态循环、不改窗口层级。
+/// Non-modal confirmation bar inside a capture session: exists directly as a SelectionView subview without running a
+/// modal loop or changing window levels.
 @MainActor
 final class InlineConfirmBar: NSView {
     weak var ownerView: SelectionView?
@@ -109,7 +110,8 @@ extension SelectionView {
         needsDisplay = true
     }
 
-    /// 统一的 Esc 分级退出：内联确认/尺寸输入优先于文字编辑，最后才退出截图会话。
+    /// Unified tiered Esc exit: inline confirmation/size input takes priority over text editing, and the capture
+    /// session exits last.
     func handleEscapeKey() {
         if isShowingInlineConfirmation { return cancelInlineConfirmation() }
         if isEditingExactSize { return cancelExactSizeInput() }
@@ -117,7 +119,8 @@ extension SelectionView {
         onCancel?()
     }
 
-    /// 统一的 Return 提交分级：内联确认/尺寸输入优先于文字提交，最后才确认复制。
+    /// Unified tiered Return commit: inline confirmation/size input takes priority over text commit, and copy
+    /// confirmation comes last.
     func handleReturnKey() {
         if isShowingInlineConfirmation { return confirmInlineConfirmation() }
         if isEditingExactSize {
@@ -128,7 +131,8 @@ extension SelectionView {
         onConfirmCopy?()
     }
 
-    /// 内联输入/确认条共享的选区附近定位：优先放上方，越界时放下方并整体钳制在可视范围内。
+    /// Shared positioning near the selection for inline input/confirmation bars: prefer above, fall back below when out
+    /// of bounds, and clamp the whole bar within the visible area.
     func placeInlineBarNearSelection(_ bar: NSView, near selection: CGRect) {
         let host = overlayHost(forPrimaryLocalPoint: CGPoint(x: selection.midX, y: selection.maxY))
         if bar.superview !== host.view {

@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct UpdatePackageSafetyTests {
-    @Test("声明 Content-Length 超限在正文传输前取消，不生成目标文件")
+    @Test("Declared Content-Length over limit cancels before body transfer and creates no target file")
     func contentLengthLimitCancelsEarly() async throws {
         let recorder = DownloadStreamRecorder(chunkBytes: 4096, maxChunks: 100_000, finishImmediately: true)
         let request = try makeRequest(recorder: recorder, contentLength: 100_000)
@@ -23,7 +23,9 @@ struct UpdatePackageSafetyTests {
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
 
-    @Test("无 Content-Length 的分块响应超过上限时立即中止流并清理目标")
+    @Test(
+        "Chunked response without Content-Length aborts the stream immediately when over limit and cleans up the target"
+    )
     func chunkedStreamStopsAtByteLimit() async throws {
         let recorder = DownloadStreamRecorder(chunkBytes: 4096, maxChunks: 100_000, finishImmediately: true)
         let request = try makeRequest(recorder: recorder, contentLength: nil)
@@ -42,7 +44,7 @@ struct UpdatePackageSafetyTests {
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
 
-    @Test("正常分块 HTTPS 下载完整落盘并返回响应与目标文件")
+    @Test("Normal chunked HTTPS download writes completely to disk and returns response and target file")
     func boundedDownloadHappyPath() async throws {
         let recorder = DownloadStreamRecorder(chunkBytes: 4096, maxChunks: 3, finishImmediately: true)
         let request = try makeRequest(recorder: recorder, contentLength: 12 * 1024)
@@ -57,7 +59,7 @@ struct UpdatePackageSafetyTests {
         #expect(recorder.sentChunkCount == 3)
     }
 
-    @Test("调用方取消挂起下载会取消底层任务并触发流 stopLoading")
+    @Test("Caller cancelling a pending download cancels the underlying task and triggers stream stopLoading")
     func callerCancellationStopsStream() async throws {
         let (startedStream, startedContinuation) = AsyncStream<Void>.makeStream()
         let recorder = DownloadStreamRecorder(
@@ -78,19 +80,21 @@ struct UpdatePackageSafetyTests {
         task.cancel()
         let result = await task.result
         guard case let .failure(error) = result else {
-            Issue.record("取消下载不应成功")
+            Issue.record("Cancelled download should not succeed")
             return
         }
         #expect(error is CancellationError || (error as NSError).code == NSURLErrorCancelled)
         #expect(await recorder.waitForStop())
     }
 
-    @Test("外部工具在超时或被取消时终止子进程，不让调用方无限等待")
+    @Test(
+        "External tools terminate child process on timeout or cancellation without blocking the caller"
+    )
     func toolRunnerTimeoutAndCancellation() async throws {
         let timeoutStart = ContinuousClock.now
         do {
             _ = try await UpdateToolRunner.run(executable: "/bin/sleep", arguments: ["30"], timeout: 0.1)
-            Issue.record("sleep 应因超时终止")
+            Issue.record("sleep should terminate due to timeout")
         } catch let error as UpdateToolRunError {
             #expect(error == .timedOut)
         }
@@ -119,11 +123,11 @@ struct UpdatePackageSafetyTests {
     ) async {
         do {
             try await operation()
-            Issue.record("预期下载错误 \(expected)，但下载成功")
+            Issue.record("Expected download error \(expected), but download succeeded")
         } catch let error as UpdateInstallError {
             #expect(error == expected)
         } catch {
-            Issue.record("非预期下载错误：\(error)")
+            Issue.record("Unexpected download error: \(error)")
         }
     }
 

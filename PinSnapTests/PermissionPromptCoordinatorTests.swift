@@ -10,7 +10,9 @@ struct PermissionPromptCoordinatorTests {
         return (defaults, suite)
     }
 
-    @Test("全新首次触发仅请求系统框，同进程连按两次抑制叠加引导框")
+    @Test(
+        "First trigger only requests system prompt; rapid double press suppresses stacked guidance"
+    )
     func firstLaunchRapidDoubleTriggerSuppressesModalOverlay() throws {
         let (defaults, suite) = try makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -22,7 +24,7 @@ struct PermissionPromptCoordinatorTests {
         #expect(coordinator.decideOnPermissionDenied(isManualCheck: true) == .showGuideAlert)
     }
 
-    @Test("重启新实例后已请求过系统授权时直接弹出引导框")
+    @Test("After restarting a new instance with prior system authorization requests, show the guidance dialog directly")
     func subsequentLaunchShowsGuideAlert() throws {
         let (defaults, suite) = try makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -34,7 +36,9 @@ struct PermissionPromptCoordinatorTests {
         #expect(secondLaunch.decideOnPermissionDenied(isManualCheck: true) == .showGuideAlert)
     }
 
-    @Test("全新安装主动点击重新检查权限仍会触发系统注册而非永久跳过")
+    @Test(
+        "Fresh install recheck still triggers system registration instead of permanently skipping"
+    )
     func freshInstallManualCheckTriggersSystemPrompt() throws {
         let (defaults, suite) = try makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }

@@ -44,7 +44,8 @@ enum ColorFormat: String, CaseIterable, Equatable, Sendable {
     }
 }
 
-/// sRGB 颜色值（各分量范围 0...1），作为取色、色卡与标注模型的统一颜色表示。
+/// sRGB color value (components in 0...1), used as the unified color representation for color picking, swatches, and
+/// annotations.
 struct SRGBColor: Equatable, Sendable {
     var red: CGFloat
     var green: CGFloat
@@ -79,7 +80,7 @@ struct SRGBColor: Equatable, Sendable {
         return color
     }
 
-    /// 0...255 整数 RGB 分量。
+    /// 0...255 integer RGB components.
     var rgbBytes: RGBBytes {
         RGBBytes(
             red: Int((red * 255).rounded()),
@@ -88,25 +89,25 @@ struct SRGBColor: Equatable, Sendable {
         )
     }
 
-    /// 格式化为大写 `#RRGGBB`。
+    /// Formats as uppercase `#RRGGBB`.
     var hexString: String {
         let bytes = rgbBytes
         return String(format: "#%02X%02X%02X", bytes.red, bytes.green, bytes.blue)
     }
 
-    /// 格式化为小写 `#rrggbb`。
+    /// Formats as lowercase `#rrggbb`.
     var lowercaseHexString: String {
         let bytes = rgbBytes
         return String(format: "#%02x%02x%02x", bytes.red, bytes.green, bytes.blue)
     }
 
-    /// 格式化为 `RGB(r, g, b)`。
+    /// Formats as `RGB(r, g, b)`.
     var rgbString: String {
         let bytes = rgbBytes
         return "RGB(\(bytes.red), \(bytes.green), \(bytes.blue))"
     }
 
-    /// 按白底合成后的不透明 sRGB 颜色。
+    /// Opaque sRGB color composited over white.
     var compositedOverWhite: SRGBColor {
         SRGBColor(
             red: red * alpha + (1 - alpha),
@@ -116,7 +117,7 @@ struct SRGBColor: Equatable, Sendable {
         )
     }
 
-    /// 标准 sRGB → HSL 整数分量（H: 0...359, S/L: 0...100）。
+    /// Standard sRGB -> HSL integer components (H: 0...359, S/L: 0...100).
     var hslComponents: HSLComponents {
         let maxC = max(red, green, blue)
         let minC = min(red, green, blue)
@@ -134,7 +135,7 @@ struct SRGBColor: Equatable, Sendable {
         )
     }
 
-    /// 标准 sRGB → HSV 整数分量（H: 0...359, S/V: 0...100）。
+    /// Standard sRGB -> HSV integer components (H: 0...359, S/V: 0...100).
     var hsvComponents: HSVComponents {
         let maxC = max(red, green, blue)
         let minC = min(red, green, blue)
@@ -152,13 +153,13 @@ struct SRGBColor: Equatable, Sendable {
         )
     }
 
-    /// 格式化为 `HSL(h°, s%, l%)`。
+    /// Formats as `HSL(h°, s%, l%)`.
     var hslString: String {
         let hsl = hslComponents
         return "HSL(\(hsl.hue)°, \(hsl.saturation)%, \(hsl.lightness)%)"
     }
 
-    /// 格式化为 `HSV(h°, s%, v%)`。
+    /// Formats as `HSV(h°, s%, v%)`.
     var hsvString: String {
         let hsv = hsvComponents
         return "HSV(\(hsv.hue)°, \(hsv.saturation)%, \(hsv.value)%)"
@@ -175,7 +176,8 @@ struct SRGBColor: Equatable, Sendable {
         }
     }
 
-    /// 相对亮度（WCAG / ITU-R BT.709 线性化 sRGB），半透明颜色按白底合成后计算，用于决定色卡文字用黑还是白。
+    /// Relative luminance (WCAG / ITU-R BT.709 linearized sRGB); translucent colors are composited over white, used to
+    /// choose black or white text on color swatches.
     var relativeLuminance: CGFloat {
         let composited = compositedOverWhite
         return 0.2126 * Self.linearize(composited.red)
@@ -211,10 +213,10 @@ struct SRGBColor: Equatable, Sendable {
     }
 }
 
-/// 颜色解析与色彩空间转换纯工具。
+/// Pure utilities for color parsing and color-space conversion.
 enum ColorConversion {
-    /// 解析 `#RGB`、`#RRGGBB` 或 `#RRGGBBAA` 格式的颜色字符串。
-    /// 仅接受带 `#` 前缀且首尾去空白后严格匹配的 hex 字符串。
+    /// Parses color strings in `#RGB`, `#RRGGBB`, or `#RRGGBBAA` format.
+    /// Accepts only hex strings with a `#` prefix that strictly match after trimming whitespace.
     static func parseHex(_ raw: String) -> (hex: String, color: SRGBColor)? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("#") else { return nil }
@@ -255,7 +257,7 @@ enum ColorConversion {
         }
     }
 
-    /// 读取 `CGImage` 指定像素（左上原点）的颜色并转换到 sRGB 色彩空间。
+    /// Reads the color at the specified pixel (top-left origin) of a `CGImage` and converts it to the sRGB color space.
     static func sRGBPixelColor(in image: CGImage, x pixelX: Int, y pixelY: Int) -> SRGBColor? {
         guard image.width > 0, image.height > 0 else { return nil }
         let clampedX = min(max(pixelX, 0), image.width - 1)

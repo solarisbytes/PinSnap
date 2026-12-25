@@ -1,6 +1,6 @@
 # PinSnap
 
-English | [简体中文](README.zh-CN.md)
+English | [Simplified Chinese](README.zh-CN.md)
 
 Lightweight native macOS screenshot and pinning tool built with AppKit and ScreenCaptureKit.
 

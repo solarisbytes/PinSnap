@@ -117,7 +117,7 @@ struct ScrollStitcherEdgeTests {
         return RGBPixel(red: pixel[0], green: pixel[1], blue: pixel[2])
     }
 
-    @Test("真实比例矮固定顶栏与底栏（各 3.75%）不会在全帧匹配下被吞并重复")
+    @Test("Realistic short fixed headers/footers (3.75% each) are not swallowed and duplicated by full-frame matching")
     func realisticNarrowStickyBarsAreDetectedAndNotDuplicated() throws {
         let width = 200
         let frameHeight = 1600
@@ -153,7 +153,9 @@ struct ScrollStitcherEdgeTests {
         }
     }
 
-    @Test("慢速 2px 与 3px 微滚不会误报 noOverlap，累计满 4px 后精准拼接")
+    @Test(
+        "Slow 2px and 3px micro-scrolls do not report noOverlap and stitch exactly once accumulated shift hits 4px"
+    )
     func tinySlowShiftsDeferWithoutFalseNoOverlap() throws {
         let width = 120
         let frameHeight = 160
@@ -179,7 +181,9 @@ struct ScrollStitcherEdgeTests {
         #expect(actual == RGBPixel(red: doc[idx], green: doc[idx + 1], blue: doc[idx + 2]))
     }
 
-    @Test("回滚后接缝像素精确一致，且保留 Display P3 色彩空间与拒绝高度不一致帧")
+    @Test(
+        "Seam pixels match exactly after scrollback, Display P3 is preserved, and mismatched-height frames are rejected"
+    )
     func rollbackSeamPixelsColorSpaceAndHeightMismatch() throws {
         let width = 120
         let frameHeight = 160
@@ -205,7 +209,7 @@ struct ScrollStitcherEdgeTests {
         }
     }
 
-    @Test("右侧滚动条移动与超过 24 片分片合并后仍保持像素准确")
+    @Test("Pixel accuracy is maintained with right scrollbar movement and after merging more than 24 slices")
     func scrollbarMotionAndSliceCoalescing() throws {
         let width = 200
         let frameHeight = 120
@@ -243,7 +247,7 @@ struct ScrollStitcherEdgeTests {
         #expect(actual == RGBPixel(red: doc[idx], green: doc[idx + 1], blue: doc[idx + 2]))
     }
 
-    @Test("固定底栏局部内容变化（悬停/角标）不缩减锁定高度且不丢失滚动正文")
+    @Test("Local footer changes (hover/badge) do not shrink the locked height or lose scrolled body content")
     func partialFooterChangePreservesLockedBottomAndBodySeam() throws {
         let width = 160
         let frameHeight = 400

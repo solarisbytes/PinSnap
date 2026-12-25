@@ -37,7 +37,9 @@ struct SavePreferencesAndExportTests {
         return try #require(ctx.makeImage())
     }
 
-    @Test("命名模板渲染、非法字符净化、路径穿越拦截与空模板回退")
+    @Test(
+        "Naming template rendering, sanitization, traversal blocking, and empty-template fallback"
+    )
     func fileNameTemplateSanitizationAndFallback() {
         let fixedDate = Date(timeIntervalSince1970: 1_700_000_000)
         let utc = TimeZone(secondsFromGMT: 0) ?? .gmt
@@ -72,7 +74,7 @@ struct SavePreferencesAndExportTests {
         #expect(emptyFallback == "PinSnap_2023-11-14_22.13.20.png")
     }
 
-    @Test("resolveUniqueURL 重名递增且不越界")
+    @Test("resolveUniqueURL increments duplicate names without going out of bounds")
     func resolveUniqueURLHandlesCollisions() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("pinsnap-unique-\(UUID().uuidString)", isDirectory: true)
@@ -107,7 +109,7 @@ struct SavePreferencesAndExportTests {
         #expect(withoutCounter.lastPathComponent == "plain-2.png")
     }
 
-    @Test("多格式编码支持 PNG/JPEG，JPEG 对透明像素合成白底")
+    @Test("Multi-format encoding supports PNG/JPEG and JPEG composites transparent pixels over white")
     func multiFormatEncodingAndJPEGFlatten() throws {
         let transparent = try makeRGBAImage(width: 8, height: 8, rgba: TestRGBA(red: 0, green: 0, blue: 0, alpha: 0))
         let pngData = try ImageExportEncoder.encode(transparent, format: .png, quality: 1.0)
@@ -136,7 +138,7 @@ struct SavePreferencesAndExportTests {
         }
     }
 
-    @Test("SavePreferencesStore 处理 stale 刷新、符号链接拒绝与快捷/自动保存")
+    @Test("SavePreferencesStore handles stale refresh, symlink rejection, and quick/auto save")
     func bookmarkLifecycleAndQuickAutoSave() async throws {
         let suiteName = "PinSnapTests.SavePrefs.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -176,7 +178,7 @@ struct SavePreferencesAndExportTests {
         #expect(await service.autoSaveIfEnabledAsync(image, skip: true) == nil)
 
         guard case let .saved(savedURL) = await service.autoSaveIfEnabledAsync(image) else {
-            Issue.record("期望自动保存成功"); return
+            Issue.record("Expected auto-save to succeed"); return
         }
         #expect(savedURL.pathExtension == "jpg")
         #expect(FileManager.default.fileExists(atPath: savedURL.path))
@@ -184,7 +186,7 @@ struct SavePreferencesAndExportTests {
         #expect(stopCount == 1)
     }
 
-    @Test("失效书签会被清除并返回 needsDirectorySelection")
+    @Test("Stale bookmarks are cleared and return needsDirectorySelection")
     func brokenBookmarkClearsAndRequestsReselection() async throws {
         let suiteName = "PinSnapTests.BrokenBM.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -207,12 +209,14 @@ struct SavePreferencesAndExportTests {
         let brokenService = ImageSaveService(defaults: defaults, savePreferencesStore: brokenStore)
         let image = try makeRGBAImage(width: 8, height: 8)
         guard case .needsDirectorySelection = await brokenService.quickSaveAsync(image) else {
-            Issue.record("期望失效书签返回 needsDirectorySelection"); return
+            Issue.record("Expected stale bookmark to return needsDirectorySelection"); return
         }
         #expect(!brokenStore.hasDefaultDirectoryBookmark)
     }
 
-    @Test("stale 书签刷新失败时仍使用当前有效授权且不丢弃原书签")
+    @Test(
+        "Failed stale bookmark refresh still uses current valid authorization and keeps original bookmark"
+    )
     func staleBookmarkRefreshFailureKeepsWorkingAuthorization() async throws {
         let suiteName = "PinSnapTests.StaleRefresh.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -244,13 +248,13 @@ struct SavePreferencesAndExportTests {
         let service = ImageSaveService(defaults: defaults, savePreferencesStore: store)
         let image = try makeRGBAImage(width: 8, height: 8)
         guard case .saved = await service.autoSaveIfEnabledAsync(image) else {
-            Issue.record("stale 刷新失败不应阻止当前已验证授权保存")
+            Issue.record("Stale refresh failure should not block saving with currently validated authorization")
             return
         }
         #expect(store.hasDefaultDirectoryBookmark)
     }
 
-    @Test("旧保存面板目录书签不会被当作默认保存目录授权")
+    @Test("Legacy save panel directory bookmarks are not treated as default save directory authorization")
     func legacyPanelBookmarkIsNotDefaultDirectoryAuthorization() throws {
         let suiteName = "PinSnapTests.LegacyBookmark.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -260,12 +264,14 @@ struct SavePreferencesAndExportTests {
         let store = SavePreferencesStore(defaults: defaults)
         #expect(!store.hasDefaultDirectoryBookmark)
         guard case .notConfigured = store.resolveAuthorizedDirectory() else {
-            Issue.record("旧面板书签不应被迁移为默认目录授权")
+            Issue.record("Legacy panel bookmarks should not be migrated as default directory authorization")
             return
         }
     }
 
-    @Test("保存面板结果路径不被静默改写，beforeCommit 失败不破坏已有文件")
+    @Test(
+        "Save panel result paths are not silently rewritten and a beforeCommit failure does not corrupt existing files"
+    )
     func panelURLAndFailedCommitPreserveExistingData() async throws {
         let suiteName = "PinSnapTests.PanelExactURL.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -286,7 +292,7 @@ struct SavePreferencesAndExportTests {
         let image = try makeRGBAImage(width: 8, height: 8)
         let result = await service.saveImageWithPanelAsync(image, preferredFormat: .jpeg)
         guard case let .saved(url) = result else {
-            Issue.record("期望保存成功")
+            Issue.record("Expected save to succeed")
             return
         }
         #expect(url == confirmedURL)

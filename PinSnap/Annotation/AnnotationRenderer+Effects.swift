@@ -108,7 +108,8 @@ extension AnnotationRenderer {
         )
     }
 
-    /// 放大镜采样区与先前打码区重叠时，先在独立局部画布烘焙遮挡结果，防止放大镜穿透还原敏感像素。
+    /// When the magnifier sample area overlaps an earlier redaction, bake the redaction into a separate local canvas
+    /// first so the magnifier cannot reveal sensitive pixels.
     private static func makeRedactedMagnifierPatch(
         pixelCrop: CGRect,
         effectContext: AnnotationEffectContext,
@@ -173,7 +174,8 @@ extension AnnotationRenderer {
         )
         context.saveGState()
         defer { context.restoreGState() }
-        // 纵深防御：打码效果（含 fail-closed 纯色兜底）始终以 100% 不透明度覆盖原图。
+        // Defense in depth: redaction effects (including the fail-closed solid-color fallback) always cover the source
+        // at 100% opacity.
         context.setAlpha(1.0)
         context.clip(to: target)
         let filtered = info.patchCache?.image(for: cacheKey) ?? {
@@ -191,13 +193,14 @@ extension AnnotationRenderer {
         if let filtered {
             context.draw(filtered, in: target)
         } else {
-            // fail-closed：打码滤镜失败时使用不透明纯色遮挡，绝不泄漏原图敏感像素。
+            // Fail-closed: if the redaction filter fails, cover with an opaque solid color so sensitive source pixels are never leaked.
             context.setFillColor(CGColor(gray: 0.16, alpha: 1.0))
             context.fill(target)
         }
     }
 
-    /// 预览与导出共用同一 CoreImage 参数，且严格裁剪回输入 extent，避免边缘扩大或原图泄漏。
+    /// Preview and export share the same CoreImage parameters and crop strictly back to the input extent to avoid edge
+    /// expansion or source leakage.
     private static func makeFilteredPatch(
         mode: AnnotationEffectMode,
         baseImage: CGImage,

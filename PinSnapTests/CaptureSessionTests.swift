@@ -20,10 +20,12 @@ struct CaptureSessionTests {
         return image
     }
 
-    @Test("无有效选区时复制与贴图不结束会话，取消幂等且只回调一次")
+    @Test(
+        "Copy and pin do not finish session without selection; cancel is idempotent and calls back once"
+    )
     func finishValidationAndCancelIdempotency() throws {
         let screenFrame = CGRect(x: -1920, y: 0, width: 800, height: 600)
-        // 2x 图像：1600 x 1200
+        // 2x image: 1600 x 1200
         let image = try makeTestImage(width: 1600, height: 1200)
         let session = CaptureSession(screenFrame: screenFrame, image: image)
 
@@ -35,7 +37,7 @@ struct CaptureSessionTests {
         #expect(!session.isFinished)
         #expect(reasons.isEmpty)
 
-        // 写入 10pt x 10pt 的选区（2x 下即 20px x 20px）
+        // Set a 10pt x 10pt selection (20px x 20px at 2x)
         session.selectionView.selectionRect = CGRect(x: 100, y: 50, width: 10, height: 10)
         session.finish(reason: .copy)
         session.finish(reason: .cancel)
@@ -49,7 +51,7 @@ struct CaptureSessionTests {
         #expect(session.croppedImage()?.height == 20)
     }
 
-    @Test("首次布局工具栏先设置有效尺寸且不产生零高度约束状态")
+    @Test("First toolbar layout sets a valid size first and produces no zero-height constraint state")
     func toolbarInitialLayoutUsesNonZeroFrame() throws {
         let image = try makeTestImage(width: 800, height: 600)
         let view = SelectionView(image: image, screenSize: CGSize(width: 800, height: 600))
@@ -63,23 +65,23 @@ struct CaptureSessionTests {
         #expect(abs(view.toolbarView.frame.size.height - view.toolbarView.fittingSize.height) < 1)
     }
 
-    @Test("点击选区手柄外半边或 maxX/maxY 边缘时保持选区不被清空")
+    @Test("Clicking the outer half of a selection handle or the maxX/maxY edge keeps the selection intact")
     func handleMouseDownPrioritizesHandlesOverContains() throws {
         let image = try makeTestImage(width: 800, height: 600)
         let view = SelectionView(image: image, screenSize: CGSize(width: 800, height: 600))
         let original = CGRect(x: 100, y: 100, width: 200, height: 150)
 
-        // 手柄中心位于 minX (100)，外侧 2pt 仍在 hitRadius (6pt) 内。
+        // Handle center is at minX (100); the outer 2pt is still within hitRadius (6pt).
         view.selectionRect = original
         view.handleMouseDown(at: CGPoint(x: 98, y: 175))
         #expect(view.selectionRect == original)
 
-        // 右上角 (maxX, maxY) 在 CGRect.contains 中为 false，但仍应命中缩放手柄。
+        // The top-right corner (maxX, maxY) is false for CGRect.contains but should still hit the resize handle.
         view.selectionRect = original
         view.handleMouseDown(at: CGPoint(x: original.maxX, y: original.maxY))
         #expect(view.selectionRect == original)
 
-        // 远离选区及手柄的位置应进入新建选区并清空旧选区。
+        // A point away from the selection and handles should start a new selection and clear the old one.
         view.selectionRect = original
         view.handleMouseDown(at: CGPoint(x: 10, y: 10))
         #expect(view.selectionRect == .zero)

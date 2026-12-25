@@ -21,14 +21,14 @@ struct PasteboardAndRichTextTests {
         return try ImageExportEncoder.encode(image, format: .png)
     }
 
-    @Test("存在 file:// URL 且无 PNG 时跳过访达低分辨率 TIFF 图标误读")
+    @Test("When a file:// URL exists without PNG, skip misreading Finder's low-resolution TIFF icon")
     func skipsTIFFIconWhenFileURLPresent() {
         #expect(PasteboardService.shouldSkipTIFFForFileURL(hasPNGData: false, hasFileURL: true))
         #expect(!PasteboardService.shouldSkipTIFFForFileURL(hasPNGData: true, hasFileURL: true))
         #expect(!PasteboardService.shouldSkipTIFFForFileURL(hasPNGData: false, hasFileURL: false))
     }
 
-    @Test("外部图片文件拒绝符号链接、损坏文件与超大像素元数据")
+    @Test("External image files reject symlinks, corrupt files, and oversized pixel metadata")
     func externalImageFileSecurityLimits() async throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("pinsnap-ext-\(UUID().uuidString)", isDirectory: true)
@@ -42,13 +42,13 @@ struct PasteboardAndRichTextTests {
 
         let tooLarge = await PasteboardService.decodeExternalImageFile(at: pngURL, maxPixelCount: 100)
         #expect(tooLarge.image == nil)
-        #expect(tooLarge.failureMessage?.contains("过大") == true)
+        #expect(tooLarge.failureMessage?.contains(L10n.tr("pasteboard.error.tooLarge")) == true)
 
         let symlink = dir.appendingPathComponent("link.png")
         try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: pngURL)
         let symlinkResult = await PasteboardService.decodeExternalImageFile(at: symlink)
         #expect(symlinkResult.image == nil)
-        #expect(symlinkResult.failureMessage?.contains("符号链接") == true)
+        #expect(symlinkResult.failureMessage?.contains(L10n.tr("pasteboard.error.symlinkRejected")) == true)
 
         let corrupt = dir.appendingPathComponent("corrupt.png")
         try Data("not-a-valid-image".utf8).write(to: corrupt)
@@ -56,7 +56,7 @@ struct PasteboardAndRichTextTests {
         #expect(corruptResult.image == nil)
     }
 
-    @Test("白名单 HTML 解析彻底剥离 script/iframe/img/style，仅保留基础样式")
+    @Test("Allowlist HTML parsing strips script/iframe/img/style completely and keeps only basic styles")
     func htmlSanitizerStripsDangerousTags() throws {
         let html = """
         <div><b>Hello</b> <i style="color:#FF0000">World</i>
@@ -79,7 +79,7 @@ struct PasteboardAndRichTextTests {
         #expect(payload.runs.contains { $0.isMonospaced && $0.text.contains("x < y & z") })
     }
 
-    @Test("HTML 超长输入被安全截断并标记 isTruncated")
+    @Test("Oversized HTML input is safely truncated and marked isTruncated")
     func htmlSanitizerTruncatesOversizedOutput() throws {
         let longText = String(repeating: "A", count: RichTextSanitizer.maxRenderedCharacters + 500)
         let html = "<p><b>\(longText)</b></p>"
@@ -88,7 +88,7 @@ struct PasteboardAndRichTextTests {
         #expect(payload.plainText.count == RichTextSanitizer.maxRenderedCharacters)
     }
 
-    @Test("剪贴板读取隔离验证：HTML 富文本返回 .richText，颜色 HEX 优先于富文本")
+    @Test("Pasteboard read isolation: HTML rich text returns .richText and color HEX takes priority over rich text")
     func pasteboardRichTextAndColorPriority() async {
         let name = NSPasteboard.Name("io.github.solarisbytes.PinSnap.r7.\(UUID().uuidString)")
         let board = NSPasteboard(name: name)
@@ -101,7 +101,7 @@ struct PasteboardAndRichTextTests {
         if case let .richText(payload) = await service.readPinPayload() {
             #expect(payload.plainText == "Bold Text")
         } else {
-            Issue.record("期望解析为 .richText")
+            Issue.record("Expected parsing as .richText")
         }
 
         board.clearContents()
@@ -110,11 +110,11 @@ struct PasteboardAndRichTextTests {
         if case let .color(hex, _) = await service.readPinPayload() {
             #expect(hex == "#112233")
         } else {
-            Issue.record("颜色 HEX 应优先于富文本")
+            Issue.record("Color HEX should take priority over rich text")
         }
     }
 
-    @Test("嵌套 script 标签内容不泄漏，畸形闭合标签不污染后续样式栈")
+    @Test("Nested script tag content does not leak and malformed closing tags do not pollute later style stacks")
     func malformedHTMLStackAndNestedSkippedTags() throws {
         let html = "<div>Safe<script><script>alert(1)</script>evil()</script>After</div>"
         let payload = try #require(RichTextSanitizer.parseSafeHTML(Data(html.utf8)))
@@ -130,7 +130,7 @@ struct PasteboardAndRichTextTests {
         #expect(!twoRun.isItalic)
     }
 
-    @Test("外部图片解码拒绝非白名单格式（如 BMP），不受扩展名欺骗")
+    @Test("External image decoding rejects non-allowlisted formats such as BMP regardless of extension spoofing")
     func externalImageRejectsNonAllowlistedUTI() async throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("pinsnap-uti-\(UUID().uuidString)", isDirectory: true)

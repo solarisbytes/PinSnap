@@ -25,7 +25,7 @@ struct ExactSizeInputTests {
         return view
     }
 
-    @Test("精确尺寸输入条使用内联控件并预填当前像素尺寸，不创建模态窗口")
+    @Test("Exact size input bar uses inline controls, prefills current pixel size, and creates no modal window")
     func beginExactSizeInputPrefillsPixelValues() throws {
         let view = try makeView()
         view.toolbarView.isHidden = false
@@ -39,7 +39,7 @@ struct ExactSizeInputTests {
         #expect(view.window == nil)
     }
 
-    @Test("px 单位下提交精确尺寸按像素比例换算为选区尺寸并恢复工具栏")
+    @Test("Submitting exact size in px converts to selection size by pixel scale and restores the toolbar")
     func commitExactSizeInputAppliesPixelSize() throws {
         let view = try makeView()
         view.beginExactSizeInput()
@@ -51,14 +51,14 @@ struct ExactSizeInputTests {
         #expect(view.exactSizeEditorView == nil)
         #expect(!view.toolbarView.isHidden)
         let rect = try #require(view.selectionRect)
-        // 200x100 px 在 2x 缩放下对应 100x50 pt，选区中心保持不变
+        // 200x100 px at 2x scale corresponds to 100x50 pt, keeping the selection center unchanged
         #expect(abs(rect.width - 100) < 0.01)
         #expect(abs(rect.height - 50) < 0.01)
         #expect(abs(rect.midX - 85) < 0.01)
         #expect(abs(rect.midY - 70) < 0.01)
     }
 
-    @Test("pt 单位下输入条预填并应用 point 尺寸")
+    @Test("In pt units the input bar prefills and applies point dimensions")
     func exactSizeUsesPointUnitWhenSelected() throws {
         let view = try makeView()
         view.sizeUnit = .pt
@@ -76,7 +76,9 @@ struct ExactSizeInputTests {
         #expect(abs(rect.height - 90) < 0.01)
     }
 
-    @Test("非法尺寸不修改选区并保留输入条，取消后恢复原工具栏")
+    @Test(
+        "Invalid size leaves the selection unchanged and keeps the input bar; cancelling restores the original toolbar"
+    )
     func invalidInputKeepsEditorOpenAndCancelRestores() throws {
         let view = try makeView()
         view.beginExactSizeInput()
@@ -97,7 +99,7 @@ struct ExactSizeInputTests {
         #expect(view.selectionRect == CGRect(x: 60, y: 50, width: 50, height: 40))
     }
 
-    @Test("无有效选区时不打开输入条，cleanup 清理未关闭的输入条")
+    @Test("Input bar does not open without a valid selection and cleanup removes an unclosed bar")
     func cleanupAndMissingSelectionHandling() throws {
         let view = try makeView()
         view.selectionRect = nil

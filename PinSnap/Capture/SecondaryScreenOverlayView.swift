@@ -1,6 +1,7 @@
 import AppKit
 
-/// 副屏协同遮罩视图：渲染本屏画面与跨屏同步选区镂空，并将鼠标/键盘事件统一映射到主 `SelectionView` 坐标系。
+/// Secondary-screen overlay view: renders this screen's image with the cross-screen synchronized selection cutout, and
+/// maps mouse/keyboard events uniformly into the primary `SelectionView` coordinate system.
 @MainActor
 final class SecondaryScreenOverlayView: NSView {
     let tile: DisplayCaptureTile

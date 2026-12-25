@@ -32,7 +32,7 @@ struct PinManagementTests {
         return manager
     }
 
-    @Test("隐藏与显示全部贴图保持位置、缩放、旋转、翻转、透明度与穿透数完全不变")
+    @Test("Hiding and showing all pins preserves position, scale, rotation, flip, opacity, and click-through count")
     func hideAndShowPreservesAllPinState() throws {
         let manager = makeManager()
         let img = try makeTestImage()
@@ -58,7 +58,7 @@ struct PinManagementTests {
         manager.closeAll()
     }
 
-    @Test("缩略图模式往返恢复原尺寸与比例，且 hasBakedShadow 禁止双层阴影")
+    @Test("Thumbnail mode round-trip restores original size and ratio, and hasBakedShadow prevents double shadows")
     func thumbnailRoundTripAndBakedShadowGuard() throws {
         let manager = makeManager()
         let img = try makeTestImage(width: 200, height: 100)
@@ -98,7 +98,7 @@ struct PinManagementTests {
         manager.closeAll()
     }
 
-    @Test("关闭与彻底销毁区分明确，历史栈按数量上限淘汰并支持恢复")
+    @Test("Closing and destroying are clearly distinct; the history stack evicts by count limit and supports restore")
     func closeVsDestroyAndReopenHistory() throws {
         let manager = makeManager()
         let img = try makeTestImage(width: 20, height: 20)
@@ -122,7 +122,7 @@ struct PinManagementTests {
         manager.closeAll()
     }
 
-    @Test("replaceContent 替换贴图内容并重置方向/缩略图/bakedShadow")
+    @Test("replaceContent replaces pin content and resets orientation/thumbnail/bakedShadow")
     func replaceContentResetsTransientState() throws {
         let manager = makeManager()
         guard let screen = NSScreen.main ?? NSScreen.screens.first else {
@@ -145,7 +145,7 @@ struct PinManagementTests {
         if case let .text(value) = pin.content {
             #expect(value == "Replaced")
         } else {
-            Issue.record("期望替换后内容为文本")
+            Issue.record("Expected content to be text after replacement")
         }
         manager.closeAll()
     }

@@ -1,6 +1,7 @@
 import AppKit
 
-/// 独立浮动贴图二次标注工具栏面板（可吸附在极小尺寸贴图外侧并钳制在可见屏内）。
+/// Standalone floating pin re-annotation toolbar panel (can attach outside very small pins and is clamped within the
+/// visible screen).
 @MainActor
 final class PinAnnotationToolbarPanel: NSPanel {
     let toolbarView: ToolbarView

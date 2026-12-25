@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 import OSLog
 
-/// 滚动长截图启动参数（从静态选区会话无缝移交）。
+/// Scroll capture launch parameters (handed off seamlessly from the static selection session).
 struct ScrollCaptureRequest: Sendable {
     let displayID: CGDirectDisplayID
     let screenFrame: CGRect
@@ -123,8 +123,9 @@ actor ScrollStitchingWorker {
     }
 }
 
-/// 负责滚动长截图会话生命周期：短时帧采样、后台垂直拼接、实时预览与统一导出。
-/// 退出或完成后立即停止采集任务并释放全部帧缓冲。
+/// Owns the scroll capture session lifecycle: short-interval frame sampling, background vertical stitching, live
+/// preview, and unified export.
+/// Immediately stops capture tasks and releases all frame buffers on exit or completion.
 @MainActor
 final class ScrollCaptureCoordinator {
     let logger = Logger(

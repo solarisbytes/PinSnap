@@ -1,7 +1,8 @@
 import AppKit
 import CoreGraphics
 
-/// 截图标注与贴图二次标注共用的工具状态，避免两套编辑器各自维护样式并发生分叉。
+/// Tool state shared by screenshot annotation and pin re-annotation so the two editors do not diverge in style
+/// handling.
 struct AnnotationToolState: Equatable, Sendable {
     var tool: AnnotationTool
     var color: SRGBColor = .red

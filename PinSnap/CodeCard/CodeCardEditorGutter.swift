@@ -8,7 +8,8 @@ enum CodeGutterAction {
     case clear
 }
 
-/// 基于真实 UTF-16 换行边界（`\r\n` / `\n` / `\r`）计算行范围与索引，避免 CRLF 归一化导致选区偏移。
+/// Computes line ranges and indexes from real UTF-16 newline boundaries (`\r\n` / `\n` / `\r`) to avoid selection
+/// offsets caused by CRLF normalization.
 enum CodeLineRangeHelper {
     static func lineRanges(in text: NSString) -> [NSRange] {
         var ranges: [NSRange] = []

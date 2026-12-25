@@ -13,7 +13,8 @@ struct ScrollScrollbarMaskerTests {
     private func makeDocumentWithRightMargin(width: Int, height: Int, rightMargin: Int = 56) -> [UInt8] {
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         for row in 0 ..< height {
-            // 每 20 行绘制一条贯穿整宽的水平分割线，验证回填保留行背景/分割线颜色。
+            // Draw a full-width horizontal divider every 20 rows to verify backfill preserves row background/divider
+            // colors.
             let isDivider = (row % 20) == 0
             let bgR: UInt8 = isDivider ? 210 : (row % 40 < 20 ? 250 : 242)
             let bgG: UInt8 = isDivider ? 212 : (row % 40 < 20 ? 250 : 244)
@@ -136,7 +137,9 @@ struct ScrollScrollbarMaskerTests {
         return RGBPixel(red: pixel[0], green: pixel[1], blue: pixel[2])
     }
 
-    @Test("滚动时出现的悬浮滚动条经 2 帧确认后自动回填（含第 1 个滚动切片）")
+    @Test(
+        "Floating scrollbar during scrolling is confirmed after 2 frames and backfilled (including first slice)"
+    )
     func overlayScrollbarAppearingDuringScrollIsMasked() throws {
         let width = 400
         let frameHeight = 240
@@ -171,7 +174,9 @@ struct ScrollScrollbarMaskerTests {
         #expect(bodyPixel == RGBPixel(red: doc[bodyIdx], green: doc[bodyIdx + 1], blue: doc[bodyIdx + 2]))
     }
 
-    @Test("2x Retina 高视口（1600px）+ 短步长（40px）+ 短滑块（40px）+ 低对比度轨道仍能稳定检出并回填")
+    @Test(
+        "2x Retina 1600px viewport, 40px step, 40px thumb, low-contrast track still detects and backfills"
+    )
     func realisticRetinaViewportWithShortThumbAndFaintTrackIsMasked() throws {
         let width = 800
         let frameHeight = 1600
@@ -202,7 +207,9 @@ struct ScrollScrollbarMaskerTests {
         }
     }
 
-    @Test("首帧已存在且延迟确认的滚动条会回溯清除首帧与早期切片，且保留 Display P3 色彩空间")
+    @Test(
+        "Scrollbar from first frame confirmed later clears first frame and early slices, preserving P3"
+    )
     func delayedConfirmationRetroactivelyMasksBaseAndEarlySliceInP3() throws {
         let width = 320
         let frameHeight = 220
@@ -237,7 +244,9 @@ struct ScrollScrollbarMaskerTests {
         #expect(baseThumbArea == RGBPixel(red: doc[idx], green: doc[idx + 1], blue: doc[idx + 2]))
     }
 
-    @Test("单帧右侧动态徽章不锁定掩码且像素 100% 保留，不连续双带禁止合并")
+    @Test(
+        "Single-frame right badge does not lock mask and keeps 100% pixels; non-contiguous double bands are not merged"
+    )
     func singleFrameBadgeDoesNotLockAndDisjointBandsDoNotMerge() throws {
         let width = 400
         let frameHeight = 240
@@ -266,7 +275,7 @@ struct ScrollScrollbarMaskerTests {
         #expect(!ScrollScrollbarMasker.canMergeBands(350 ..< 375, 376 ..< 396))
     }
 
-    @Test("无滚动条且正文贴满右缘时不会误触发掩码")
+    @Test("No scrollbar and body content flush to the right edge does not falsely trigger masking")
     func fullWidthContentWithoutScrollbarIsNeverMasked() throws {
         let width = 400
         let frameHeight = 200

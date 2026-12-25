@@ -1,18 +1,18 @@
-## 变更内容
+## What Changed
 
-<!-- 简要说明做了什么、为什么这样做。 -->
+<!-- Briefly describe what changed and why. -->
 
-## 关联需求
+## Related Requirement
 
-<!-- 关联的 Issue / 需求背景，或说明本次仅修改工程基础设施。 -->
+<!-- Link the related issue/requirement context, or note that this only changes project infrastructure. -->
 
-## 验证
+## Verification
 
-- [ ] 已运行 `make verify`，结果通过。
-- [ ] 新增纯逻辑已添加测试；测试不弹真实权限框、不污染剪贴板。
-- [ ] 未提交生成工程、构建产物、证书或个人 Xcode 配置。
-- [ ] 需求或工程规范变化已同步到对应文档。
+- [ ] Ran `make verify` and it passed.
+- [ ] Added tests for new pure logic; tests do not trigger real permission dialogs or pollute the clipboard.
+- [ ] Did not commit generated project files, build artifacts, certificates, or personal Xcode configuration.
+- [ ] Synced requirement or engineering convention changes to the relevant docs.
 
-## 需人工真机验证
+## Manual Verification Needed
 
-<!-- 列出权限、多屏、窗口层级、快捷键等 CI 无法覆盖的项目；没有则写“无”。 -->
+<!-- List items CI cannot cover such as permissions, multi-display, window levels, and hotkeys; write "None" if not applicable. -->

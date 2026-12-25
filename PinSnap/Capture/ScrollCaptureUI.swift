@@ -1,6 +1,7 @@
 import AppKit
 
-/// 滚动长截图期间包裹目标区域的穿透指示框，不拦截底层滚动事件。
+/// Pass-through indicator frame around the target region during scroll capture; does not intercept underlying scroll
+/// events.
 @MainActor
 final class ScrollCaptureBorderWindow: NSWindow {
     override var canBecomeKey: Bool { false }
@@ -50,7 +51,8 @@ private final class ScrollBorderView: NSView {
     }
 }
 
-/// 滚动长截图实时预览与操作悬浮面板（选区旁显示，自动 clamp 在屏幕可视区域内）。
+/// Floating live preview and control panel for scroll capture (shown beside the selection and automatically clamped
+/// within the visible screen area).
 @MainActor
 final class ScrollPreviewPanel: NSPanel {
     override var canBecomeKey: Bool { true }

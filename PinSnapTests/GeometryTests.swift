@@ -5,7 +5,7 @@ import Testing
 struct GeometryTests {
     private let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
 
-    @Test("任意方向拖拽生成的选区均规范化为正宽高原点矩形且不越界")
+    @Test("Selections dragged in any direction normalize to positive-size origin rectangles within bounds")
     func makeRectNormalizesDirectionAndBounds() {
         let start = CGPoint(x: 300, y: 400)
         let end = CGPoint(x: 100, y: 200)
@@ -30,7 +30,7 @@ struct GeometryTests {
         #expect(outside == bounds)
     }
 
-    @Test("移动选区不会超出当前屏幕")
+    @Test("Moving a selection never leaves the current screen")
     func moveClampedToBounds() {
         let rect = CGRect(x: 100, y: 100, width: 200, height: 150)
         let movedLeft = SelectionGeometry.move(rect: rect, proposedOrigin: CGPoint(x: -50, y: 50), in: bounds)
@@ -40,7 +40,7 @@ struct GeometryTests {
         #expect(movedTopRight.maxY == bounds.maxY)
     }
 
-    @Test("手柄缩放遵守最小尺寸与边界限制")
+    @Test("Handle resizing respects minimum size and boundary limits")
     func resizeHandlesRespectMinimumAndBounds() {
         let rect = CGRect(x: 100, y: 100, width: 200, height: 200)
         let minSize = CGSize(width: 20, height: 20)
@@ -52,9 +52,10 @@ struct GeometryTests {
             in: bounds,
             minSize: minSize
         )
-        #expect(draggedLeftTooFar.minX == 280) // maxX(300) - minSize(20)，左边界拖过右边界时停在最小宽度
+        #expect(draggedLeftTooFar
+            .minX == 280) // maxX(300) - minSize(20); dragging the left edge past the right stops at minimum width
         #expect(draggedLeftTooFar.width == 20)
-        #expect(draggedLeftTooFar.maxY == 800) // clamp 到屏幕顶边
+        #expect(draggedLeftTooFar.maxY == 800) // Clamped to the screen's top edge
 
         let bottomRight = SelectionGeometry.resize(
             rect: rect,
@@ -68,7 +69,7 @@ struct GeometryTests {
         #expect(bottomRight.minX == 100)
     }
 
-    @Test("尺寸标签靠近屏幕顶部时翻到选区下方且不超出可视区域")
+    @Test("Size label flips below the selection near the top of the screen and stays within the visible area")
     func labelPlacementAvoidsEdges() {
         let labelSize = CGSize(width: 90, height: 22)
         let topSelection = CGRect(x: 10, y: 770, width: 120, height: 20)
@@ -85,25 +86,27 @@ struct GeometryTests {
         #expect(cornerLabel.maxY <= bounds.maxY)
     }
 
-    @Test("手柄命中测试支持四角与四条整边，且与选区内部命中互不混淆")
+    @Test("Handle hit testing supports four corners and all four edges without confusion with interior hits")
     func handleHitTesting() {
         let rect = CGRect(x: 100, y: 100, width: 200, height: 200)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 300, y: 300), in: rect) == .topRight)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 100, y: 200), in: rect) == .left)
-        // 非边中点的整边位置也应命中
+        // Positions on an edge away from its midpoint should also hit
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 140, y: 300), in: rect) == .top)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 260, y: 100), in: rect) == .bottom)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 100, y: 140), in: rect) == .left)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 300, y: 260), in: rect) == .right)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 200, y: 200), in: rect) == nil)
-        // 小选区内部中心仍可拖动，不会被边框 hitRadius 吞掉
+        // The center of a small selection remains draggable and is not swallowed by the border hitRadius
         let tinySquare = CGRect(x: 100, y: 100, width: 10, height: 10)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 105, y: 105), in: tinySquare) == nil)
         let thinStrip = CGRect(x: 100, y: 100, width: 200, height: 10)
         #expect(SelectionGeometry.hitTestHandle(at: CGPoint(x: 200, y: 105), in: thinStrip) == nil)
     }
 
-    @Test("比例锁定缩放保持长宽比且不越界，精确尺寸调整保持中心并钳制")
+    @Test(
+        "Aspect-locked resizing preserves aspect ratio within bounds; exact-size adjustment keeps the center and clamps"
+    )
     func aspectRatioResizeAndExactSize() {
         let rect = CGRect(x: 200, y: 200, width: 200, height: 200)
         let minSize = CGSize(width: 20, height: 20)
@@ -143,7 +146,9 @@ struct GeometryTests {
         #expect(exact.maxY == bounds.maxY)
     }
 
-    @Test("比例锁定拖过锚点时钳制为最小尺寸而非反向弹开，精确尺寸支持像素网格对齐")
+    @Test(
+        "Aspect-locked drag past anchor clamps to minimum size instead of flipping; exact size aligns to pixel grid"
+    )
     func aspectRatioDragPastAnchorAndPixelSnap() {
         let rect = CGRect(x: 200, y: 200, width: 200, height: 200)
         let minSize = CGSize(width: 20, height: 20)
@@ -193,7 +198,7 @@ struct GeometryTests {
         #expect(tinyClamped.height == 2)
     }
 
-    @Test("adjustEdge 支持四方向扩缩并严格钳制在屏幕边界与最小尺寸内")
+    @Test("adjustEdge expands and shrinks in all four directions and clamps strictly to screen bounds and minimum size")
     func adjustEdgeBoundsAndMinSize() {
         let initial = CGRect(x: 100, y: 100, width: 200, height: 150)
         let step = CGSize(width: 10, height: 5)
@@ -241,7 +246,7 @@ struct GeometryTests {
         #expect(shrinkDownClamped.maxY == 122)
     }
 
-    @Test("Shift 约束支持正方形四象限与直线/箭头 45° 吸附及边界截断")
+    @Test("Shift constraints support squares in all quadrants, 45° line/arrow snapping, and boundary truncation")
     func shiftConstraintsForShapesAndLines() {
         let start = CGPoint(x: 200, y: 200)
         let sqNE = SelectionGeometry.constrainedRect(

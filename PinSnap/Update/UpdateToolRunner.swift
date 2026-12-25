@@ -6,7 +6,8 @@ nonisolated enum UpdateToolRunError: Error, Equatable {
     case launchFailed
 }
 
-/// 在固定绝对路径工具超时或父任务取消时直接结束子进程；状态仅在 NSLock 内修改，continuation 最多恢复一次。
+/// Terminates the child process when a fixed-absolute-path tool times out or the parent task is canceled; state is
+/// modified only under NSLock and the continuation resumes at most once.
 private final nonisolated class ToolRunState: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?

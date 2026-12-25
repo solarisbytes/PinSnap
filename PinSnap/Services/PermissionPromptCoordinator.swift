@@ -6,7 +6,8 @@ enum PermissionDeniedAction: Equatable {
     case showGuideAlert
 }
 
-/// 统一管理屏幕录制未授权时的弹窗状态机，避免首次连按快捷键叠加系统框与引导框。
+/// Manages the dialog state machine when screen recording is unauthorized, avoiding stacked system and guidance dialogs
+/// from rapid initial shortcut presses.
 final class PermissionPromptCoordinator {
     static let hasRequestedKey = "permission.hasRequestedScreenCaptureAccess"
 

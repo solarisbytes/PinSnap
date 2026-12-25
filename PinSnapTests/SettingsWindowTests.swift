@@ -16,13 +16,15 @@ struct SettingsWindowTests {
         func openLoginItemsSettings() {}
     }
 
-    @Test("新增 4 个可选全局热键默认 nil、兼容旧配置且参与冲突检测")
+    @Test(
+        "Four new optional global hotkeys default nil, stay compatible with old configs, and detect conflicts"
+    )
     func optionalHotKeyActionsDefaultsAndConflicts() throws {
         let suiteName = "PinSnapTests.OptionalHotKeys.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        // 模拟旧版本已保存配置
+        // Simulate configuration saved by an older version
         defaults.set(Int(kVK_F2), forKey: "shortcut.capture.keyCode")
         defaults.set(0, forKey: "shortcut.capture.modifiers")
         let store = ShortcutStore(defaults: defaults)
@@ -47,7 +49,7 @@ struct SettingsWindowTests {
         #expect(conflict?.1 == .delayedCapture)
     }
 
-    @Test("多 Tab 偏好设置窗口支持加载、保存与恢复默认")
+    @Test("Multi-tab settings window supports loading, saving, and resetting defaults")
     func multiTabSettingsWindowSaveAndReset() throws {
         let suiteName = "PinSnapTests.SettingsWindow.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -82,18 +84,23 @@ struct SettingsWindowTests {
             }
         )
 
-        let saveButton = try #require(findButton(titled: "保存", in: controller.window?.contentView))
+        let saveButton = try #require(findButton(
+            titled: L10n.tr("settings.button.save"),
+            in: controller.window?.contentView
+        ))
         saveButton.performClick(nil)
         #expect(applied == initial)
 
-        let resetButton = try #require(findButton(titled: "恢复默认", in: controller.window?.contentView))
+        let resetButton = try #require(findButton(
+            titled: L10n.tr("settings.button.reset"),
+            in: controller.window?.contentView
+        ))
         resetButton.performClick(nil)
         saveButton.performClick(nil)
         #expect(applied?.delayedCaptureSeconds == 3)
         #expect(applied?.defaultPinShadowEnabled == true)
         #expect(applied?.magnifierEnabled == true)
-        #expect(applied?.windowSnappingEnabled == false)
-        #expect(applied?.autoCheckUpdatesEnabled == true)
+        #expect(applied?.windowSnappingEnabled == false); #expect(applied?.autoCheckUpdatesEnabled == true)
         #expect(applied?.copyAsFileEnabled == false)
         #expect(applied?.savePreferences.defaultFormat == .png)
         #expect(applied?.savePreferences.autoSaveEnabled == false)
@@ -108,7 +115,7 @@ struct SettingsWindowTests {
         return nil
     }
 
-    @Test("应用偏好 store 统一读取旧键、保存并钳制非法延时秒数")
+    @Test("App preferences store reads legacy keys uniformly, saves, and clamps invalid delay seconds")
     func appPreferencesStoreReadsLegacyKeysAndClamps() throws {
         let suiteName = "PinSnapTests.AppPreferences.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

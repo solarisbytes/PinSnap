@@ -6,7 +6,8 @@ enum DelayedCaptureState: Equatable, Sendable {
     case countingDown(remaining: Int, total: Int)
 }
 
-/// R16 延时截图控制器：倒计时浮层忽略鼠标事件、不抢焦点，且向截图服务提供排除窗口号。
+/// R16 delayed capture controller: the countdown overlay ignores mouse events, does not steal focus, and provides
+/// excluded window numbers to the capture service.
 @MainActor
 final class DelayedCaptureController {
     private(set) var state: DelayedCaptureState = .idle {

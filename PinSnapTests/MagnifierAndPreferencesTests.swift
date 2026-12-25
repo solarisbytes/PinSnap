@@ -33,9 +33,11 @@ struct MagnifierAndPreferencesTests {
         return try #require(ctx.makeImage())
     }
 
-    @Test("MagnifierSampling 支持 2x Retina 单物理像素步进并钳制边界不累积超调")
+    @Test(
+        "MagnifierSampling supports 2x Retina single-pixel steps and clamps boundaries without overshoot"
+    )
     func retinaPixelNudgeAndClamp() {
-        // 8x8 px 显示在 4x4 pt（2x Retina）
+        // 8x8 px displayed in 4x4 pt (2x Retina)
         let base = MagnifierSampling.resolveSample(
             cursorLocalPoint: CGPoint(x: 0.1, y: 3.9),
             offsetX: 0,
@@ -66,7 +68,9 @@ struct MagnifierAndPreferencesTests {
         #expect(overEdge.effectiveOffsetX == 0 && overEdge.effectiveOffsetY == 7)
     }
 
-    @Test("SelectionView 支持 Shift+C 切格式、WASD 单物理像素微调及 C 复制结果严格一致")
+    @Test(
+        "SelectionView supports Shift+C cycling, WASD single-pixel nudge, and exact C copy results"
+    )
     func selectionViewColorFormatAndWASDConsistency() throws {
         let suite = "PinSnapTests.ColorPrefs.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -92,7 +96,7 @@ struct MagnifierAndPreferencesTests {
         #expect(store.load().colorFormat == .hexLower)
         #expect(view.magnifierView.colorFormat == .hexLower)
 
-        // WASD 向右 1 物理像素，向下 1 物理像素 -> (1, 1)
+        // WASD right 1 physical pixel, down 1 physical pixel -> (1, 1)
         view.nudgeMagnifier(dx: 1, dy: 0)
         view.nudgeMagnifier(dx: 0, dy: 1)
         #expect(view.magnifierView.samplePixelX == 1)
@@ -104,7 +108,7 @@ struct MagnifierAndPreferencesTests {
         #expect(picked.last == view.magnifierView.currentFormattedColor)
     }
 
-    @Test("CapturePreferencesStore 持久化、容错与恢复默认保留取色格式")
+    @Test("CapturePreferencesStore persists, tolerates invalid values, and resetting defaults preserves color format")
     func preferencesPersistenceValidationAndReset() throws {
         let suite = "PinSnapTests.CapturePrefs.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -132,7 +136,7 @@ struct MagnifierAndPreferencesTests {
 
         #expect(store.load() == custom)
 
-        // 非法值安全回退/钳制
+        // Invalid values safely fall back or clamp
         defaults.set("invalid", forKey: "capture.colorFormat")
         defaults.set(-10.0, forKey: "annotation.defaultLineWidth")
         defaults.set(99.0, forKey: "annotation.defaultOpacity")
@@ -177,7 +181,9 @@ struct MagnifierReplayAndLayoutTests {
         return try #require(ctx.makeImage())
     }
 
-    @Test("进入、切换与退出历史回放不移动鼠标时，放大镜读数与目标图像立即同步")
+    @Test(
+        "Magnifier readout and target image sync immediately on history replay enter/switch/exit without mouse movement"
+    )
     func magnifierRefreshesAcrossHistoryReplayTransitions() throws {
         let greenLive = try makeSolidImage(red: 0, green: 255, blue: 0)
         let redHistory = try makeSolidImage(red: 255, green: 0, blue: 0)
@@ -200,7 +206,7 @@ struct MagnifierReplayAndLayoutTests {
             magnifierEnabled: true,
             historyStore: historyStore
         )
-        // 原本隐藏的放大镜在回放切换后保持隐藏
+        // A previously hidden magnifier stays hidden after switching history replay
         view.stepHistoryBackward()
         #expect(view.magnifierView.isHidden)
         view.stepHistoryForward()
@@ -210,19 +216,21 @@ struct MagnifierReplayAndLayoutTests {
         #expect(!view.magnifierView.isHidden)
         #expect(view.magnifierView.currentFormattedColor == "#00FF00")
 
-        view.stepHistoryBackward() // 最新：蓝
+        view.stepHistoryBackward() // Newest: blue
         #expect(view.magnifierView.currentFormattedColor == "#0000FF")
-        view.stepHistoryBackward() // 更早：红
+        view.stepHistoryBackward() // Older: red
         #expect(view.magnifierView.currentFormattedColor == "#FF0000")
-        view.stepHistoryForward() // 回到蓝
+        view.stepHistoryForward() // Back to blue
         #expect(view.magnifierView.currentFormattedColor == "#0000FF")
-        view.stepHistoryForward() // 退出回放，回到实时绿
+        view.stepHistoryForward() // Exit replay, back to live green
         #expect(!view.isReplayingHistory)
         #expect(view.magnifierView.currentFormattedColor == "#00FF00")
         #expect(!view.magnifierView.isHidden)
     }
 
-    @Test("历史回放临时导出样式不被回放期间的取色格式或单位切换写入全局偏好")
+    @Test(
+        "Temporary export style in history replay is not written to global prefs when changing format or unit"
+    )
     func replayDoesNotPollutePersistedExportStylePreference() throws {
         let suite = "PinSnapTests.ReplayPrefs.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -260,7 +268,9 @@ struct MagnifierReplayAndLayoutTests {
         #expect(!prefsStore.load().exportStyleEnabled)
     }
 
-    @Test("取消标注选中或切换工具后，填充模式工具栏显示与新绘制标注一致")
+    @Test(
+        "After deselecting an annotation or switching tools, fill mode toolbar display matches newly drawn annotations"
+    )
     func shapeFillToolbarStateMatchesNewAnnotation() throws {
         let view = try SelectionView(
             image: makeSolidImage(red: 255, green: 255, blue: 255),
@@ -300,7 +310,7 @@ struct MagnifierReplayAndLayoutTests {
         #expect(draft?.isFilled == view.toolbarView.isShapeFilled)
     }
 
-    @Test("有选区时 WASD 提示关闭，按 W 键给出轻提示且不改变采样偏移")
+    @Test("WASD hint is off with a selection; pressing W shows a brief hint without changing sampling offset")
     func wasdWithSelectionShowsHintWithoutNudging() throws {
         let view = try SelectionView(
             image: makeSolidImage(red: 255, green: 255, blue: 255),
@@ -327,7 +337,7 @@ struct MagnifierReplayAndLayoutTests {
         #expect(view.magnifierPixelOffsetX == 0)
     }
 
-    @Test("放大镜所有颜色格式最长读数与提示文案均不超出面板边界")
+    @Test("Longest readout and hint text for every magnifier color format stay within panel bounds")
     func magnifierPrimaryReadoutFitsPanelForAllFormats() throws {
         let colors: [SRGBColor] = [
             SRGBColor(red: 0, green: 1, blue: 0), // HSL(120°, 100%, 50%)
@@ -348,7 +358,7 @@ struct MagnifierReplayAndLayoutTests {
                 magnifier.colorFormat = format
                 let width = (magnifier.currentFormattedColor as NSString)
                     .size(withAttributes: [.font: MagnifierView.primaryReadoutFont]).width
-                #expect(31 + width <= innerRightEdge, "\(format) 读数超宽：\(magnifier.currentFormattedColor)")
+                #expect(31 + width <= innerRightEdge, "\(format) readout too wide: \(magnifier.currentFormattedColor)")
             }
         }
         let blackImage = try makeSolidImage(red: 0, green: 0, blue: 0)

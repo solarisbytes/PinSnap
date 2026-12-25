@@ -70,7 +70,9 @@ struct WorkflowRegressionTests {
         }
     }
 
-    @Test("快捷保存重入被拦截，取消截图会话会取消写盘且不落地迟到结果")
+    @Test(
+        "Quick-save re-entry is blocked; cancelling the capture session cancels disk writes and discards late results"
+    )
     func quickSaveReentryAndSessionCancellation() async throws {
         let pinManager = PinManager()
         pinManager.ordersWindowsFront = false
@@ -126,7 +128,7 @@ struct WorkflowRegressionTests {
         #expect(!statuses.contains { $0.contains("late-quick") })
     }
 
-    @Test("新增可选热键注册失败时 HotKeyManager 完整回滚到原快捷键集合")
+    @Test("When a new optional hotkey fails to register, HotKeyManager fully rolls back to the original shortcut set")
     func hotKeyRollbackIncludesOptionalActions() {
         let manager = HotKeyManager()
         var registered: [HotKeyAction: HotKeyShortcut] = [:]
@@ -162,7 +164,9 @@ struct WorkflowRegressionTests {
         #expect(registered == original)
     }
 
-    @Test("缩略图保持极端宽高比、关闭历史保留穿透状态且重复关闭不重复入栈")
+    @Test(
+        "Thumbnails keep extreme aspect ratios, close history keeps click-through, closes do not duplicate"
+    )
     func pinGeometryAndHistoryStateBoundaries() throws {
         let manager = PinManager()
         manager.ordersWindowsFront = false
@@ -205,7 +209,9 @@ struct WorkflowRegressionTests {
         #expect(manager.activeAnnotationSession == nil)
     }
 
-    @Test("二次标注默认把焦点交给画布，文本编辑中 ⌘Z 路由给文本撤销而非画布撤销")
+    @Test(
+        "Re-annotation focuses canvas by default; ⌘Z in text editing routes to text undo, not canvas undo"
+    )
     func annotationFocusAndTextUndoRouting() throws {
         let manager = PinManager()
         manager.ordersWindowsFront = false
@@ -246,7 +252,9 @@ struct WorkflowRegressionTests {
         #expect(flag.count == 1)
     }
 
-    @Test("未显示的提示浮层不贡献排除窗口号，目录选择未保存前不改写授权")
+    @Test(
+        "Hidden hint overlays add no excluded window numbers; directory selection does not rewrite auth before save"
+    )
     func hiddenToastAndStagedDirectoryBookmark() throws {
         let statusBar = StatusBarController()
         defer { NSStatusBar.system.removeStatusItem(statusBar.statusItem) }
@@ -282,12 +290,15 @@ struct WorkflowRegressionTests {
         let content = controller.saveTabView
         content.layoutSubtreeIfNeeded()
 
-        let chooseButton = try #require(findButton(title: "选择目录…", in: content))
+        let chooseButton = try #require(findButton(title: L10n.tr("settings.save.chooseDirectory"), in: content))
         chooseButton.performClick(nil)
         #expect(defaults.data(forKey: "save.defaultDirectoryBookmark") == originalBookmark)
         #expect(store.load().defaultDirectoryDisplayPath == dirA.path)
 
-        let saveButton = try #require(findButton(title: "保存", in: controller.window?.contentView))
+        let saveButton = try #require(findButton(
+            title: L10n.tr("settings.button.save"),
+            in: controller.window?.contentView
+        ))
         saveButton.performClick(nil)
         #expect(appliedSnapshot?.defaultDirectoryChange == .set(dirB))
         #expect(defaults.data(forKey: "save.defaultDirectoryBookmark") == originalBookmark)

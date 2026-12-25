@@ -7,7 +7,7 @@ struct PerformanceSignpostTests {
         case expected
     }
 
-    @Test("同步测量返回业务结果")
+    @Test("Synchronous measurement returns the business result")
     func measureReturnsValue() {
         let result = PerformanceSignpost.measure("UnitTestSyncValue") {
             21 * 2
@@ -16,21 +16,21 @@ struct PerformanceSignpostTests {
         #expect(result == 42)
     }
 
-    @Test("同步操作抛错时仍结束测量并原样抛出")
+    @Test("Synchronous operation errors still end measurement and rethrow unchanged")
     func measurePropagatesThrownError() {
         do {
             _ = try PerformanceSignpost.measure("UnitTestSyncError") {
                 throw TestError.expected
             }
-            Issue.record("预期操作抛出 TestError.expected")
+            Issue.record("Expected operation to throw TestError.expected")
         } catch let error as TestError {
             #expect(error == .expected)
         } catch {
-            Issue.record("抛出了非预期错误：\(error)")
+            Issue.record("Threw an unexpected error: \(error)")
         }
     }
 
-    @Test("异步测量返回业务结果")
+    @Test("Asynchronous measurement returns the business result")
     func measureAsyncReturnsValue() async {
         let result = await PerformanceSignpost.measureAsync("UnitTestAsyncValue") {
             await Task.yield()

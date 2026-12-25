@@ -22,7 +22,7 @@ final class HotKeyManager {
     private var currentShortcuts: [HotKeyAction: HotKeyShortcut] = [:]
     private(set) var lastUpdateRolledBackCleanly = true
 
-    /// 测试注入注册表；生产环境为 nil 时使用 Carbon RegisterEventHotKey。
+    /// Test-injected registry; when nil in production, uses Carbon RegisterEventHotKey.
     var registerShortcutsOverride: (([HotKeyAction: HotKeyShortcut]) -> [String])?
     var unregisterHotKeysOverride: (() -> Void)?
     private var temporaryEscapeRef: EventHotKeyRef?
@@ -49,7 +49,8 @@ final class HotKeyManager {
         manager.handleHotKey(actionID: actionID)
     }
 
-    /// 启动事件监听并注册全部动作快捷键；返回注册失败的快捷键描述，便于上层提示冲突。
+    /// Starts event monitoring and registers all action shortcuts; returns descriptions of failed shortcuts so callers
+    /// can report conflicts.
     @discardableResult
     func start(shortcuts: [HotKeyAction: HotKeyShortcut]) -> [String] {
         unregisterHotKeys()
@@ -64,13 +65,14 @@ final class HotKeyManager {
         return register(shortcuts: shortcuts)
     }
 
-    /// 录制快捷键期间临时注销全局热键，防止现有快捷键拦截按键。
+    /// Temporarily unregisters global hotkeys while recording a shortcut so existing shortcuts do not intercept keys.
     func suspend() {
         unregisterTemporaryEscape()
         unregisterHotKeys()
     }
 
-    /// 延时截图期间临时占用 Esc（Carbon 热键无需 Accessibility），用于跨应用取消倒计时。
+    /// Temporarily claims Esc during delayed capture (Carbon hotkeys do not need Accessibility) to cancel the countdown
+    /// across apps.
     func registerTemporaryEscape(onEscape: @escaping () -> Void) -> Bool {
         unregisterTemporaryEscape()
         guard installEventHandlerIfNeeded() else { return false }
@@ -100,7 +102,8 @@ final class HotKeyManager {
         onTemporaryEscape = nil
     }
 
-    /// 注销旧热键后注册新热键；`rollbackOnFailure` 为 true 时失败不残留半注册状态。
+    /// Unregisters old hotkeys then registers new ones; when `rollbackOnFailure` is true, failures leave no partially
+    /// registered state.
     @discardableResult
     func update(shortcuts: [HotKeyAction: HotKeyShortcut], rollbackOnFailure: Bool = true) -> [String] {
         lastUpdateRolledBackCleanly = true
@@ -252,7 +255,8 @@ private func hotKeyEventCallback(
     guard status == noErr else { return status }
     guard hotKeyID.signature == 0x5053_4E50 else { return OSStatus(eventNotHandledErr) }
 
-    // Carbon 应用事件处理器固定在主线程调用；以整数令牌跨闭包传递，通过弱引用表分发避免悬空指针。
+    // Carbon app event handlers are always called on the main thread; pass integer tokens across closures and dispatch
+    // via a weak-reference table to avoid dangling pointers.
     let token = UInt(bitPattern: userData)
     MainActor.assumeIsolated {
         HotKeyManager.dispatch(token: token, actionID: hotKeyID.id)

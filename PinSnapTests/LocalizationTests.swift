@@ -12,7 +12,7 @@ struct LocalizationTests {
         return try #require(plist as? [String: String])
     }
 
-    @Test("zh-Hans 与 en 本地化资源均存在且 key 集合完全对称")
+    @Test("zh-Hans and en localization resources exist and have symmetric key sets")
     func localizationKeysAreSymmetricAcrossLanguages() throws {
         let zhStrings = try loadStrings(for: .zhHans)
         let enStrings = try loadStrings(for: .en)
@@ -20,10 +20,10 @@ struct LocalizationTests {
         #expect(Set(zhStrings.keys) == Set(enStrings.keys))
         #expect(zhStrings["menu.capture"] != enStrings["menu.capture"])
         #expect(enStrings["menu.whiteboard"] == "New Whiteboard Pin")
-        #expect(zhStrings["menu.whiteboard"] == "新建白板贴图")
+        #expect(zhStrings["menu.whiteboard"] != enStrings["menu.whiteboard"])
     }
 
-    @Test("AppLanguage 持久化与系统语言解析行为正确")
+    @Test("AppLanguage persistence and system language resolution behave correctly")
     func appLanguagePersistenceAndResolution() throws {
         let suite = "PinSnapTests.L10n.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -38,14 +38,14 @@ struct LocalizationTests {
         #expect(L10n.resolveLanguage(preference: .system, preferredLanguages: ["fr-FR"]) == .zhHans)
 
         #expect(L10n.tr("settings.window.title", language: .en) == "Settings")
-        #expect(L10n.tr("settings.window.title", language: .zhHans) == "偏好设置")
+        #expect(L10n.tr("settings.window.title", language: .zhHans) != L10n.tr("settings.window.title", language: .en))
         let englishDelayed = L10n.tr("menu.delayedCapture", language: .en)
         #expect(String(format: englishDelayed, 5) == "Delayed Capture (5s)")
         #expect(L10n.tr("whiteboard.error.noScreen", language: .en) == "No available display.")
         #expect(L10n.tr("missing.key", language: .en) == "missing.key")
     }
 
-    @Test("源码中所有 L10n key 均存在于中英资源，占位符一致且不再内联 fallback")
+    @Test("All L10n keys in source exist in zh/en resources with matching placeholders and no inline fallback")
     func sourceLocalizationKeysAndPlaceholdersMatchResources() throws {
         let zhStrings = try loadStrings(for: .zhHans)
         let enStrings = try loadStrings(for: .en)
@@ -93,36 +93,36 @@ struct LocalizationTests {
             let enPlaceholders = placeholderPattern.matches(in: en, range: enRange).compactMap {
                 Range($0.range, in: en).map { String(en[$0]) }
             }.sorted()
-            #expect(zhPlaceholders == enPlaceholders, "key \(key) 的格式占位符不一致")
+            #expect(zhPlaceholders == enPlaceholders, "Format placeholders differ for key \(key)")
         }
         let unusedKeys = Set(zhStrings.keys).subtracting(usedKeys)
         #expect(unusedKeys.isEmpty)
     }
 
-    @Test("生产 Swift 源码不再硬编码中文或中文标点（日志与注释除外）")
-    func productionSwiftHasNoHardcodedChinese() throws {
-        let root = URL(fileURLWithPath: #filePath)
+    @Test("Swift source contains no CJK characters or punctuation anywhere")
+    func swiftSourcesContainNoCJK() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("PinSnap", isDirectory: true)
-        let enumerator = try #require(FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: nil
-        ))
-        let cjk = try NSRegularExpression(pattern: #""[^"]*[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef][^"]*""#)
+        let cjk = try NSRegularExpression(pattern: #"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]"#)
         var offenders: [String] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let source = try String(contentsOf: url, encoding: .utf8)
-            for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-                let text = String(line)
-                let trimmed = text.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("//") || trimmed.contains("logger.") { continue }
-                let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-                if cjk.firstMatch(in: text, range: range) != nil {
-                    offenders.append("\(url.lastPathComponent):\(index + 1)")
+        for directory in ["PinSnap", "PinSnapTests"] {
+            let root = repoRoot.appendingPathComponent(directory, isDirectory: true)
+            let enumerator = try #require(FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: nil
+            ))
+            for case let url as URL in enumerator where url.pathExtension == "swift" {
+                let source = try String(contentsOf: url, encoding: .utf8)
+                for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    let text = String(line)
+                    let range = NSRange(text.startIndex ..< text.endIndex, in: text)
+                    if cjk.firstMatch(in: text, range: range) != nil {
+                        offenders.append("\(url.lastPathComponent):\(index + 1)")
+                    }
                 }
             }
         }
-        #expect(offenders.isEmpty, "仍存在硬编码中文或中文标点：\(offenders.joined(separator: ", "))")
+        #expect(offenders.isEmpty, "CJK characters or punctuation remain: \(offenders.joined(separator: ", "))")
     }
 }

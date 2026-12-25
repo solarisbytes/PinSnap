@@ -26,9 +26,11 @@ struct CaptureHistoryTests {
         return try #require(ctx.makeImage())
     }
 
-    @Test("CaptureHistoryStore 按条数上限、字节预算 FIFO 淘汰，拒绝超预算单条并支持 clear")
+    @Test(
+        "CaptureHistoryStore evicts FIFO by entry limit and byte budget, rejects oversized entries, and supports clear"
+    )
     func storeEvictionAndBudget() throws {
-        // 每张 10x10 RGBA = 400 bytes
+        // Each 10x10 RGBA image = 400 bytes
         let img1 = try makeSolidImage(width: 10, height: 10, red: 10)
         let img2 = try makeSolidImage(width: 10, height: 10, red: 20)
         let img3 = try makeSolidImage(width: 10, height: 10, red: 30)
@@ -66,7 +68,9 @@ struct CaptureHistoryTests {
         #expect(byteStore.totalBytes == 0)
     }
 
-    @Test("CaptureHistoryLayout 在容器足够时保持原尺寸并钳制原点，超限时等比缩放居中")
+    @Test(
+        "CaptureHistoryLayout keeps size and clamps origin when fitting; scales and centers when oversized"
+    )
     func replayRectLayout() {
         let container = CGRect(x: 0, y: 0, width: 400, height: 300)
         let fit = CaptureHistoryLayout.replayRect(
@@ -85,7 +89,9 @@ struct CaptureHistoryTests {
         #expect(abs(scaled.midY - 150) < 0.001)
     }
 
-    @Test("回放态支持 ,/. 切换与返回草稿、禁止向外扩选，且导出不污染 lastRegion")
+    @Test(
+        "Replay supports ,/. switching and draft return, blocks expanding selection, and export keeps lastRegion clean"
+    )
     func replayFlowAndLastRegionProtection() throws {
         let historyStore = CaptureHistoryStore()
         let img1 = try makeSolidImage(width: 80, height: 60, red: 200)
@@ -112,32 +118,32 @@ struct CaptureHistoryTests {
         let view = session.selectionView
         view.selectionRect = CGRect(x: 10, y: 10, width: 50, height: 50)
 
-        // 按 , 进入最新一条历史 (entry2)
+        // Press , to enter the newest history entry (entry2)
         view.stepHistoryBackward()
         #expect(view.isReplayingHistory)
         #expect(view.replayState?.entry.id == entry2.id)
         #expect(view.selectionRect == CGRect(x: 50, y: 40, width: 60, height: 40))
 
-        // 禁止在历史裁剪图外起新选区
+        // Forbid starting a new selection outside the cropped history image
         view.beginNewSelection(at: CGPoint(x: 5, y: 5))
         #expect(view.dragMode == nil)
         #expect(view.selectionRect == CGRect(x: 50, y: 40, width: 60, height: 40))
 
-        // 再按 , 切换到 entry1，且相对标注已还原到屏幕坐标
+        // Press , again to switch to entry1, with relative annotations restored to screen coordinates
         view.stepHistoryBackward()
         #expect(view.replayState?.entry.id == entry1.id)
         #expect(view.annotations.count == 1)
         if case let .rectangle(rect) = view.annotations[0].kind {
             #expect(rect == CGRect(x: 25, y: 25, width: 20, height: 10))
         } else {
-            Issue.record("期望还原矩形标注")
+            Issue.record("Expected restored rectangle annotation")
         }
 
-        // 回放态导出图像尺寸与 entry1 裁剪图一致
+        // Replay export image size matches the entry1 cropped image
         let exported = try #require(session.croppedImage())
         #expect(exported.width == 80 && exported.height == 60)
 
-        // 连续按 . 两次恢复原始实时选区草稿
+        // Press . twice to restore the original live selection draft
         view.stepHistoryForward()
         #expect(view.replayState?.entry.id == entry2.id)
         view.stepHistoryForward()

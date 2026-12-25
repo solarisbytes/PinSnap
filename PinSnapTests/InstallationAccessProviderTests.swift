@@ -18,7 +18,9 @@ struct InstallationAccessProviderTests {
         }
     }
 
-    @Test("目录授权面板打开期间取消 Task 会关闭面板、恢复激活策略，迟到点击不会二次恢复")
+    @Test(
+        "Cancelling Task while directory panel open closes panel and restores policy; late click does not restore twice"
+    )
     func cancellingTaskClosesPanelAndRestoresPolicyOnce() async throws {
         let suiteName = "PinSnapTests.DirectoryAccess.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -66,7 +68,9 @@ struct InstallationAccessProviderTests {
         #expect(activation.events.count == 3)
     }
 
-    @Test("用户主动取消目录面板返回可识别的权限结果并成对恢复激活策略")
+    @Test(
+        "User-cancelling directory panel returns identifiable authorization result and restores policy in pairs"
+    )
     func userCancelPanelRestoresActivation() async throws {
         let suiteName = "PinSnapTests.DirectoryAccess.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -84,7 +88,7 @@ struct InstallationAccessProviderTests {
         let root = FileManager.default.temporaryDirectory
         do {
             _ = try await provider.acquireAccess(for: root.appendingPathComponent("PinSnap.app"))
-            Issue.record("取消面板不应返回安装授权")
+            Issue.record("Cancelling the panel should not grant installation authorization")
         } catch let error as UpdateInstallError {
             #expect(error == .destinationNotWritable)
         }

@@ -3,7 +3,7 @@ import CoreGraphics
 import Testing
 
 struct AnnotationHistoryTests {
-    @Test("AnnotationHistory 支持 append、undo、redo 与分支清空")
+    @Test("AnnotationHistory supports append, undo, redo, and branch clearing")
     func undoRedoFlow() {
         var history = AnnotationHistory()
         #expect(!history.canUndo)
@@ -41,7 +41,7 @@ struct AnnotationHistoryTests {
         #expect(!emptyUndo)
         #expect(!emptyRedo)
 
-        // clear() 可撤销与重做，空状态下 clear 不压栈
+        // clear() can be undone and redone; clearing an empty state pushes nothing
         history.clear()
         #expect(!history.canUndo)
         history.append(rectItem)
@@ -54,7 +54,7 @@ struct AnnotationHistoryTests {
         #expect(redoClear)
         #expect(history.annotations.isEmpty)
 
-        // undoStack 超过上限时裁剪最早快照
+        // undoStack trims the oldest snapshots when exceeding the limit
         history.reset()
         for index in 0 ..< (AnnotationHistory.maxUndoDepth + 25) {
             history.append(AnnotationItem(kind: .rectangle(rect: CGRect(x: index, y: 0, width: 10, height: 10))))
@@ -63,7 +63,7 @@ struct AnnotationHistoryTests {
     }
 
     @MainActor
-    @Test("ToolbarView.preferredFrame 下方不足时放到上方并 clamp 在屏幕内")
+    @Test("ToolbarView.preferredFrame moves above when below lacks space and clamps within the screen")
     func toolbarPlacement() {
         let bounds = CGRect(x: 0, y: 0, width: 1000, height: 600)
         let toolbarSize = CGSize(width: 400, height: 40)
@@ -79,7 +79,7 @@ struct AnnotationHistoryTests {
     }
 
     @MainActor
-    @Test("CaptureSession.finish(.copy/.pin) 在清理标注栈前允许 onFinish 渲染标注")
+    @Test("CaptureSession.finish(.copy/.pin) lets onFinish render annotations before clearing the annotation stack")
     func finishExportsAnnotationsBeforeCleanup() {
         var pixels = [UInt8](repeating: 255, count: 100 * 100 * 4)
         guard let context = CGContext(
@@ -91,7 +91,7 @@ struct AnnotationHistoryTests {
             space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ), let image = context.makeImage() else {
-            Issue.record("无法创建测试图像")
+            Issue.record("Unable to create test image")
             return
         }
 
@@ -114,7 +114,7 @@ struct AnnotationHistoryTests {
     }
 
     @MainActor
-    @Test("commitActiveTextIfNeeded 在移除文本框前提交文本")
+    @Test("commitActiveTextIfNeeded commits text before removing the text box")
     func commitActiveTextPreservesContent() {
         var pixels = [UInt8](repeating: 255, count: 200 * 200 * 4)
         guard let context = CGContext(
@@ -126,7 +126,7 @@ struct AnnotationHistoryTests {
             space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ), let image = context.makeImage() else {
-            Issue.record("无法创建测试图像")
+            Issue.record("Unable to create test image")
             return
         }
 
@@ -140,11 +140,11 @@ struct AnnotationHistoryTests {
         if case let .text(_, content, _) = view.annotations.first?.kind {
             #expect(content == "PinSnap Test")
         } else {
-            Issue.record("期望提交为文本标注")
+            Issue.record("Expected commit as text annotation")
         }
     }
 
-    @Test("nextStepNumber 在删除与撤销后按最大序号 + 1 递增")
+    @Test("nextStepNumber increments as max index + 1 after deletes and undo")
     func stepCounterIncrement() {
         var history = AnnotationHistory()
         #expect(history.nextStepNumber == 1)
@@ -159,24 +159,24 @@ struct AnnotationHistoryTests {
         history.append(step2)
         #expect(history.nextStepNumber == 3)
 
-        // 删除 1 号后，现有最大仍为 2，下一个为 3
+        // After deleting number 1, the max remains 2 and the next is 3
         let removed = history.remove(id: step1.id)
         #expect(removed)
         #expect(history.nextStepNumber == 3)
 
-        // 撤销删除后，1 与 2 均存在，下一个仍为 3
+        // After undoing the delete, 1 and 2 exist and the next is still 3
         let undoDelete = history.undo()
         #expect(undoDelete)
         #expect(history.annotations.count == 2)
         #expect(history.nextStepNumber == 3)
 
-        // 删除最大序号 2 后，现存最大为 1，下一个为 2
+        // After deleting the max number 2, the existing max is 1 and the next is 2
         let removedMax = history.remove(id: step2.id)
         #expect(removedMax)
         #expect(history.nextStepNumber == 2)
     }
 
-    @Test("previewReplace + commitChange 只产生一个撤销单元")
+    @Test("previewReplace + commitChange produces only one undo unit")
     func secondaryEditSingleUndoStep() {
         var history = AnnotationHistory()
         let item = AnnotationItem(kind: .rectangle(rect: CGRect(x: 10, y: 10, width: 40, height: 40)))
@@ -184,7 +184,7 @@ struct AnnotationHistoryTests {
         let baseline = history.annotations
         let beforeUndoCount = history.undoCount
 
-        // 模拟拖拽多帧预览
+        // Simulate multiple drag preview frames
         history.previewReplace(
             id: item.id,
             with: AnnotationItem(id: item.id, kind: .rectangle(rect: CGRect(x: 20, y: 20, width: 40, height: 40)))
@@ -198,7 +198,7 @@ struct AnnotationHistoryTests {
         history.commitChange(previousAnnotations: baseline)
         #expect(history.undoCount == beforeUndoCount + 1)
 
-        // 单次撤销直接回到拖拽前位置
+        // A single undo returns directly to the pre-drag position
         let undoMove = history.undo()
         #expect(undoMove)
         #expect(history.annotations == baseline)

@@ -20,7 +20,7 @@ struct UpdateServiceTests {
             "downloadURL": downloadURL ??
                 "https://github.com/solarisbytes/PinSnap/releases/download/\(tag)/PinSnap-\(version).zip",
             "releaseNotesURL": releaseNotesURL ?? "https://github.com/solarisbytes/PinSnap/releases/tag/\(tag)",
-            "notes": "测试发布说明",
+            "notes": "Test release notes",
             "sha256": sha256 ?? ""
         ]
         if let minimumSystemVersion {
@@ -41,7 +41,7 @@ struct UpdateServiceTests {
         return (defaults, { defaults.removePersistentDomain(forName: suite) })
     }
 
-    @Test("SemVer 优先级遵循官方规则链、v 前缀与构建元数据，拒绝非法格式")
+    @Test("SemVer precedence follows the official rule chain, v prefix and build metadata, and rejects invalid formats")
     func semanticVersionOrderingAndValidation() throws {
         let chain = [
             "1.0.0-alpha",
@@ -66,16 +66,18 @@ struct UpdateServiceTests {
         #expect(!(prefixed < plain) && !(plain < prefixed))
 
         for invalid in ["", "v", "1.2", "1.2.3.4", "1.2.x", "1.2.3-", "1.2.3+", "-1.2.3", "1.2.3-a..b"] {
-            #expect(AppVersion(parsing: invalid) == nil, "不应接受非法版本：\(invalid)")
+            #expect(AppVersion(parsing: invalid) == nil, "Invalid version should not be accepted: \(invalid)")
         }
     }
 
-    @Test("发布清单解析绑定本仓库 releases 前缀并拦截非 HTTPS/陌生域/凭据 URL")
+    @Test(
+        "Release manifest parsing binds repo releases prefix and blocks non-HTTPS, unknown-domain, or credential URLs"
+    )
     func manifestValidationBoundaries() throws {
         let valid = try UpdateManifestValidator.decodeAndValidate(data: makeManifestData(), repositorySlug: slug)
         #expect(valid.displayVersion == "0.2.0")
         #expect(valid.sha256 == String(repeating: "ab", count: 32))
-        #expect(valid.notes == "测试发布说明")
+        #expect(valid.notes == "Test release notes")
 
         let localSlug = slug
         let badURLs = [
@@ -108,7 +110,9 @@ struct UpdateServiceTests {
         }
     }
 
-    @Test("手动与自动检查状态转换、间隔节流、开关与重复提醒去重")
+    @Test(
+        "Manual and automatic check transitions, interval throttling, toggles, and duplicate reminder dedup"
+    )
     func serviceChecksAndIntervalPolicy() async throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
@@ -134,19 +138,20 @@ struct UpdateServiceTests {
         #expect(autoFoundVersions == ["0.2.0"])
         #expect(!service.isChecking)
         #expect(service.availableUpdate?.displayVersion == "0.2.0")
-        // 刚检查成功，间隔内不再自动请求
+        // After a successful check, no automatic request within the interval
         #expect(!service.isAutomaticCheckDue())
         await service.checkAutomaticallyIfDue()
         #expect(autoFoundVersions.count == 1)
 
-        // 时间推进一个间隔后再次到期，同一版本不重复弹 toast，但仍保持菜单可用版本状态
+        // After advancing one interval it is due again; the same version does not show another toast but remains
+        // available in the menu
         nowBox.value = nowBox.value.addingTimeInterval(3601)
         #expect(service.isAutomaticCheckDue())
         await service.checkAutomaticallyIfDue()
         #expect(autoFoundVersions == ["0.2.0"])
         #expect(service.availableUpdate?.displayVersion == "0.2.0")
 
-        // 手动检查不受自动开关影响
+        // Manual checks are not affected by the auto-check toggle
         service.setAutoCheckEnabled(false)
         #expect(!service.autoCheckEnabled)
         nowBox.value = nowBox.value.addingTimeInterval(7200)
@@ -158,11 +163,11 @@ struct UpdateServiceTests {
         if case let .updateAvailable(update) = manualResults.first {
             #expect(update.displayVersion == "0.2.0")
         } else {
-            Issue.record("手动检查应返回发现新版本")
+            Issue.record("Manual check should report an available update")
         }
         service.stop()
 
-        // 持久化关闭状态能被新实例读取
+        // Persisted disabled state can be read by a new instance
         let restored = UpdateService(
             defaults: defaults,
             currentVersionProvider: { "0.1.0" },
@@ -171,7 +176,9 @@ struct UpdateServiceTests {
         #expect(!restored.autoCheckEnabled)
     }
 
-    @Test("同版本或旧版本判定为已最新，HTTP 错误返回手动失败且不推进上次成功时间")
+    @Test(
+        "Same or older version is up to date; HTTP errors fail manually without advancing last-success time"
+    )
     func upToDateAndHTTPErrorHandling() async throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
@@ -191,10 +198,10 @@ struct UpdateServiceTests {
         if case .upToDate = results.first {
             // expected
         } else {
-            Issue.record("同版本应返回已最新")
+            Issue.record("Same version should return up to date")
         }
 
-        // 破坏端点或 HTTP 状态：返回 503，lastCheckDate 不应被本次失败覆盖
+        // Break endpoint or HTTP status: returns 503 and lastCheckDate must not be overwritten by this failure
         let previousTimestamp = defaults.object(forKey: "update.lastCheckDate") as? TimeInterval
         let errorResponse = try makeHTTPResponse(status: 503)
         service.dataLoader = { _ in (equalData, errorResponse) }
@@ -205,12 +212,14 @@ struct UpdateServiceTests {
         if case .failed = results.first {
             // expected
         } else {
-            Issue.record("503 应返回手动失败结果")
+            Issue.record("503 should return a manual failure result")
         }
         #expect(!service.isChecking)
     }
 
-    @Test("非正式 Release 渠道默认禁止自动检查但仍可手动检查；测试宿主包默认渠道标记为 NO")
+    @Test(
+        "Non-release channels disable auto-check by default but allow manual checks; test host channel flag is NO"
+    )
     func releaseChannelGatesAutomaticChecksOnly() async throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
@@ -241,7 +250,9 @@ struct UpdateServiceTests {
         #expect(manualCount == 1)
     }
 
-    @Test("最低系统版本高于本机时不建议下载并明确提示需升级系统，版本兼容比较正确")
+    @Test(
+        "Minimum OS above this machine avoids recommending download and reports required OS upgrade"
+    )
     func minimumSystemVersionGuard() async throws {
         let current = OperatingSystemVersion(majorVersion: 14, minorVersion: 2, patchVersion: 0)
         #expect(ValidatedReleaseUpdate.isSystemVersion(current, atLeastMinimum: nil))
@@ -262,7 +273,10 @@ struct UpdateServiceTests {
         service.dataLoader = { _ in (data, response) }
         var results: [UpdateCheckResult] = []
         service.onManualResult = { results.append($0) }
-        service.onAutomaticUpdateFound = { _ in Issue.record("不兼容系统版本不应触发自动更新通知") }
+        service
+            .onAutomaticUpdateFound = { _ in
+                Issue.record("An incompatible OS version should not trigger an automatic update notice")
+            }
 
         await service.checkAutomaticallyIfDue()
         #expect(service.availableUpdate == nil)
@@ -272,11 +286,13 @@ struct UpdateServiceTests {
             #expect(version == "0.2.0")
             #expect(minimumSystem == "99.0")
         } else {
-            Issue.record("应返回需升级系统结果，实际为 \(String(describing: results.last))")
+            Issue.record("Should return requires-newer-OS result; actual: \(String(describing: results.last))")
         }
     }
 
-    @Test("慢滴漏挂起请求受总资源超时约束，超时后可立即恢复后续检查")
+    @Test(
+        "Slow-drip suspended requests respect resource timeout and resume later checks immediately"
+    )
     func hungRequestResourceTimeoutRecovers() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HangingURLProtocol.self]
@@ -299,12 +315,12 @@ struct UpdateServiceTests {
         let start = Date()
         await service.checkForUpdatesManually()
         let elapsed = Date().timeIntervalSince(start)
-        #expect(elapsed < 5.0, "挂起请求应在总资源超时内返回，实际耗时 \(elapsed)")
+        #expect(elapsed < 5.0, "Suspended request should return within the resource timeout; actual elapsed \(elapsed)")
         #expect(!service.isChecking)
         if case .failed = results.last {
             // expected
         } else {
-            Issue.record("挂起超时后应返回手动失败结果")
+            Issue.record("After suspended timeout it should return a manual failure result")
         }
 
         let data = try makeManifestData(version: "0.2.0")
@@ -328,7 +344,8 @@ private final class HangingURLProtocol: URLProtocol {
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        // 永不回调 client，模拟慢滴漏/挂起流，由 URLSession 的 timeoutIntervalForResource 终止。
+        // Never call back the client, simulating a slow-drip/suspended stream terminated by URLSession's
+        // timeoutIntervalForResource.
     }
 
     override func stopLoading() {}

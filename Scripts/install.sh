@@ -10,25 +10,25 @@ SOURCE_APP="$DERIVED_DATA_PATH/Build/Products/Release/PinSnap.app"
 TARGET_APP="$DEST_DIR/PinSnap.app"
 
 if [[ -z "$DEST_DIR" || "$DEST_DIR" == "/" ]]; then
-    echo "error: 安装目录不合法：$DEST_DIR" >&2
+    echo "error: Invalid install directory: $DEST_DIR" >&2
     exit 1
 fi
 
-echo "构建 Release 版本..."
+echo "Building Release version..."
 DERIVED_DATA_PATH="$DERIVED_DATA_PATH" /bin/bash "$ROOT_DIR/Scripts/build.sh" Release
 
 if [[ ! -d "$SOURCE_APP" ]]; then
-    echo "error: 未找到构建产物 $SOURCE_APP" >&2
+    echo "error: Build product not found: $SOURCE_APP" >&2
     exit 1
 fi
 
 if ! mkdir -p "$DEST_DIR" 2>/dev/null || [[ ! -w "$DEST_DIR" ]]; then
-    echo "error: 目录不可写：$DEST_DIR" >&2
-    echo "可改用免 sudo 的用户目录：./Scripts/install.sh ~/Applications" >&2
+    echo "error: Directory is not writable: $DEST_DIR" >&2
+    echo "Use a user directory without sudo instead: ./Scripts/install.sh ~/Applications" >&2
     exit 1
 fi
 
-# 退出当前用户正在运行的旧实例，避免替换后内存中仍是旧版本。
+# Stop the old instance running for the current user so the replacement is not stale in memory.
 CURRENT_UID="$(id -u)"
 if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
     pkill -u "$CURRENT_UID" -x PinSnap 2>/dev/null || true
@@ -37,7 +37,7 @@ if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
         sleep 0.2
     done
     if pgrep -u "$CURRENT_UID" -x PinSnap >/dev/null 2>&1; then
-        echo "error: PinSnap 进程未在限定时间内退出，已中止安装，原有应用未改动。" >&2
+        echo "error: PinSnap did not exit within the time limit; installation aborted and the existing app was not modified." >&2
         exit 1
     fi
 fi
@@ -79,7 +79,7 @@ else
     if [[ -n "$BACKUP_APP" && ( -e "$BACKUP_APP" || -L "$BACKUP_APP" ) ]]; then
         mv "$BACKUP_APP" "$TARGET_APP"
     fi
-    echo "error: 替换应用失败，已恢复原版本。" >&2
+    echo "error: Failed to replace app; the original version was restored." >&2
     exit 1
 fi
 xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
@@ -90,9 +90,9 @@ if [[ -x "$LSREGISTER" ]]; then
 fi
 
 INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$TARGET_APP/Contents/Info.plist")"
-echo "已安装到：$TARGET_APP"
+echo "Installed to: $TARGET_APP"
 if open "$TARGET_APP"; then
-    echo "已启动 PinSnap $INSTALLED_VERSION"
+    echo "Started PinSnap $INSTALLED_VERSION"
 else
-    echo "警告：应用已替换，但自动启动失败，请手动打开：$TARGET_APP" >&2
+    echo "Warning: App replaced, but automatic launch failed; open it manually: $TARGET_APP" >&2
 fi

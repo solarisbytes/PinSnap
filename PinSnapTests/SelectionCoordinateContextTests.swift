@@ -17,7 +17,9 @@ struct SelectionCoordinateContextTests {
         return try #require(context.makeImage())
     }
 
-    @Test("单屏 Retina 与负 origin 屏幕的裁剪、步进、缩放和全局坐标统一由上下文计算")
+    @Test(
+        "Single-screen Retina and negative-origin screens compute crop, step, scale, and global coordinates"
+    )
     func singleScreenCoordinateContract() {
         let screen = CGRect(x: -1920, y: -300, width: 1512, height: 982)
         let imageSize = CGSize(width: 3024, height: 1964)
@@ -43,7 +45,7 @@ struct SelectionCoordinateContextTests {
         )
     }
 
-    @Test("历史回放上下文按回放底图尺寸与显示矩形换算裁剪、缩放和像素步进")
+    @Test("History replay context converts crop, scale, and pixel step from replay base image size and display rect")
     func replayCoordinateContract() throws {
         let baseImage = try makeImage(width: 80, height: 60)
         let entry = CaptureHistoryEntry(
@@ -79,7 +81,7 @@ struct SelectionCoordinateContextTests {
         #expect(context.activePixelSize == CGSize(width: 80, height: 60))
     }
 
-    @Test("跨屏上下文按跨屏选区实际像素尺寸计算步进与精确尺寸比例")
+    @Test("Cross-screen context computes step and exact-size ratio from the selection's actual pixel dimensions")
     func multiScreenCoordinateContract() throws {
         let leftImage = try makeImage(width: 100, height: 80)
         let rightImage = try makeImage(width: 200, height: 200)

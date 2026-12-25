@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// 截图会话中可跨会话记忆的取色、标注样式与单位偏好。
+/// Color-picker, annotation style, and unit preferences remembered across capture sessions.
 struct CapturePreferences: Equatable, Sendable {
     var colorFormat: ColorFormat = .hexUpper
     var annotationColor: SRGBColor = .red
@@ -23,7 +23,8 @@ struct CapturePreferences: Equatable, Sendable {
     static let `default` = CapturePreferences()
 }
 
-/// 隔离管理截图取色格式、标注样式与单位偏好持久化（便于单元测试注入独立 UserDefaults）。
+/// Isolates persistence of capture color format, annotation style, and unit preferences (allowing unit tests to inject
+/// separate UserDefaults).
 @MainActor
 final class CapturePreferencesStore {
     private enum Key {
@@ -151,7 +152,8 @@ final class CapturePreferencesStore {
         defaults.set(preferences.sizeUnit.rawValue, forKey: Key.sizeUnit)
     }
 
-    /// 重置标注样式、导出样式与尺寸单位为默认值，保留用户已选的取色格式。
+    /// Resets annotation style, export style, and size unit to defaults while preserving the user's selected color
+    /// format.
     @discardableResult
     func resetAnnotationDefaults() -> CapturePreferences {
         let currentColorFormat = load().colorFormat

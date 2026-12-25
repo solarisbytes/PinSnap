@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct StatusBarUpdateBadgeTests {
-    @Test("版本标签规范化去除多余 v 前缀与空白，空串回退到 v0.0.0")
+    @Test("Version label normalization strips extra v prefixes and whitespace and falls back to v0.0.0 for empty input")
     func normalizedVersionLabelHandlesPrefixesAndEmptyInput() {
         #expect(StatusBarController.normalizedVersionLabel("0.1.1") == "v0.1.1")
         #expect(StatusBarController.normalizedVersionLabel("v0.2.0") == "v0.2.0")
@@ -12,27 +12,29 @@ struct StatusBarUpdateBadgeTests {
         #expect(StatusBarController.normalizedVersionLabel("   ") == "v0.0.0")
     }
 
-    @Test("菜单版本行、更新入口文案、toolTip 与无障碍描述在有无更新时格式正确")
+    @Test(
+        "Menu version line, update entry, toolTip, and accessibility description format with and without updates"
+    )
     func menuTitlesAndTooltipsReflectUpdateState() {
         #expect(
             StatusBarController.versionMenuTitle(currentVersion: "0.1.1", availableUpdateVersion: nil)
-                == "当前版本：v0.1.1"
+                == L10n.format("status.version.current", "v0.1.1")
         )
         #expect(
             StatusBarController.versionMenuTitle(currentVersion: "0.1.1", availableUpdateVersion: "v0.2.0")
-                == "当前版本：v0.1.1（可更新至 v0.2.0）"
+                == L10n.format("status.version.currentWithUpdate", "v0.1.1", "v0.2.0")
         )
         #expect(
             StatusBarController.updateAvailableMenuTitle(version: "0.2.0")
-                == "发现新版本 v0.2.0，下载更新…"
+                == L10n.format("status.updateAvailableTitle", "v0.2.0")
         )
         #expect(
             StatusBarController.statusToolTip(currentVersion: "0.1.1", availableUpdateVersion: nil)
-                == "PinSnap v0.1.1 — 截图贴图"
+                == L10n.format("app.tooltip.base", "v0.1.1")
         )
         #expect(
             StatusBarController.statusToolTip(currentVersion: "0.1.1", availableUpdateVersion: "0.2.0")
-                == "PinSnap v0.1.1 — 发现新版本 v0.2.0，点击查看更新"
+                == L10n.format("app.tooltip.update", "v0.1.1", "v0.2.0")
         )
         #expect(
             StatusBarController.statusAccessibilityDescription(availableUpdateVersion: nil)
@@ -40,11 +42,11 @@ struct StatusBarUpdateBadgeTests {
         )
         #expect(
             StatusBarController.statusAccessibilityDescription(availableUpdateVersion: "v0.2.0")
-                == "PinSnap，发现新版本 v0.2.0"
+                == L10n.format("status.updateAccessibility", "v0.2.0")
         )
     }
 
-    @Test("菜单红点与托盘角标图在深/浅色与 1x/2x 下渲染正确并保留透明抠空")
+    @Test("Menu red dot and tray badge icons render correctly in dark/light and 1x/2x and preserve transparent cutouts")
     func redDotAndBadgedIconRenderCorrectlyAcrossAppearancesAndScales() throws {
         let dot = StatusBarController.makeRedDotImage(diameter: 6)
         #expect(!dot.isTemplate)
@@ -65,7 +67,7 @@ struct StatusBarUpdateBadgeTests {
         }
         base.isTemplate = true
 
-        // 深色模式 2x：底图偏白、右上角红点、抠空环保持透明
+        // Dark mode 2x: light glyph, red dot at top-right, cutout ring stays transparent
         let darkBadged = StatusBarController.makeBadgedStatusIcon(baseImage: base, isDarkAppearance: true)
         #expect(!darkBadged.isTemplate)
         #expect(darkBadged.size == base.size)
@@ -76,11 +78,11 @@ struct StatusBarUpdateBadgeTests {
         #expect(badgeColor.redComponent > 0.7)
         #expect(badgeColor.redComponent > badgeColor.greenComponent + 0.3)
         #expect(badgeColor.alphaComponent > 0.9)
-        // 抠空环位于距中心 (15, 15) pt 半径 2.5~3.5pt 之间；(15, 12) pt → 像素 (30, 12) 正落环内
+        // The cutout ring is 2.5-3.5pt from center (15, 15) pt; (15, 12) pt -> pixel (30, 12) falls inside the ring
         let cutoutPixel = try #require(darkBitmap.colorAt(x: 30, y: 12)?.usingColorSpace(.sRGB))
         #expect(cutoutPixel.alphaComponent < 0.1)
 
-        // 浅色模式 2x：底图偏黑、右上角红点仍为红色
+        // Light mode 2x: dark glyph, red dot at top-right stays red
         let lightBadged = StatusBarController.makeBadgedStatusIcon(baseImage: base, isDarkAppearance: false)
         let lightBitmap = try rasterize(lightBadged, pixelSize: 36)
         let lightGlyph = try #require(lightBitmap.colorAt(x: 10, y: 26)?.usingColorSpace(.sRGB))
@@ -88,13 +90,13 @@ struct StatusBarUpdateBadgeTests {
         let lightBadge = try #require(lightBitmap.colorAt(x: 30, y: 6)?.usingColorSpace(.sRGB))
         #expect(lightBadge.redComponent > 0.7 && lightBadge.redComponent > lightBadge.greenComponent + 0.3)
 
-        // 1x 栅格化验证
+        // 1x rasterization check
         let oneXBitmap = try rasterize(lightBadged, pixelSize: 18)
         let oneXBadge = try #require(oneXBitmap.colorAt(x: 15, y: 3)?.usingColorSpace(.sRGB))
         #expect(oneXBadge.redComponent > 0.7 && oneXBadge.alphaComponent > 0.8)
     }
 
-    @Test("状态栏角标状态与外观缓存切换正确")
+    @Test("Status bar badge state and appearance cache switch correctly")
     func statusButtonAppearanceUpdatesAndCachesState() {
         let controller = StatusBarController()
         let baseIcon = controller.baseStatusIcon
@@ -108,7 +110,10 @@ struct StatusBarUpdateBadgeTests {
         #expect(controller.lastHasUpdateBadge == true)
         #expect(controller.statusItem.button?.image !== baseIcon)
         #expect(controller.statusItem.button?.image?.isTemplate == false)
-        #expect(controller.statusItem.button?.image?.accessibilityDescription == "PinSnap，发现新版本 v0.2.0")
+        #expect(controller.statusItem.button?.image?.accessibilityDescription == L10n.format(
+            "status.updateAccessibility",
+            "v0.2.0"
+        ))
 
         controller.updateStatusButtonAppearance(availableUpdateVersion: nil)
         #expect(controller.lastHasUpdateBadge == false)

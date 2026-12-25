@@ -1,10 +1,10 @@
-# 参与贡献
+# Contributing
 
-感谢参与 PinSnap。
+Thank you for contributing to PinSnap.
 
-1. 阅读 [AGENTS.md](AGENTS.md) 获取仓库执行规则。
-2. 首次运行 `./Scripts/bootstrap.sh`，日常完整验证使用 `./Scripts/verify.sh`（或 `make verify`）；运行 `make help` 可查看全部快捷命令。
-3. 修改 `project.yml` 或增删源码文件后运行 `./Scripts/generate-project.sh`，不要提交生成的 `.xcodeproj`。
-4. 通过 Pull Request 提交变更，并如实填写已执行的自动验证和仍需人工真机验证的项目。
+1. Read [AGENTS.md](AGENTS.md) for repository execution rules.
+2. Run `./Scripts/bootstrap.sh` for first-time setup; use `./Scripts/verify.sh` (or `make verify`) for routine full verification; run `make help` to see all shortcut commands.
+3. After modifying `project.yml` or adding/removing source files, run `./Scripts/generate-project.sh`; do not commit the generated `.xcodeproj`.
+4. Submit changes via Pull Request and accurately report the automated verification performed and any items still requiring manual real-device verification.
 
-如需启用本地提交前 lint，可显式执行 `./Scripts/setup-hooks.sh`；完整测试仍由 CI 保证。
+To enable local pre-commit lint explicitly, run `./Scripts/setup-hooks.sh`; CI still guarantees full test coverage.

@@ -27,7 +27,7 @@ final class CodeCardStyleControlsView: NSView {
 
     var onStyleChanged: ((CodeCardStyle) -> Void)?
 
-    // 测试可观测入口
+    // Test observability hook
     var fontPopup: NSPopUpButton { fontFamilyPopup }
     var colorWell: NSColorWell { solidColorWell }
     var paddingControl: NSPopUpButton { paddingPopup }

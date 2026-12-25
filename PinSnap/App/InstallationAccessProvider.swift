@@ -62,7 +62,7 @@ private final class PendingDirectoryPanel {
     }
 }
 
-/// 通过可取消的 NSOpenPanel 获取目录 security scope，并以 bookmark 复用授权。
+/// Obtains directory security scope through a cancellable NSOpenPanel and reuses authorization via a bookmark.
 @MainActor
 final class InstallationAccessProvider: DirectoryAccessProviding {
     private static let bookmarkKey = "update.installDirectoryBookmark"
@@ -72,7 +72,8 @@ final class InstallationAccessProvider: DirectoryAccessProviding {
     private let writableDirectoryOverride: (@MainActor (URL) -> Bool)?
     private var pendingPanel: PendingDirectoryPanel?
 
-    /// 测试可注入面板选择器；未注入 activationController 时不修改真实 NSApp activation policy。
+    /// Test-injectable panel chooser; does not modify the real NSApp activation policy unless activationController is
+    /// injected.
     var panelRunner: (@MainActor (NSOpenPanel, @escaping (URL?) -> Void) -> Void)?
 
     var hasPendingPanel: Bool { pendingPanel != nil }

@@ -54,8 +54,9 @@ enum URLCommandError: Error, Equatable, Sendable {
     }
 }
 
-/// R12 沙盒安全自定义 URL Scheme (`pinsnap://`) 解析与严格白名单校验器。
-/// 明确拒绝任意外部写盘路径、未知参数、超长 URL 及路径穿越片段。
+/// R12 sandbox-safe custom URL scheme (`pinsnap://`) parser and strict allowlist validator.
+/// Explicitly rejects arbitrary external write paths, unknown parameters, overly long URLs, and path traversal
+/// segments.
 enum URLCommandRouter {
     static let scheme = "pinsnap"
     static let maxURLLength = 512

@@ -43,11 +43,12 @@ nonisolated enum UpdateInstallError: LocalizedError, Equatable {
 nonisolated struct StagedAppUpdate: Sendable, Equatable {
     let targetAppURL: URL
     let stageDirectoryURL: URL
-    /// commit 前指向新版本；原子交换后指向被换下的旧版本。
+    /// Points to the new version before commit; after the atomic swap, points to the displaced old version.
     let stagedAppURL: URL
 }
 
-/// 下载、SHA256 校验、受限解压、签名校验与原子交换；调用方负责用户授权和退出重启时机。
+/// Downloads, SHA256 verification, bounded extraction, signature verification, and atomic swap; callers handle user
+/// authorization and quit/relaunch timing.
 nonisolated struct UpdateInstaller: Sendable {
     typealias DownloadHandler = @Sendable (URLRequest, URL) async throws -> (URL, URLResponse)
 
@@ -180,7 +181,8 @@ nonisolated struct UpdateInstaller: Sendable {
         )
     }
 
-    /// 同目录同文件系统 RENAME_SWAP：失败时两个路径保持交换前状态，不出现目标缺失窗口。
+    /// Same-directory, same-filesystem RENAME_SWAP: on failure both paths remain as before the swap, with no window
+    /// where the target is missing.
     func commitPreparedReplacement(_ staged: StagedAppUpdate) throws {
         do {
             try fileOperations.swapItems(staged.targetAppURL, staged.stagedAppURL)
@@ -190,7 +192,8 @@ nonisolated struct UpdateInstaller: Sendable {
         }
     }
 
-    /// 将旧包与新包再次原子交换回来。交换失败时保留两个 App，绝不清理装有原版本的目录。
+    /// Atomically swaps old and new bundles back. On swap failure both apps are preserved and the directory holding the
+    /// original version is never cleaned up.
     func rollbackInstallation(_ staged: StagedAppUpdate) throws {
         do {
             try fileOperations.swapItems(staged.targetAppURL, staged.stagedAppURL)
@@ -210,7 +213,8 @@ nonisolated struct UpdateInstaller: Sendable {
         try? fileOperations.removeItem(staged.stageDirectoryURL)
     }
 
-    /// 启动时尽力清理上次异常退出遗留的暂存目录；无权限时不提示、不影响当前运行。
+    /// Best-effort cleanup of staging directories left by a previous abnormal exit at launch; stays silent and does not
+    /// affect the current run when permission is missing.
     @discardableResult
     func cleanupStaleStagingDirectories(in installationDirectory: URL, targetAppURL: URL) -> Int {
         let fileManager = FileManager.default

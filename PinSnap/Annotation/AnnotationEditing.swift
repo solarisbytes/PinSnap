@@ -11,7 +11,8 @@ enum AnnotationControlHandle: Equatable, Sendable {
     case magnifierSource
 }
 
-/// 标注二次编辑纯几何计算（全部位于原始截图局部 AppKit point 坐标系，便于单元测试）。
+/// Pure geometry calculations for annotation re-editing (all in the original screenshot's local AppKit point coordinate
+/// space for unit testing).
 enum AnnotationEditing {
     static let defaultStepRadius: CGFloat = 14
     static let defaultRoundedCornerRadius: CGFloat = 10

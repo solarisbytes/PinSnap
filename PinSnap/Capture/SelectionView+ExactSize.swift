@@ -3,7 +3,8 @@ import AppKit
 extension SelectionView {
     var isEditingExactSize: Bool { exactSizeEditorView != nil }
 
-    /// 在选区上方/下方以内联输入条编辑精确宽高，避免 NSAlert 模态窗口层级与焦点问题。
+    /// Edits exact width/height in an inline input bar above/below the selection to avoid NSAlert modal window-level
+    /// and focus issues.
     func beginExactSizeInput() {
         guard let current = selectionRect, hasValidSelection else {
             showHint(L10n.tr("common.selectRegionFirst"))
@@ -49,7 +50,7 @@ extension SelectionView {
         needsDisplay = true
     }
 
-    /// 应用当前输入的精确尺寸并关闭输入条；输入非法时保留输入条并返回 false。
+    /// Applies the entered exact size and closes the input bar; keeps the bar and returns false for invalid input.
     @discardableResult
     func commitExactSizeInput() -> Bool {
         guard isEditingExactSize, let current = selectionRect else { return false }

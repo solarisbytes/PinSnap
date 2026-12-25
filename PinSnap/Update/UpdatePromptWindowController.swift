@@ -8,7 +8,7 @@ enum UpdatePromptPresentation {
     case failed(message: String)
 }
 
-/// 非模态更新提示窗口：仅用户主动触发时激活展示，不使用 NSAlert.runModal。
+/// Non-modal update prompt window: activates only when explicitly triggered by the user; does not use NSAlert.runModal.
 @MainActor
 final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
     private let logger = Logger(

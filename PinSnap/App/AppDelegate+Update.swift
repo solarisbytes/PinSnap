@@ -8,7 +8,8 @@ extension AppDelegate {
             self?.statusBarController?.refreshMenu()
         }
         updateService.onAutomaticUpdateFound = { [weak self] update in
-            // 后台自动检查只发非模态提示与菜单入口，不弹窗抢占用户当前工作焦点。
+            // Background auto-checks only show non-modal notices and menu entries, never stealing focus with a modal
+            // dialog.
             self?.statusBarController?.showTransientStatusTooltip(
                 L10n.format("update.autoFoundTooltip", update.displayVersion)
             )

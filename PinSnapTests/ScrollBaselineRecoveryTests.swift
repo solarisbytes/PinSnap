@@ -48,7 +48,9 @@ private actor RebaseSequenceCapture: ScreenCapturing {
 
 @MainActor
 struct ScrollBaselineRecoveryTests {
-    @Test("noOverlap 后重建接续点采集失败时保持暂停且不谎报成功，重试后恢复")
+    @Test(
+        "After noOverlap, failed baseline recapture stays paused without false success and recovers on retry"
+    )
     func baselineCaptureFailureKeepsPausedAndAllowsRetry() async throws {
         let width = 120
         let frameHeight = 160
@@ -56,7 +58,7 @@ struct ScrollBaselineRecoveryTests {
         let jumped = try makeNoiseImage(width: width, height: frameHeight)
         let baseline = try makePatternedImage(width: width, height: frameHeight, startY: 540)
         let next = try makePatternedImage(width: width, height: frameHeight, startY: 580)
-        // 第 1 次常规采样返回 jumped；第 2 次（rebase 基线）失败；第 3 次重试基线、第 4 次拼接 next。
+        // Sample 1 returns jumped; sample 2 (rebase baseline) fails; sample 3 retries baseline; sample 4 stitches next.
         let service = RebaseSequenceCapture(
             images: [1: jumped, 3: baseline, 4: next],
             failingCalls: [2]
@@ -90,15 +92,15 @@ struct ScrollBaselineRecoveryTests {
         coordinator.resumeSampling()
         #expect(await waitUntil { coordinator.isPaused && coordinator.samplingTask == nil })
         #expect(coordinator.needsBaselineReset)
-        #expect(!statuses.contains { $0.contains("已从当前画面重新接续") })
+        #expect(!statuses.contains { $0.contains(L10n.tr("scroll.status.rebased")) })
 
         coordinator.resumeSampling()
         #expect(await waitUntil { coordinator.lastStitchedHeight == 200 })
         #expect(!coordinator.needsBaselineReset)
-        #expect(statuses.filter { $0.contains("已从当前画面重新接续") }.count == 1)
+        #expect(statuses.filter { $0.contains(L10n.tr("scroll.status.rebased")) }.count == 1)
     }
 
-    @Test("短暂 1–2 帧无重叠不会立即暂停，恢复有效帧后继续自动拼接")
+    @Test("Brief 1-2 frames without overlap do not pause immediately; valid frames resume automatic stitching")
     func transientNoOverlapDoesNotPauseAndRecovers() async throws {
         let width = 120
         let frameHeight = 160
@@ -139,7 +141,9 @@ struct ScrollBaselineRecoveryTests {
         #expect(coordinator.consecutiveNoOverlapCount == 0)
     }
 
-    @Test("默认阈值 3 帧连续无重叠会暂停并要求重建接续点，瞬态失配后回到 unchanged 会清除警告")
+    @Test(
+        "Default threshold pauses after 3 consecutive non-overlapping frames; returning to unchanged clears warning"
+    )
     func defaultThresholdPausesAndUnchangedClearsTransientWarning() async throws {
         let width = 120
         let frameHeight = 160
@@ -195,7 +199,7 @@ struct ScrollBaselineRecoveryTests {
         #expect(pauseCoordinator.consecutiveNoOverlapCount == 3)
     }
 
-    @Test("ScreenCaptureService 在取消或 CancellationError 时不触发缓存失效重试")
+    @Test("ScreenCaptureService does not trigger cache-invalidation retries on cancellation or CancellationError")
     func filterCacheDoesNotRetryOnCancellation() async {
         #expect(!ScreenCaptureService.shouldRetryAfterCachedCaptureError(CancellationError()))
         #expect(ScreenCaptureService.shouldRetryAfterCachedCaptureError(NSError(domain: "Test", code: 1)))

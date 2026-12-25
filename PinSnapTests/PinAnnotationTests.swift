@@ -37,7 +37,7 @@ struct PinAnnotationTests {
         return try #require(ctx.makeImage())
     }
 
-    @Test("缩放态贴图视图坐标与逻辑坐标双向映射精确")
+    @Test("Zoomed pin view coordinates and logical coordinates map accurately in both directions")
     func coordinateMappingRoundTrip() {
         let viewSize = CGSize(width: 200, height: 100)
         let logicalSize = CGSize(width: 100, height: 50)
@@ -48,7 +48,7 @@ struct PinAnnotationTests {
         #expect(back == viewPoint)
     }
 
-    @Test("极小尺寸贴图（80×40）的独立浮动工具栏完整落在可视屏内")
+    @Test("Standalone floating toolbar for a very small pin (80×40) fits entirely within the visible screen")
     func toolbarPanelFrameFitsTinyPinWithinScreen() {
         let visible = CGRect(x: 0, y: 0, width: 1280, height: 720)
         let tinyPin = CGRect(x: 10, y: 12, width: 80, height: 40)
@@ -61,11 +61,11 @@ struct PinAnnotationTests {
         #expect(frame.width == toolbarSize.width)
         #expect(frame.height == toolbarSize.height)
         #expect(visible.contains(frame))
-        // 贴图贴底边时工具栏应置于贴图上方而非被裁切
+        // When the pin touches the bottom edge, the toolbar should sit above the pin instead of being clipped
         #expect(frame.minY >= tinyPin.maxY)
     }
 
-    @Test("二次标注确认后烘焙像素生效且方向归零，取消后完全无损还原")
+    @Test("Confirming re-annotation bakes pixels and resets orientation to zero; cancelling restores losslessly")
     func pinAnnotationConfirmAndCancelLifecycle() throws {
         let manager = PinManager()
         manager.ordersWindowsFront = false
@@ -76,7 +76,7 @@ struct PinAnnotationTests {
         let originalOrientation = pin.orientation
         let originalFrame = pin.window.frame
 
-        // 取消路径：无损还原
+        // Cancel path: lossless restore
         #expect(manager.beginAnnotation(for: pin))
         let cancelSession = try #require(manager.activeAnnotationSession)
         cancelSession.canvasView.history.append(AnnotationItem(
@@ -90,7 +90,7 @@ struct PinAnnotationTests {
         #expect(pin.window.frame == originalFrame)
         #expect(manager.items.contains { $0.id == pin.id })
 
-        // 确认路径：烘焙并重置 orientation
+        // Confirm path: bake and reset orientation
         #expect(manager.beginAnnotation(for: pin))
         let confirmSession = try #require(manager.activeAnnotationSession)
         confirmSession.canvasView.history.append(AnnotationItem(
@@ -105,12 +105,12 @@ struct PinAnnotationTests {
             let bytes = try #require(updated.dataProvider?.data as Data?)
             #expect(bytes[1] >= 190 && bytes[0] < 80) // green channel dominant
         } else {
-            Issue.record("期望确认后仍为图像贴图")
+            Issue.record("Expected an image pin after confirmation")
         }
         manager.closeAll()
     }
 
-    @Test("文本编辑态 Space 不触发确认退出，Esc 仅退出标注不关闭贴图")
+    @Test("Space does not confirm-exit in text editing mode; Esc exits annotation only without closing the pin")
     func textEditingSpaceAndEscapeSafety() throws {
         let manager = PinManager()
         manager.ordersWindowsFront = false

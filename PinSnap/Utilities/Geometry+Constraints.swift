@@ -9,7 +9,8 @@ enum SelectionEdgeDirection: Sendable {
 }
 
 extension SelectionGeometry {
-    /// 按方向扩大或缩小选区对应边，并严格钳制在 bounds 与 minSize 内，绝不产生负宽高。
+    /// Expands or shrinks the corresponding selection edge and clamps strictly to bounds and minSize, never producing
+    /// negative width or height.
     static func adjustEdge( // swiftlint:disable:this function_parameter_count
         rect: CGRect,
         direction: SelectionEdgeDirection,
@@ -48,7 +49,7 @@ extension SelectionGeometry {
             .intersection(bounds)
     }
 
-    /// 矩形拖拽约束：开启 lockSquare 时锁定为正方形并钳制在 bounds 内。
+    /// Rectangle drag constraint: when lockSquare is enabled, locks to a square and clamps within bounds.
     static func constrainedRect(
         from start: CGPoint,
         to current: CGPoint,
@@ -71,7 +72,8 @@ extension SelectionGeometry {
         return makeRect(from: clampedStart, to: end, in: bounds)
     }
 
-    /// 直线/箭头终点约束：开启 snapAngles 时吸附到 45° 倍数方向，并在边界处沿射线截断保持角度精确。
+    /// Line/arrow endpoint constraint: when snapAngles is enabled, snaps to multiples of 45° and truncates along the
+    /// ray at boundaries to keep the angle exact.
     static func constrainedLineEnd(
         from start: CGPoint,
         to current: CGPoint,

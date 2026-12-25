@@ -29,7 +29,8 @@ protocol LaunchAtLoginProviding: AnyObject {
     func openLoginItemsSettings()
 }
 
-/// 基于 macOS 14+ 原生 `SMAppService.mainApp` 的开机自启服务；仅响应用户显式开关操作。
+/// Launch-at-login service based on macOS 14+ native `SMAppService.mainApp`; reacts only to explicit user toggle
+/// actions.
 @MainActor
 final class SystemLaunchAtLoginService: LaunchAtLoginProviding {
     var state: LaunchAtLoginState {

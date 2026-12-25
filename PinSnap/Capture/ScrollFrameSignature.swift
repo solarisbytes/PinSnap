@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// 滚动长截图安全上限配置，防止 Retina 超长图导致内存暴涨或导出卡顿。
+/// Safety limits for scroll capture to prevent Retina ultra-tall images from spiking memory or stalling export.
 struct ScrollStitchLimits: Equatable, Sendable {
     var maxHeightPixels: Int
     var maxTotalPixels: Int
@@ -11,7 +11,8 @@ struct ScrollStitchLimits: Equatable, Sendable {
 
     static let `default` = ScrollStitchLimits(
         maxHeightPixels: 16384,
-        // 约 128 MB 的未压缩 RGBA 像素预算，为最终合成、样式叠加和导出峰值留出余量。
+        // About 128 MB of uncompressed RGBA pixel budget, leaving headroom for final composition, style overlays, and
+        // export peaks.
         maxTotalPixels: 32_000_000,
         minShiftPixels: 4,
         minOverlapFraction: 0.12,
@@ -21,7 +22,7 @@ struct ScrollStitchLimits: Equatable, Sendable {
     static let oversizedClipboardHeight = 8000
 }
 
-/// 单帧拼接结果。
+/// Result of stitching a single frame.
 enum ScrollStitchStatus: Equatable, Sendable {
     case initialized(height: Int)
     case appended(deltaHeight: Int, totalHeight: Int)
@@ -33,21 +34,24 @@ enum ScrollStitchStatus: Equatable, Sendable {
     case invalidFrame
 }
 
-/// 单帧灰度行特征，用于快速垂直位移检测、静止帧去重及固定顶/底栏识别。
-/// 直接将源图绘制到下采样缓冲，避免每帧分配整幅 RGBA 像素数组。
+/// Grayscale row signature of a single frame for fast vertical shift detection, static-frame deduplication, and fixed
+/// header/footer detection.
+/// Draws the source image into a downsampled buffer directly, avoiding a full RGBA pixel array allocation per frame.
 struct ScrollFrameSignature: Sendable {
     let width: Int
     let height: Int
     let sampleCount: Int
     let rows: [UInt8] // height * sampleCount
-    let rowEnergies: [Float] // 每行相邻采样点的平均梯度，用于过滤纯色空白行误匹配
+    let rowEnergies: [Float] // Average gradient of adjacent samples per row, used to filter false matches on solid
+    // blank rows
 
     static func build(from image: CGImage, maxSamples: Int = 96) -> ScrollFrameSignature? {
         let width = image.width
         let height = image.height
         guard width >= 2, height >= 8 else { return nil }
 
-        // 若宽度足够，略过最右侧滚动条区域（约 4.5%，上限 36px 覆盖 2x Retina 滚动条），避免滑块影响内容对齐。
+        // When wide enough, skip the rightmost scrollbar area (about 4.5%, capped at 36px to cover a 2x Retina
+        // scrollbar) so the thumb does not disturb content alignment.
         let scrollbarMargin = width >= ScrollScrollbarMasker.minimumImageWidth
             ? min(max(Int(Double(width) * 0.045), 14), 36)
             : 0
@@ -107,8 +111,10 @@ struct ScrollFrameSignature: Sendable {
         return rgba
     }
 
-    /// 计算两行间的截断平均绝对误差（忽略差异最大的前 10% 采样点，容忍光标闪烁与局部徽章）。
-    /// 使用固定小数组追踪最大差异值，避免每次比较产生堆分配与完整排序。
+    /// Computes truncated mean absolute error between two rows (ignoring the top 10% most different samples to tolerate
+    /// cursor blinking and local badges).
+    /// Tracks the largest differences in a small fixed array, avoiding heap allocation and full sorting on every
+    /// comparison.
     func trimmedRowDiff(rowA: Int, other: ScrollFrameSignature, rowB: Int) -> Float {
         guard sampleCount == other.sampleCount else { return 255 }
         let offsetA = rowA * sampleCount

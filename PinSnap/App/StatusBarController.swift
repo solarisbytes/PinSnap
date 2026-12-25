@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 final class StatusBarController: NSObject, NSMenuDelegate {
-    // 强引用持有 status item，避免图标被释放。
+    // Hold a strong reference to the status item so the icon is not deallocated.
     let statusItem: NSStatusItem
     private let menu = NSMenu()
     private let toastController = StatusToastController()

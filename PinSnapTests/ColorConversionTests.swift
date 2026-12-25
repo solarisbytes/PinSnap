@@ -3,7 +3,7 @@ import CoreGraphics
 import Testing
 
 struct ColorConversionTests {
-    @Test("parseHex 支持 #RGB、#RRGGBB 与 #RRGGBBAA 并拒绝非法输入")
+    @Test("parseHex supports #RGB, #RRGGBB, and #RRGGBBAA and rejects invalid input")
     func parseHexFormats() throws {
         let short = try #require(ColorConversion.parseHex("#f0a"))
         #expect(short.hex == "#FF00AA")
@@ -24,7 +24,7 @@ struct ColorConversionTests {
         #expect(ColorConversion.parseHex("hello world") == nil)
     }
 
-    @Test("sRGBPixelColor 将 Display P3 像素转换到统一 sRGB")
+    @Test("sRGBPixelColor converts Display P3 pixels to unified sRGB")
     func convertsDisplayP3ToSRGB() throws {
         let p3 = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
         guard let context = CGContext(
@@ -36,22 +36,22 @@ struct ColorConversionTests {
             space: p3,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
-            Issue.record("无法创建测试 CGContext")
+            Issue.record("Unable to create test CGContext")
             return
         }
         context.setFillColor(red: 0.2, green: 0.8, blue: 0.4, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
         guard let image = context.makeImage() else {
-            Issue.record("无法生成测试图像")
+            Issue.record("Unable to generate test image")
             return
         }
         let sampled = try #require(ColorConversion.sRGBPixelColor(in: image, x: 2, y: 2))
-        // Display P3 (0.2, 0.8, 0.4) 在 sRGB 中通道值明显不同于原始字节 (51, 204, 102)
+        // Display P3 (0.2, 0.8, 0.4) has sRGB channel values clearly different from raw bytes (51, 204, 102)
         #expect(sampled.rgbBytes != RGBBytes(red: 51, green: 204, blue: 102))
         #expect(sampled.rgbBytes.green > sampled.rgbBytes.red)
     }
 
-    @Test("contrastingTextColor 使用线性化亮度且半透明按白底合成")
+    @Test("contrastingTextColor uses linearized luminance and composites translucent colors over white")
     func contrastSelection() {
         #expect(SRGBColor.white.relativeLuminance > 0.179)
         #expect(SRGBColor.black.relativeLuminance < 0.179)
@@ -60,7 +60,7 @@ struct ColorConversionTests {
         #expect(ColorConversion.parseHex("#" + String(repeating: "A", count: 1000)) == nil)
     }
 
-    @Test("ColorFormat 支持 5 种格式循环切换及 HSL/HSV 边界与白底合成")
+    @Test("ColorFormat cycles through 5 formats and handles HSL/HSV boundaries and white compositing")
     func colorFormatConversionsAndEdges() {
         #expect(ColorFormat.hexUpper.next == .hexLower)
         #expect(ColorFormat.hexLower.next == .rgb)

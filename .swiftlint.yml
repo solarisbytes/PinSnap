@@ -55,7 +55,7 @@ identifier_name:
 
 custom_rules:
   no_print:
-    name: 使用 Logger 而非 print
+    name: Use Logger instead of print
     regex: '(?<![\w.])print\s*\('
-    message: 请使用 OSLog.Logger 记录可诊断日志，并避免输出截图或剪贴板内容
+    message: Use OSLog.Logger for diagnostic logs and avoid logging screenshots or clipboard contents
     severity: error

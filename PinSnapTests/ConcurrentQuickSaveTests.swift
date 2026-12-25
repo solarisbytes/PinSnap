@@ -73,7 +73,7 @@ struct ConcurrentQuickSaveTests {
         return ImageSaveService(defaults: defaults, savePreferencesStore: store)
     }
 
-    @Test("并发静默保存串行解析唯一路径，不覆盖彼此文件")
+    @Test("Concurrent silent saves resolve unique paths serially without overwriting each other")
     func concurrentQuickSavesResolveDistinctURLs() async throws {
         let suiteName = "PinSnapTests.ConcurrentQuickSave.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -108,7 +108,7 @@ struct ConcurrentQuickSaveTests {
         guard case let .saved(firstURL) = firstResult,
               case let .saved(secondURL) = secondResult
         else {
-            Issue.record("期望两次静默保存均成功")
+            Issue.record("Expected both silent saves to succeed")
             return
         }
         #expect(firstURL != secondURL)

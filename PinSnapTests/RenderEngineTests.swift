@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 struct RenderEngineTests {
-    @Test("RenderEngine 按像素矩形裁剪并保留图像色彩空间")
+    @Test("RenderEngine crops by pixel rectangle and preserves image color space")
     func cropsToPixelRectAndKeepsColorSpace() throws {
         let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
         var pixels = [UInt8](repeating: 255, count: 100 * 80 * 4)
@@ -17,13 +17,13 @@ struct RenderEngineTests {
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
-            Issue.record("无法创建测试 CGContext")
+            Issue.record("Unable to create test CGContext")
             return
         }
         context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
         context.fill(CGRect(x: 10, y: 20, width: 30, height: 40))
         guard let source = context.makeImage() else {
-            Issue.record("无法生成测试图像")
+            Issue.record("Unable to generate test image")
             return
         }
 
@@ -34,7 +34,7 @@ struct RenderEngineTests {
         #expect(cropped.width == 30)
         #expect(cropped.height == 40)
         #expect(cropped.colorSpace?.name == source.colorSpace?.name)
-        // 验证裁剪后缓冲区独立，不共享整屏原图 CGDataProvider。
+        // Verify the cropped buffer is independent and does not share the full-screen source CGDataProvider.
         let backingByteCount = cropped.dataProvider?.data.map(CFDataGetLength) ?? 0
         let fullByteCount = source.bytesPerRow * source.height
         #expect(backingByteCount > 0)
@@ -50,7 +50,7 @@ struct RenderEngineTests {
         #expect(RenderEngine.renderCrop(image: source, pixelRect: .zero) == nil)
     }
 
-    @Test("RenderEngine.render 烘焙马赛克并保持输出尺寸与色彩空间")
+    @Test("RenderEngine.render bakes mosaic and preserves output size and color space")
     func renderBakesMosaicAndPreservesExtent() throws {
         let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
         var pixels = [UInt8](repeating: 0, count: 40 * 40 * 4)
@@ -72,7 +72,7 @@ struct RenderEngineTests {
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ), let source = context.makeImage() else {
-            Issue.record("无法生成测试图像")
+            Issue.record("Unable to generate test image")
             return
         }
 
@@ -89,14 +89,14 @@ struct RenderEngineTests {
         #expect(rendered.height == 40)
         #expect(rendered.colorSpace?.name == colorSpace.name)
 
-        // 断言马赛克区域内像素确实发生变化（不是空操作）。
+        // Assert pixels inside the mosaic region actually change (not a no-op).
         let beforeBytes = try #require(source.dataProvider?.data as Data?)
         let afterBytes = try #require(rendered.dataProvider?.data as Data?)
         let centerIdx = (20 * 40 + 20) * 4
         #expect(beforeBytes[centerIdx ..< centerIdx + 3] != afterBytes[centerIdx ..< centerIdx + 3])
     }
 
-    @Test("RenderEngine.render 烘焙边缘高斯模糊且保持尺寸不变")
+    @Test("RenderEngine.render bakes edge Gaussian blur and preserves size")
     func renderBakesEdgeBlurAndPreservesExtent() throws {
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         var pixels = [UInt8](repeating: 0, count: 40 * 40 * 4)
@@ -118,7 +118,7 @@ struct RenderEngineTests {
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ), let source = context.makeImage() else {
-            Issue.record("无法生成测试图像")
+            Issue.record("Unable to generate test image")
             return
         }
 
@@ -137,10 +137,12 @@ struct RenderEngineTests {
         #expect(beforeBytes != afterBytes)
     }
 
-    @Test("RenderEngine.renderRotated 奇数次交换宽高，像素方向正确且支持灰度色彩空间")
+    @Test(
+        "RenderEngine.renderRotated swaps dimensions on odd rotations, orients pixels, and supports grayscale"
+    )
     func renderRotatedQuarterTurns() throws {
         var pixels = [UInt8](repeating: 0, count: 4 * 2 * 4)
-        // 左上角 (row=0, col=0) 设为纯红
+        // Set the top-left (row=0, col=0) to pure red
         pixels[0] = 255
         pixels[3] = 255
         guard let context = CGContext(
@@ -152,7 +154,7 @@ struct RenderEngineTests {
             space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ), let source = context.makeImage() else {
-            Issue.record("无法生成测试图像")
+            Issue.record("Unable to generate test image")
             return
         }
 
@@ -160,7 +162,7 @@ struct RenderEngineTests {
         #expect(rot1.width == 2)
         #expect(rot1.height == 4)
         let rot1Bytes = try #require(rot1.dataProvider?.data as Data?)
-        // 顺时针 90° 后左上像素应在右上角 (row=0, col=1)
+        // After 90° clockwise rotation the top-left pixel should be at the top-right (row=0, col=1)
         let topRightIdx = 1 * 4
         #expect(rot1Bytes[topRightIdx] > 200)
 
@@ -172,7 +174,7 @@ struct RenderEngineTests {
         #expect(rot4.width == 4)
         #expect(rot4.height == 2)
 
-        // 灰度（非 RGB）图像也应成功旋转而不返回 nil
+        // Grayscale (non-RGB) images should also rotate successfully and not return nil
         var grayPixels = [UInt8](repeating: 180, count: 6 * 3)
         guard let grayCtx = CGContext(
             data: &grayPixels,
@@ -183,7 +185,7 @@ struct RenderEngineTests {
             space: CGColorSpaceCreateDeviceGray(),
             bitmapInfo: CGImageAlphaInfo.none.rawValue
         ), let grayImage = grayCtx.makeImage() else {
-            Issue.record("无法生成灰度测试图像")
+            Issue.record("Unable to generate grayscale test image")
             return
         }
         let grayRotated = try #require(RenderEngine.renderRotated(image: grayImage, quarterTurns: 1))
@@ -191,7 +193,7 @@ struct RenderEngineTests {
         #expect(grayRotated.height == 6)
     }
 
-    @Test("ExportStyle.cardPreset 自动外扩画布并保持四角透明，默认样式保持 1:1 裁剪")
+    @Test("ExportStyle.cardPreset expands the canvas and keeps corners transparent; default style keeps 1:1 cropping")
     func exportStylePaddingAndTransparency() throws {
         var pixels = [UInt8](repeating: 0, count: 40 * 30 * 4)
         for index in stride(from: 0, to: pixels.count, by: 4) {
@@ -209,7 +211,7 @@ struct RenderEngineTests {
             space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ), let source = context.makeImage() else {
-            Issue.record("无法生成测试图像")
+            Issue.record("Unable to generate test image")
             return
         }
 
@@ -229,11 +231,11 @@ struct RenderEngineTests {
         #expect(styled.width == 40 + pad.left + pad.right)
         #expect(styled.height == 30 + pad.top + pad.bottom)
 
-        // 最左上角像素应处于阴影外扩透明区（alpha == 0）
+        // The top-leftmost pixel should lie in the transparent shadow expansion area (alpha == 0)
         let bytes = try #require(styled.dataProvider?.data as Data?)
         #expect(bytes[3] == 0)
 
-        // 端到端验证 render 叠加标注与 ExportStyle.cardPreset
+        // End-to-end verification of render with annotations and ExportStyle.cardPreset
         let step = AnnotationItem(kind: .stepCounter(center: CGPoint(x: 20, y: 15), number: 1, radius: 6))
         let combined = try #require(RenderEngine.render(
             image: source,
@@ -248,7 +250,9 @@ struct RenderEngineTests {
         #expect(combinedBytes[3] == 0)
     }
 
-    @Test("RenderEngine 正确渲染圆角矩形、虚线双向箭头、文字底色与放大镜标注")
+    @Test(
+        "RenderEngine renders rounded rectangles, dashed double arrows, text backgrounds, and magnifier annotations"
+    )
     func renderStage6Annotations() throws {
         let source = try #require(makeQuadrantTestImage())
         let items: [AnnotationItem] = [
@@ -298,7 +302,7 @@ struct RenderEngineTests {
         #expect(bytes[magCenterIdx + 1] < 80)
     }
 
-    @Test("RenderEngine 在 2x Retina 逻辑尺寸下正确采样放大镜标注")
+    @Test("RenderEngine correctly samples magnifier annotations at 2x Retina logical size")
     func renderMagnifierRetina2x() throws {
         let source = try #require(makeQuadrantTestImage())
         let retinaRendered = try #require(RenderEngine.render(

@@ -65,7 +65,8 @@ extension PasteboardService {
         return ImageReadAttempt(failureMessage: tip, blockedByFileURLMessage: tip)
     }
 
-    /// 安全解码外部图片文件（PNG/JPG/JPEG/WebP/HEIC/TIFF/GIF 首帧），先检查文件属性与元数据像素上限再解码。
+    /// Safely decodes external image files (PNG/JPG/JPEG/WebP/HEIC/TIFF/first frame of GIF), checking file attributes
+    /// and metadata pixel limits before decoding.
     nonisolated static func decodeExternalImageFile(
         at url: URL,
         maxPixelCount: Int = maxImagePixelCount,
@@ -178,7 +179,7 @@ extension PasteboardService {
         return image
     }
 
-    /// 决定存在 `file://` URL 时如何避免误读访达低分辨率图标 TIFF。
+    /// Determines how to avoid misreading Finder's low-resolution icon TIFF when a `file://` URL is present.
     nonisolated static func shouldSkipTIFFForFileURL(
         hasPNGData: Bool,
         hasFileURL: Bool

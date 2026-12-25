@@ -9,7 +9,8 @@ struct WindowSnapshot: Equatable, Sendable {
     let ownerName: String
 }
 
-/// 窗口级自动吸附服务：过滤系统/自身/不可见窗口，并将 Quartz 坐标转换为屏幕局部 AppKit point。
+/// Window-level auto-snapping service: filters system/self/invisible windows and converts Quartz coordinates to
+/// screen-local AppKit points.
 enum WindowSnappingService {
     private static let minWindowDimension: CGFloat = 20
     private static let excludedOwnerNames: Set<String> = [
@@ -20,7 +21,7 @@ enum WindowSnappingService {
         "SystemUIServer"
     ]
 
-    /// 纯过滤与坐标转换函数，方便单元测试验证。
+    /// Pure filtering and coordinate conversion functions for unit testing.
     static func snapCandidates(
         from snapshots: [WindowSnapshot],
         screenFrame: CGRect,
@@ -51,12 +52,13 @@ enum WindowSnappingService {
         return results
     }
 
-    /// 返回包含鼠标点的最上层窗口候选（WindowServer 返回顺序即为前后顺序）。
+    /// Returns the topmost window candidate containing the mouse point (WindowServer order is front-to-back).
     static func hitTestCandidate(at localPoint: CGPoint, in candidates: [CGRect]) -> CGRect? {
         candidates.first { $0.contains(localPoint) }
     }
 
-    /// 采集当前屏幕上所有窗口并过滤出可吸附候选矩形（屏幕局部 AppKit point）。
+    /// Collects all windows on the current screen and filters them into snappable candidate rectangles (screen-local
+    /// AppKit points).
     static func currentScreenCandidates(
         screenFrame: CGRect,
         primaryMaxY: CGFloat,

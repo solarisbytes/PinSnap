@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 struct OCRServiceTests {
-    @Test("resolveLanguages 按设备支持列表过滤目标语言")
+    @Test("resolveLanguages filters target languages by the device-supported list")
     func filtersSupportedLanguages() {
         let resolved = OCRService.resolveLanguages(
             preferred: ["zh-Hans", "zh-Hant", "en-US"],
@@ -16,15 +16,15 @@ struct OCRServiceTests {
         #expect(empty.isEmpty)
     }
 
-    @Test("mergeRecognizedLines 过滤空白并按换行拼接")
+    @Test("mergeRecognizedLines filters blank lines and joins with newlines")
     func mergesLines() {
-        let merged = OCRService.mergeRecognizedLines(["  Hello ", "", "   ", "世界"])
-        #expect(merged == "Hello\n世界")
+        let merged = OCRService.mergeRecognizedLines(["  Hello ", "", "   ", "World"])
+        #expect(merged == "Hello\nWorld")
         #expect(OCRService.mergeRecognizedLines(["  ", "\n"]).isEmpty)
     }
 
     @MainActor
-    @Test("OCR 在已取消任务中不返回迟到识别结果")
+    @Test("OCR does not return late recognition results for a cancelled task")
     func cancelledOCRTaskDoesNotReturnLateResult() async throws {
         var pixels = [UInt8](repeating: 255, count: 32 * 32 * 4)
         for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
@@ -49,7 +49,7 @@ struct OCRServiceTests {
     }
 
     @MainActor
-    @Test("ImageSaveService 默认文件名遵循 PinSnap yyyy-MM-dd HH.mm.ss.png 格式")
+    @Test("ImageSaveService default file name follows the PinSnap yyyy-MM-dd HH.mm.ss.png format")
     func defaultFileNameFormat() {
         let components = DateComponents(
             calendar: Calendar(identifier: .gregorian),

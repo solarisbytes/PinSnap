@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 struct RenderEngineTransformTests {
-    @Test("RenderEngine.renderTransformed 支持水平/垂直翻转与旋转交换律")
+    @Test("RenderEngine.renderTransformed supports horizontal/vertical flips and rotation commutation")
     func renderTransformedFlipAndComposition() throws {
         let source = try makeAsymmetric3x2Image()
 
@@ -36,7 +36,7 @@ struct RenderEngineTransformTests {
             #require(rotateThenFlip.dataProvider?.data as Data?))
     }
 
-    @Test("RenderEngine.renderTransformed 全部 8 种组合输出正确维度")
+    @Test("RenderEngine.renderTransformed outputs correct dimensions for all 8 combinations")
     func renderTransformedAllCombinations() throws {
         let source = try makeAsymmetric3x2Image()
         for turns in 0 ..< 4 {
@@ -55,7 +55,7 @@ struct RenderEngineTransformTests {
         }
     }
 
-    @Test("RenderEngine 正确渲染直线、半透明荧光笔与填充形状")
+    @Test("RenderEngine correctly renders lines, translucent highlighters, and filled shapes")
     func renderLineHighlighterAndFilledShapes() throws {
         let source = try makeWhite80x80Image()
         let items: [AnnotationItem] = [

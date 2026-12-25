@@ -1,9 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// 纯垂直滚动拼接引擎（离线确定性算法，不依赖 AppKit）。
-/// - 通过 `lastFrameSignature` 前沿（high-water mark）防止轻微向上回滚产生重复切片。
-/// - 优先识别有结构特征的固定顶栏/底栏，避免 3%–8% 矮栏在全帧匹配下被误吞。
+/// Pure vertical scroll stitching engine (offline deterministic algorithm, independent of AppKit).
+/// - Uses the `lastFrameSignature` high-water mark to prevent duplicate slices from slight upward scrollbacks.
+/// - Prioritizes structurally distinctive fixed headers/footers so short 3%-8% bars are not swallowed by full-frame
+/// matching.
 struct ScrollStitcher: Sendable {
     struct ShiftMatch: Equatable {
         let shift: Int
@@ -48,8 +49,10 @@ struct ScrollStitcher: Sendable {
         return max(1, min(limits.maxHeightPixels, pixelCapHeight))
     }
 
-    /// 在用户确认后，以当前屏幕帧作为新的位移参考，但不改变已拼接结果。
-    /// 用于“滚动过快”暂停后的显式恢复，避免继续拿断档前的旧帧做匹配。
+    /// After user confirmation, uses the current screen frame as the new shift reference without changing the stitched
+    /// result.
+    /// Used for explicit recovery after a "scrolled too fast" pause so matching does not continue against stale frames
+    /// from before the gap.
     mutating func rebaseReference(to image: CGImage) -> Bool {
         guard imageWidth > 0, image.width == imageWidth, image.height == lastFrameHeight,
               let signature = ScrollFrameSignature.build(from: image) else { return false }
@@ -97,7 +100,8 @@ struct ScrollStitcher: Sendable {
                 return .scrolledUp
             }
             if hasTinyShiftMatch(prev: prevSignature, curr: signature) {
-                // 1–3 px 极小慢速位移暂存前沿，待累计位移 >= minShiftPixels 后精准合并。
+                // Buffer tiny 1-3 px slow shifts at the high-water mark and merge precisely once accumulated shift >=
+                // minShiftPixels.
                 return .unchanged
             }
             return .noOverlap
@@ -184,7 +188,8 @@ struct ScrollStitcher: Sendable {
 
     private mutating func updateStickyBarLocks(for match: ShiftMatch) {
         guard !hasConfirmedScroll else { return }
-        // 首次确认有效向下位移后锁定顶/底栏高度，后续帧保持接缝坐标连续，避免底栏局部变化引起丢帧或超限。
+        // Lock header/footer heights after the first confirmed valid downward shift so seam coordinates stay continuous
+        // across later frames, avoiding dropped frames or limit overruns from local footer changes.
         hasConfirmedScroll = true
         lockedTopHeight = match.stickyTop
         lockedBottomHeight = match.stickyBottom
@@ -200,7 +205,7 @@ struct ScrollStitcher: Sendable {
         bodySlices = [merged]
     }
 
-    /// 合成完整分辨率的长截图。
+    /// Composes the full-resolution tall screenshot.
     func renderStitchedImage() -> CGImage? {
         guard let baseSlice, imageWidth > 0, totalHeight > 0 else { return nil }
         guard !bodySlices.isEmpty || footerSlice != nil else { return baseSlice }
@@ -220,7 +225,8 @@ struct ScrollStitcher: Sendable {
         return context.makeImage()
     }
 
-    /// 生成供实时预览面板显示的轻量缩略图，避免每次更新重绘超大图。
+    /// Generates a lightweight thumbnail for the live preview panel to avoid redrawing the oversized image on every
+    /// update.
     func renderThumbnail(maxPixelWidth: Int = 240, maxPixelHeight: Int = 640) -> CGImage? {
         guard let baseSlice, imageWidth > 0, totalHeight > 0 else { return nil }
         let scale = min(

@@ -7,17 +7,17 @@ enum OCRError: Error {
     case recognitionFailed(String)
 }
 
-/// 离线 Vision OCR 服务：在后台执行并校验设备支持的语言列表。
+/// Offline Vision OCR service: runs in the background and validates the device-supported language list.
 final class OCRService: Sendable {
     private static let preferredLanguages = ["zh-Hans", "zh-Hant", "en-US"]
 
-    /// 按设备支持列表过滤目标语言，避免硬编码不支持的语言导致失败。
+    /// Filters target languages by the device-supported list to avoid failures from hardcoded unsupported languages.
     static func resolveLanguages(preferred: [String] = preferredLanguages, supported: [String]) -> [String] {
         let supportedSet = Set(supported)
         return preferred.filter { supportedSet.contains($0) }
     }
 
-    /// 合并 Vision 观察结果文本块。
+    /// Merges Vision observation text blocks.
     static func mergeRecognizedLines(_ lines: [String]) -> String {
         lines
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -45,8 +45,9 @@ final class OCRService: Sendable {
         let box: CGRect
     }
 
-    /// 严格弱序 + 按行分桶的阅读顺序排序（Vision 左下原点：先上后下，同行从左到右）。
-    /// 避免在 `Array.sorted(by:)` 中直接使用成对 Y 容差导致非传递环。
+    /// Reading-order sort using a strict weak order plus line bucketing (Vision bottom-left origin: top to bottom, left
+    /// to right within a line).
+    /// Avoids non-transitive cycles from using pairwise Y tolerance directly in `Array.sorted(by:)`.
     static func sortInReadingOrder<T>(_ items: [T], boundingBox: (T) -> CGRect) -> [T] {
         let entries = items.enumerated().map { ReadingOrderEntry(index: $0.offset, box: boundingBox($0.element)) }
         let sortedByY = entries.sorted { lhs, rhs in
@@ -107,7 +108,7 @@ final class OCRService: Sendable {
         }
         try Task.checkCancellation()
 
-        // 按阅读顺序排序：严格弱序全序 + 按行分桶，同行从左到右。
+        // Sort in reading order: strict weak total order plus line bucketing, left to right within a line.
         let observations = sortInReadingOrder(request.results ?? [], boundingBox: \.boundingBox)
         let lines = observations.compactMap { $0.topCandidates(1).first?.string }
         let merged = mergeRecognizedLines(lines)

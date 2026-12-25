@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct VersionConsistencyTests {
-    @Test("package-release 拒绝与 project.yml 不一致的版本或非法构建号")
+    @Test("package-release rejects versions inconsistent with project.yml or invalid build numbers")
     func packageScriptEnforcesProjectVersionSource() throws {
         let rootURL = repoRoot()
         let script = rootURL.appendingPathComponent("Scripts/package-release.sh")
@@ -51,7 +51,7 @@ struct VersionConsistencyTests {
         #expect(badBuild.stderr.contains("CURRENT_PROJECT_VERSION"))
     }
 
-    @Test("make install 调用的本地安装脚本替换后自动重启目标应用")
+    @Test("The local install script invoked by make install automatically relaunches the target app after replacement")
     func localInstallScriptRelaunchesInstalledApp() throws {
         let tempRoot = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: tempRoot) }
@@ -82,8 +82,8 @@ struct VersionConsistencyTests {
                 "BASH_FUNC_open%%": "() { printf '%s\\n' \"$1\" > \"$OPEN_LOG\"; }"
             ]
         )
-        #expect(result.status == 0, "本地安装失败 stderr: \(result.stderr)")
-        #expect(result.stdout.contains("已启动 PinSnap 0.2.0"))
+        #expect(result.status == 0, "Local install failed stderr: \(result.stderr)")
+        #expect(result.stdout.contains("Started PinSnap 0.2.0"))
         let openedPath = try String(contentsOf: openLog, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         #expect(openedPath == dest.appendingPathComponent("PinSnap.app").path)

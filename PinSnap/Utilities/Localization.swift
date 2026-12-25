@@ -14,7 +14,8 @@ enum AppLanguage: String, CaseIterable, Equatable, Sendable {
     }
 }
 
-/// 轻量双语本地化入口：支持应用内切换语言并在单元测试宿主中锁定确定性默认语言。
+/// Lightweight bilingual localization entry point: supports in-app language switching and locks a deterministic default
+/// language in the unit-test host.
 enum L10n {
     static let defaultsKey = "app.language"
 

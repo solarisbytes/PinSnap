@@ -3,7 +3,9 @@ import CoreGraphics
 import Testing
 
 struct WindowSnappingServiceTests {
-    @Test("过滤自身 PID、非 layer 0、透明、过小与系统窗口，并转换 Quartz 到局部 AppKit")
+    @Test(
+        "Filters own PID, non-layer-0, transparent, too-small, and system windows and converts Quartz to local AppKit"
+    )
     func filtersAndConvertsSnapshots() {
         let screenFrame = CGRect(x: -1000, y: 0, width: 1000, height: 800)
         let primaryMaxY: CGFloat = 1080

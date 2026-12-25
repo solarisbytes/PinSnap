@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 struct BarcodeServiceTests {
-    @Test("mergePayloads 去除空白与重复项并保持首次出现顺序")
+    @Test("mergePayloads trims whitespace, removes duplicates, and preserves first-seen order")
     func mergeAndDeduplicate() {
         let input = ["  https://example.com  ", "", "   ", "ABC-123", "https://example.com", "XYZ-789"]
         let merged = BarcodeService.mergePayloads(input)
@@ -13,19 +13,19 @@ struct BarcodeServiceTests {
         #expect(BarcodeService.formatClipboardText(from: input) == "https://example.com\nABC-123\nXYZ-789")
     }
 
-    @Test("webURL 仅接受单个合法 http/https URL")
+    @Test("webURL accepts only a single valid http/https URL")
     func webURLFiltering() {
         #expect(BarcodeService.webURL(from: ["https://example.com/path"]) == URL(string: "https://example.com/path"))
         #expect(BarcodeService.webURL(from: ["http://localhost:8080"]) == URL(string: "http://localhost:8080"))
-        // 多个载荷时不提示自动打开链接
+        // Do not offer to open a link automatically when there are multiple payloads
         #expect(BarcodeService.webURL(from: ["https://a.com", "https://b.com"]) == nil)
-        // 拒绝非 web scheme，防止恶意二维码诱导执行
+        // Reject non-web schemes to prevent malicious QR codes from inducing execution
         #expect(BarcodeService.webURL(from: ["javascript:alert(1)"]) == nil)
         #expect(BarcodeService.webURL(from: ["file:///etc/passwd"]) == nil)
         #expect(BarcodeService.webURL(from: ["plain text"]) == nil)
     }
 
-    @Test("detectBarcodes 可离线识别生成的二维码，空白图抛出 noBarcodeFound")
+    @Test("detectBarcodes recognizes a generated QR code offline and blank images throw noBarcodeFound")
     func detectBarcodesOffline() async throws {
         let qrFilter = try #require(CIFilter(name: "CIQRCodeGenerator"))
         qrFilter.setValue(Data("https://example.com/pinsnap".utf8), forKey: "inputMessage")
@@ -44,7 +44,7 @@ struct BarcodeServiceTests {
         let blankImage = try #require(ciContext.createCGImage(blankCI, from: blankCI.extent))
         do {
             _ = try await service.detectBarcodes(in: blankImage)
-            Issue.record("空白图像应抛出 BarcodeError.noBarcodeFound")
+            Issue.record("Blank image should throw BarcodeError.noBarcodeFound")
         } catch let error as BarcodeError {
             #expect(error == .noBarcodeFound)
         }

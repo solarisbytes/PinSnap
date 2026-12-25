@@ -26,7 +26,8 @@ extension ScrollStitcher {
     }
 
     func findBestDownwardShift(prev: ScrollFrameSignature, curr: ScrollFrameSignature) -> ShiftMatch? {
-        // 已锁定顶/底栏后优先沿用既有边界，避免底栏局部变化（悬停/角标）导致边界缩水并丢帧。
+        // Once the header/footer is locked, prefer the existing bounds so local footer changes (hover/badge) do not
+        // shrink the bounds and drop frames.
         if hasConfirmedScroll, let lockedMatch = searchShift(
             prev: prev,
             curr: curr,
@@ -69,7 +70,8 @@ extension ScrollStitcher {
         return searchShift(prev: prev, curr: curr, stickyTop: 0, stickyBottom: 0, direction: .down)
     }
 
-    /// 验证边缘静止带是否随内容以 `shift` 位移；若不随位移且与帧间同位置一致，则是真实固定顶/底栏。
+    /// Verifies whether an edge static band moves with the content by `shift`; if it does not move and matches across
+    /// frames at the same position, it is a truly fixed header/footer.
     private func edgeFollowsShift(
         height: Int,
         isTop: Bool,
@@ -104,7 +106,8 @@ extension ScrollStitcher {
         return detectStickyBars(prev: prev, curr: curr)
     }
 
-    /// 检测 1..<(minShiftPixels) 范围内的极小位移，防止慢速触控板微滚被误判为“滚动过快”。
+    /// Detects tiny shifts in 1..<(minShiftPixels) so slow trackpad micro-scrolls are not misclassified as "scrolled
+    /// too fast".
     func hasTinyShiftMatch(prev: ScrollFrameSignature, curr: ScrollFrameSignature) -> Bool {
         guard limits.minShiftPixels > 1 else { return false }
         let (stickyTop, stickyBottom) = effectiveStickyMargins(prev: prev, curr: curr)
@@ -206,7 +209,8 @@ extension ScrollStitcher {
         )
     }
 
-    /// 选取滚动区域内纹理能量最高且分布均匀的特征行，彻底消除等距采样在周期性文本行距下的混叠漏检。
+    /// Selects feature rows with the highest, most evenly distributed texture energy in the scroll region to eliminate
+    /// aliasing misses from uniform sampling on periodic text line spacing.
     private func selectInformativeRows(
         in signature: ScrollFrameSignature,
         rowRange: Range<Int>,

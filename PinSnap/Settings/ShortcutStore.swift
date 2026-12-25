@@ -16,7 +16,8 @@ struct HotKeyShortcut: Equatable, Sendable {
         return modifiers + Self.keyName(for: keyCode)
     }
 
-    /// 合法全局快捷键：F1–F12 可单独使用；其他按键必须搭配 ⌃ / ⌥ / ⌘ 之一（禁止仅 ⇧ + 字母拦截正常输入）。
+    /// Valid global shortcuts: F1-F12 may be used alone; other keys require one of ⌃ / ⌥ / ⌘ (⇧ + letter alone is
+    /// forbidden because it intercepts normal input).
     var isValid: Bool {
         if Self.functionKeyNames[keyCode] != nil {
             return true
@@ -250,7 +251,7 @@ final class ShortcutStore {
             defaults.set(Int(shortcut.keyCode), forKey: keyCodeKey)
             defaults.set(Int(shortcut.carbonModifiers), forKey: modifiersKey)
         } else {
-            // 使用 -1 显式标记用户已清除该可选快捷键。
+            // Use -1 to explicitly mark that the user cleared this optional shortcut.
             defaults.set(-1, forKey: keyCodeKey)
             defaults.removeObject(forKey: modifiersKey)
         }
@@ -260,7 +261,7 @@ final class ShortcutStore {
         lhs.keyCode != rhs.keyCode || lhs.carbonModifiers != rhs.carbonModifiers
     }
 
-    /// 检查给定快捷键字典中是否存在重复绑定，返回冲突的两个动作名称。
+    /// Checks the given shortcut dictionary for duplicate bindings and returns the two conflicting action names.
     static func findConflict(in shortcuts: [HotKeyAction: HotKeyShortcut]) -> (HotKeyAction, HotKeyAction)? {
         let ordered = HotKeyAction.allCases.compactMap { action in
             shortcuts[action].map { (action, $0) }

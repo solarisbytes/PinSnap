@@ -52,7 +52,7 @@ struct ImageSaveActivationTests {
         return Fixture(service: service, controller: controller, suiteName: suiteName, directory: directory)
     }
 
-    @Test("ImageSaveService 在保存、取消和 abort 路径下均成对升降并恢复激活策略")
+    @Test("ImageSaveService elevates and restores activation policy in pairs across save, cancel, and abort paths")
     func savePanelActivationPolicyIsAlwaysRestored() async throws {
         let fixture = try makeService()
         let service = fixture.service
@@ -70,7 +70,7 @@ struct ImageSaveActivationTests {
             completion(targetURL)
         }
         guard case .saved = await service.saveImageWithPanelAsync(image, preferredFormat: .png) else {
-            Issue.record("期望保存成功")
+            Issue.record("Expected save to succeed")
             return
         }
         #expect(controller.events == expected)
@@ -81,7 +81,7 @@ struct ImageSaveActivationTests {
             completion(nil)
         }
         guard case .cancelled = await service.saveImageWithPanelAsync(image, preferredFormat: .png) else {
-            Issue.record("期望取消")
+            Issue.record("Expected cancellation")
             return
         }
         #expect(controller.events == expected)
@@ -98,7 +98,7 @@ struct ImageSaveActivationTests {
         }
         service.cancelActiveSave()
         guard case .cancelled = await abortTask.value else {
-            Issue.record("期望 cancelActiveSave 返回取消")
+            Issue.record("Expected cancelActiveSave to return cancelled")
             return
         }
         pendingCompletion?(targetURL)

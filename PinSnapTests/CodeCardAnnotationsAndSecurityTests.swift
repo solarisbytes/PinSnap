@@ -5,7 +5,9 @@ import Foundation
 import Testing
 
 struct CodeCardAnnotationsAndSecurityTests {
-    @Test("编辑代码增删行时高亮、模糊与 Diff 行索引同步平移且不漂移")
+    @Test(
+        "Highlight, blur, and diff line indexes shift together without drift when editing code inserts or deletes lines"
+    )
     func annotationIndexShiftingOnEdits() {
         var marks = CodeLineAnnotations()
         marks.highlightedLines = [1]
@@ -13,33 +15,33 @@ struct CodeCardAnnotationsAndSecurityTests {
         marks.diffAddedLines = [3]
 
         let initial = "l0\nl1\nl2\nl3\nl4"
-        // 在最前面插入一行
+        // Insert a line at the beginning
         let insertedBefore = "newTop\nl0\nl1\nl2\nl3\nl4"
         marks.adjustForTextEdit(oldText: initial, newText: insertedBefore)
         #expect(marks.highlightedLines == [2])
         #expect(marks.blurredLines == [3])
         #expect(marks.diffAddedLines == [4])
 
-        // 在末尾追加一行，不应影响已有标记
+        // Append a line at the end without affecting existing marks
         let appended = insertedBefore + "\nfooter"
         marks.adjustForTextEdit(oldText: insertedBefore, newText: appended)
         #expect(marks.highlightedLines == [2])
         #expect(marks.blurredLines == [3])
         #expect(marks.diffAddedLines == [4])
 
-        // 删除第 0 行，后续行索引整体上移
+        // Delete line 0; subsequent line indexes shift up
         let removedTop = "l0\nl1\nl2\nl3\nl4\nfooter"
         marks.adjustForTextEdit(oldText: appended, newText: removedTop)
         #expect(marks.highlightedLines == [1])
         #expect(marks.blurredLines == [2])
         #expect(marks.diffAddedLines == [3])
 
-        // 清空全部文本，清空所有标记
+        // Clear all text and all marks
         marks.adjustForTextEdit(oldText: removedTop, newText: "")
         #expect(!marks.hasAnyFocusOrDiffMarks)
     }
 
-    @Test("Git Diff 自动识别忽略 +++/--- 头并正确提取新增删除行")
+    @Test("Git diff auto-detection ignores +++/--- headers and correctly extracts added and removed lines")
     func gitDiffDetection() {
         let patch = [
             "diff --git a/main.swift b/main.swift",
@@ -59,7 +61,9 @@ struct CodeCardAnnotationsAndSecurityTests {
         #expect(!CodeCardDiffDetector.looksLikeGitDiff(normalCode))
     }
 
-    @Test("外部源码文件加载校验体积上限、二进制内容、非法编码、符号链接与目录")
+    @Test(
+        "External source loading validates size limit, binary content, invalid encoding, symlinks, and directories"
+    )
     func fileLoaderSecurityBoundaries() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PinSnapCodeCardTests-\(UUID().uuidString)", isDirectory: true)
@@ -75,7 +79,7 @@ struct CodeCardAnnotationsAndSecurityTests {
             #expect(loaded.detectedLanguage == .swift)
             #expect(loaded.code == "let greeting = \"hi\"\n")
         } else {
-            Issue.record("合法 Swift 文件应成功载入")
+            Issue.record("A valid Swift file should load successfully")
         }
 
         let imageURL = tempDir.appendingPathComponent("shot.png")
@@ -105,7 +109,7 @@ struct CodeCardAnnotationsAndSecurityTests {
     }
 
     @MainActor
-    @Test("CodeCardPreferencesStore 持久化并归一化异常参数")
+    @Test("CodeCardPreferencesStore persists and normalizes invalid parameters")
     func preferencesStorePersistence() throws {
         let suite = "PinSnapTests.CodeCardPrefs.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -141,7 +145,7 @@ struct CodeCardAnnotationsAndSecurityTests {
     }
 
     @MainActor
-    @Test("文本与富文本贴图右键菜单包含美化入口且触发后保留原贴图")
+    @Test("Text and rich text pin context menus include beautify entry and keep the original pin after triggering")
     func textAndRichTextPinBeautifyActionPreservesPin() {
         let manager = PinManager()
         manager.ordersWindowsFront = false
@@ -154,7 +158,7 @@ struct CodeCardAnnotationsAndSecurityTests {
             baseSize: CGSize(width: 240, height: 120)
         )
         let menuTitles = textPin.window.makeContextMenu().items.map(\.title)
-        #expect(menuTitles.contains { $0.contains("美化为代码卡片") || $0.contains("Beautify as Code Card") })
+        #expect(menuTitles.contains { $0.contains(L10n.tr("pin.menu.beautifyCode")) })
         manager.pinWindowDidRequestBeautifyCode(textPin.window)
         #expect(emittedTexts == ["let fromText = 1"])
         #expect(manager.items.contains { $0.id == textPin.id })
@@ -170,14 +174,14 @@ struct CodeCardAnnotationsAndSecurityTests {
             baseSize: CGSize(width: 240, height: 120)
         )
         let richTitles = richPin.window.makeContextMenu().items.map(\.title)
-        #expect(richTitles.contains { $0.contains("美化为代码卡片") || $0.contains("Beautify as Code Card") })
+        #expect(richTitles.contains { $0.contains(L10n.tr("pin.menu.beautifyCode")) })
         manager.pinWindowDidRequestBeautifyCode(richPin.window)
         #expect(emittedTexts == ["let fromText = 1", "let fromRich = 2"])
         #expect(manager.items.count == 2)
         manager.closeAll()
     }
 
-    @Test("openCodeCard 快捷键、URL 路由与 CLI dry-run 均正常工作")
+    @Test("openCodeCard hotkey, URL routing, and CLI dry-run all work")
     func hotkeyURLAndCLIIntegration() throws {
         let suite = "PinSnapTests.CodeCardHotKey.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -224,7 +228,7 @@ struct CodeCardAnnotationsAndSecurityTests {
         #expect(badCLI.terminationStatus == 2)
     }
 
-    @Test("M2: Backspace 合并模糊行与 Enter 拆分模糊行时 fail-closed 保留模糊标记")
+    @Test("M2: Backspace merging and Enter splitting blurred lines keeps blur marks fail-closed")
     func blurSurvivesMergeAndSplit() {
         var marks = CodeLineAnnotations()
         marks.blurredLines = [1]
@@ -243,7 +247,7 @@ struct CodeCardAnnotationsAndSecurityTests {
     }
 
     @MainActor
-    @Test("M8/M5/M6/L3: Diff 误报排除、Dotfile 识别、Finder fileURL 剪贴板拦截")
+    @Test("M8/M5/M6/L3: Diff false-positive exclusion, dotfile detection, and Finder fileURL pasteboard interception")
     func diffFalsePositivesDotfilesPasteboardAndPinMenus() throws {
         #expect(!CodeCardDiffDetector.looksLikeGitDiff("-- note 1\n-- note 2\nSELECT 1;"))
         #expect(!CodeCardDiffDetector.looksLikeGitDiff("items:\n- foo\n- bar"))
@@ -264,7 +268,7 @@ struct CodeCardAnnotationsAndSecurityTests {
         if case let .success(loaded) = CodeCardFileLoader.loadSourceFile(at: bomURL) {
             #expect(loaded.code == "let ok = 1")
         } else {
-            Issue.record("带 UTF-8 BOM 的 Swift 文件应成功解码并去除 BOM")
+            Issue.record("A Swift file with UTF-8 BOM should decode successfully and strip the BOM")
         }
 
         let pbName = NSPasteboard.Name("PinSnapTests.CodeCardPB.\(UUID().uuidString)")
@@ -281,7 +285,7 @@ struct CodeCardAnnotationsAndSecurityTests {
     }
 
     @MainActor
-    @Test("L3: 非文本贴图（color/image）右键菜单不包含美化为代码卡片入口")
+    @Test("L3: Non-text pins (color/image) do not include a beautify as code card menu entry")
     func nonTextPinsOmitBeautifyMenu() {
         let manager = PinManager()
         manager.ordersWindowsFront = false
@@ -291,7 +295,7 @@ struct CodeCardAnnotationsAndSecurityTests {
             baseSize: CGSize(width: 120, height: 80)
         )
         let titles = colorPin.window.makeContextMenu().items.map(\.title)
-        #expect(!titles.contains { $0.contains("美化为代码卡片") || $0.contains("Beautify as Code Card") })
+        #expect(!titles.contains { $0.contains(L10n.tr("pin.menu.beautifyCode")) })
         manager.closeAll()
     }
 }

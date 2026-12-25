@@ -28,7 +28,7 @@ struct LaunchAtLoginServiceTests {
         }
     }
 
-    @Test("SMAppService.Status 映射准确")
+    @Test("SMAppService.Status mapping is accurate")
     func mapStatusCoversAllKnownCases() {
         #expect(SystemLaunchAtLoginService.mapStatus(.enabled) == .enabled)
         #expect(SystemLaunchAtLoginService.mapStatus(.notRegistered) == .disabled)
@@ -36,7 +36,7 @@ struct LaunchAtLoginServiceTests {
         #expect(SystemLaunchAtLoginService.mapStatus(.notFound) == .notFound)
     }
 
-    @Test("开机自启状态属性与开关回写正确")
+    @Test("Launch-at-login state properties and toggle write-back are correct")
     func stateTransitionsAndApprovalFlag() throws {
         let mock = MockLaunchAtLoginService(state: .disabled)
         #expect(!mock.state.isOn)
@@ -45,7 +45,7 @@ struct LaunchAtLoginServiceTests {
         let pending = try mock.setEnabled(true)
         #expect(pending == .requiresApproval)
         #expect(pending.isOn)
-        #expect(pending.statusDescription.contains("批准"))
+        #expect(pending.statusDescription.contains(L10n.tr("login.requiresApproval")))
         #expect(mock.lastRequestedEnabled == true)
 
         let off = try mock.setEnabled(false)
@@ -57,7 +57,7 @@ struct LaunchAtLoginServiceTests {
         #expect(mock.openSettingsCallCount == 1)
     }
 
-    @Test("注册失败抛出错误且不篡改原有状态")
+    @Test("Registration failure throws and does not alter existing state")
     func setEnabledFailurePreservesState() {
         let mock = MockLaunchAtLoginService(state: .disabled)
         mock.nextError = CocoaError(.fileWriteNoPermission)

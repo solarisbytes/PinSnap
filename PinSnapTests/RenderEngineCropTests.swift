@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 struct RenderEngineCropTests {
-    @Test("非零原点裁剪标注导出与全画布合成后裁剪像素一致")
+    @Test("Exporting annotations cropped at a non-zero origin matches cropping after full-canvas composition")
     func croppedAnnotationRenderMatchesReferenceWithoutFullCanvas() throws {
         let (source, colorSpace) = try makeSourceImage(width: 140, height: 110)
         let screenSize = CGSize(width: 140, height: 110)

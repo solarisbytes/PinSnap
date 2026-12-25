@@ -1,7 +1,8 @@
 import AppKit
 
 extension CaptureManager {
-    /// 刷新上次选区：显示器断开或选区越界时提示并回退为普通截图。
+    /// Refreshes the last selection: prompts and falls back to a normal capture when a display disconnects or the
+    /// selection is out of bounds.
     func recaptureLastRegion(action: LastRegionAction) {
         guard !hasActiveSession, !isCapturingTransition else { return }
         guard permissionService.isGranted else {
@@ -263,7 +264,8 @@ extension CaptureManager {
         }
     }
 
-    /// 后台编码临时 PNG，完成后仅由最新且未遇到后续剪贴板变更的请求写剪贴板。
+    /// Encodes a temporary PNG in the background; only the latest request that has not seen a subsequent pasteboard
+    /// change writes to the pasteboard.
     func copyImageAsFileAsync(_ image: CGImage, successMessage: String) {
         fileCopyRequestID &+= 1
         let requestID = fileCopyRequestID

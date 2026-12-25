@@ -1,160 +1,160 @@
-# PinSnap 代码美化生成模块需求与架构设计文档（Code Snippet Beautifier）
+# PinSnap Code Snippet Beautifier Requirements and Architecture Design Document
 
-> 说明：本文档记录 PinSnap「代码美化生成模块」的需求规格、已拍板交互/架构决策与分期实施计划，**不代表当前版本已实现**。PinSnap 启用了 macOS App Sandbox（[`PinSnap.entitlements`](../PinSnap/PinSnap.entitlements)），并遵循 Swift 6 严格并发、macOS 14.0+ 原生 AppKit 及零运行期第三方依赖约束（[`AGENTS.md`](../AGENTS.md)）。
+> Note: this document records the requirements, finalized interaction/architecture decisions, and phased implementation plan for PinSnap's "code snippet beautifier" module, **and does not mean the current version has implemented it**. PinSnap enables the macOS App Sandbox ([`PinSnap.entitlements`](../PinSnap/PinSnap.entitlements)) and follows Swift 6 strict concurrency, macOS 14.0+ native AppKit, and zero runtime third-party dependency constraints ([`AGENTS.md`](../AGENTS.md)).
 
-## 1. 功能概述
+## 1. Feature Overview
 
-在 PinSnap 中新增「代码美化生成」模块，将**纯文本代码**快速渲染为带有语法高亮、模拟 macOS 终端窗口边框与渐变/纯色/透明背景的高清分享图片，并无缝复用现有**复制到剪贴板、多格式保存与屏幕贴图（Pin）**管线。
+Add a "code snippet beautifier" module to PinSnap that quickly renders **plain-text code** into high-resolution shareable images with syntax highlighting, a simulated macOS terminal window frame, and gradient/solid/transparent backgrounds, seamlessly reusing the existing **copy to clipboard, multi-format save, and screen pin (Pin)** pipelines.
 
-### 与现有截图能力的关系
+### Relationship to Existing Capture Capabilities
 
-- **输入形态**：本模块面向**纯文本代码**（剪贴板复制、手动编辑或拖入源码文件），由 PinSnap 负责词法高亮与矢量重排渲染，而不是对屏幕上的代码截图套壳。
-- **管线复用**：渲染产出的高清 `CGImage` 直接接入现有导出与贴图体系，贴图后可继续叠加 PinSnap 现有二次标注、缩放、透明度与鼠标穿透能力。
-
----
-
-## 2. 已确认的核心决策
-
-| 决策项 | 结论 | 说明 |
-| :--- | :--- | :--- |
-| **主触发路径** | **全局快捷键优先 + 文本贴图转美化** | 复制代码后按全局快捷键，直接打开代码卡片窗口并自动载入剪贴板内容即时渲染；同时提供菜单栏「新建代码卡片」与**文本/富文本贴图右键「美化为代码卡片…」**入口，**不做**后台静默轮询剪贴板弹悬浮条。 |
-| **语法高亮方案** | **纯 Swift 零依赖词法高亮器** | 保持项目零运行期第三方依赖，不引入 Tree-sitter 或 WKWebView，确保冷启动快、体积极小、离线可用且可完全单元测试。 |
-| **窗口交互布局** | **左右分栏** | 左侧为代码编辑与行级操作区，右侧为纯净实时预览画布与紧凑样式控制栏；编辑态光标/选区与预览画布彻底隔离。 |
-| **渲染架构** | **模型与渲染解耦（CoreGraphics + CoreText）** | 导出不截 `NSTextView`，由纯数据模型经离线矢量渲染器生成 2x/3x `CGImage`，保证零光标残留、边缘锐利且无头可测。 |
+- **Input form**: this module targets **plain-text code** (copied to clipboard, edited manually, or dragged in as a source file). PinSnap handles lexical highlighting and vector layout rendering rather than wrapping a screenshot of code on screen.
+- **Pipeline reuse**: the rendered high-resolution `CGImage` plugs directly into the existing export and pin systems; after pinning, users can still use PinSnap's existing re-annotation, scaling, opacity, and click-through capabilities.
 
 ---
 
-## 3. 功能需求明细
+## 2. Confirmed Core Decisions
 
-### 3.1 入口与输入
-
-| 功能点 | 需求描述 | 落地与交互细节 |
+| Decision | Conclusion | Notes |
 | :--- | :--- | :--- |
-| **全局快捷键（主路径）** | 复制代码后一键唤醒并自动渲染 | 在 [`ShortcutStore.swift`](../PinSnap/Settings/ShortcutStore.swift) 的 `HotKeyAction` 中新增动作（支持偏好设置自定义）；触发时若剪贴板存在有效纯文本则自动载入并立刻按上次样式渲染预览，若剪贴板非文本则打开空白编辑窗口。 |
-| **菜单栏入口** | 方便发现与无快捷键触发 | 在 [`StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) 新增「新建代码卡片」菜单项（与「新建白板贴图」同级）；展开菜单时可按需检测剪贴板并在文案中提示从剪贴板载入。 |
-| **文本贴图一键转美化** | 复用现有“剪贴板贴图”肌肉记忆 | 在 [`PinWindow+Menu.swift`](../PinSnap/Pin/PinWindow+Menu.swift) 的 `.text` 与 `.richText` 右键主菜单中新增「美化为代码卡片…」；点击后提取贴图纯文本（`plainText`）直接打开代码卡片窗口并即时渲染预览，原贴图默认保留不自动销毁，避免误操作丢失内容。 |
-| **拖拽代码文件** | 拖入源码文件直接打开 | 扩展菜单栏拖放接收层 [`StatusBarOverlays.swift`](../PinSnap/App/StatusBarOverlays.swift)（图片文件继续走贴图，文本/源码文件分流至代码卡片窗口），同时支持直接拖放到代码卡片编辑窗口，自动填充文件名标题并按后缀选中语言。 |
-| **代码编辑与标题** | 多行编辑与窗口标题自定义 | 左侧支持粘贴、多行编辑、标准 `⌘C / ⌘V / ⌘X / ⌘Z / ⌘A` 撤销与剪贴板操作；支持在顶部自定义窗口标题/文件名（如 `main.swift`），留空时自动隐藏标题文本。 |
-| **自动化扩展（可选）** | URL Scheme 触发 | 预留 `pinsnap://code-card` 入口接入 [`AppDelegate+URLCommands.swift`](../PinSnap/App/AppDelegate+URLCommands.swift) 的 `URLCommandRouter`，便于 Raycast / 快捷指令联动。 |
-
-### 3.2 语法高亮与主题
-
-| 功能点 | 需求描述 | 落地与交互细节 |
-| :--- | :--- | :--- |
-| **多语言支持** | 自动识别与手动选择主流语言 | 纯 Swift 零依赖词法高亮器，首批覆盖：Swift、Python、JavaScript、TypeScript、Go、Rust、Bash / Shell、JSON、HTML、CSS、SQL、C / C++ / Java 及 Plain Text。 |
-| **语言识别优先级** | 降低短片段误判率 | 采用三级策略：**① 文件名后缀匹配**（如 `.swift`、`.py`、`.ts`） > **② 启发式关键字/语法特征打分** > **③ 手动下拉切换（持久化记住上次语言偏好）**。 |
-| **编辑器配色主题** | 内置 6~10 套经典深浅主题 | 覆盖深色与浅色模式，首批建议内置：Xcode Dark、Xcode Light、Dracula、One Dark、GitHub Dark、GitHub Light、Nord、Tokyo Night。每套主题定义统一的语义色槽（背景、前景色、注释、关键字、字符串、数字、类型、函数/属性、运算符、行号、高亮/Diff 底色）。 |
-
-### 3.3 视觉样式与布局定制
-
-| 功能点 | 需求描述 | 落地与交互细节 |
-| :--- | :--- | :--- |
-| **终端窗口外观** | macOS 终端窗壳风格 | 模拟 macOS 窗口标题栏（红/黄/绿三色圆点按钮，支持显示或简洁隐藏）、圆角、柔和多层投影，支持切换深/浅窗口底色或跟随当前语法主题自动匹配。 |
-| **背景样式** | 渐变、纯色与透明背景 | 内置多组高颜值预设渐变背景（多方向线性渐变）、纯色背景（支持自定义色值）与透明背景（导出带 Alpha 通道的透明 PNG，预览区以棋盘格示意）。 |
-| **布局与排版参数** | 实时调节画布与字体 | 支持调节：① 画布内边距 Padding（如 16 / 32 / 48 / 64pt 档位或滑块）；② 代码字号（11~24pt）；③ 等宽字体切换（通过 `NSFontManager` 枚举系统已安装的等宽字体，默认 `SF Mono` / `Menlo`）；④ 显示/隐藏行号开关；⑤ 卡片宽度策略（自适应最长行或预设宽度档位，超长行支持软折行且续行不显示行号）；⑥ Tab 展开宽度（2 / 4 空格）与固定行高（避免中英文/Emoji 混排导致行距抖动）。 |
-| **样式偏好记忆** | 下次打开延续习惯 | 参照 [`WhiteboardFactory.swift`](../PinSnap/Pin/WhiteboardFactory.swift) 的 `WhiteboardPreferencesStore`，持久化记住主题、背景、Padding、字号、字体、行号开关、导出倍率等偏好。 |
-
-### 3.4 行级强调（Phase 2 进阶）
-
-| 功能点 | 需求描述 | 落地与交互细节 |
-| :--- | :--- | :--- |
-| **行聚焦与变暗（Dim）** | 突出核心代码行 | 支持在左侧编辑器行号槽（Gutter）点选或框选代码行，一键设置「高亮强调」；开启「其余行变暗（Dim）」时，降低未聚焦行不透明度以突出重点。 |
-| **高斯模糊打码（Blur）** | 隐藏敏感信息 | 对选中行应用**真实像素级高斯模糊**（CoreImage `CIGaussianBlur` 局部渲染并严格裁切边界，防止模糊像素污染相邻行），用于隐藏 API Key、内网域名或账号密码，严禁仅叠半透明遮罩敷衍。 |
-| **Git Diff 标记** | 新增/删除行着色 | 支持为指定行设置绿色（新增 `+`）或红色（删除 `-`）整行底色与行号槽标记；支持**自动识别粘贴的 `git diff` 文本**（按行首 `+` / `-` 转换为 Diff 标记并可选隐藏前导符号）。 |
-| **编辑联动不漂移** | 增删行时标记同步 | 行级标记模型需监听文本行增删变化，插入/删除换行时自动平移后续行索引，避免修改代码后高亮/模糊/Diff 错位。 |
-
-### 3.5 导出与现有管线复用
-
-| 功能点 | 需求描述 | 落地与交互细节 |
-| :--- | :--- | :--- |
-| **高清无损渲染** | 输出 2x / 3x 高分 PNG | 由离线渲染器按指定倍率（默认 2x，可选 3x）直接生成 sRGB `CGImage`，确保无输入光标、无选区高亮、无滚动条残留，边缘与圆角投影锐利。 |
-| **复制到剪贴板** | 复用复制能力 | 接入 [`PasteboardService.swift`](../PinSnap/Services/PasteboardService.swift) 的 `writeImage(_:pointSize:)`，兼容现有“复制为文件对象”开关与临时文件清理机制。 |
-| **保存 / 快速保存** | 复用多格式导出 | 接入 [`ImageSaveService.swift`](../PinSnap/Services/ImageSaveService.swift) 的 `saveImageWithPanelAsync` 与 `quickSaveAsync`（默认 PNG 无损，保留已有命名模板与授权目录静默保存）。 |
-| **屏幕贴图（Pin）** | 复用贴图与二次标注 | 接入 [`PinManager.swift`](../PinSnap/Pin/PinManager.swift) 的 `addPin(image:frame:hasBakedShadow:)`：当卡片含背景/投影时传 `hasBakedShadow: true` 避免叠加双层系统阴影；透明背景无外扩投影时按需恢复系统投影。 |
+| **Primary trigger path** | **Global shortcut first + text pin to beautifier** | After copying code, press the global shortcut to open the code card window directly and auto-load clipboard content for immediate rendering; also provide the menu bar "New Code Card" entry and the **text/rich-text pin context menu "Beautify as Code Card…"** entry. **Do not** silently poll the clipboard in the background and show a floating bar. |
+| **Syntax highlighting approach** | **Pure Swift zero-dependency lexical highlighter** | Keep zero runtime third-party dependencies; do not introduce Tree-sitter or WKWebView, ensuring fast cold start, tiny size, offline availability, and full unit testability. |
+| **Window interaction layout** | **Left/right split pane** | Left side is the code editor and line-level action area; right side is the clean live preview canvas and compact style controls; editing cursor/selection is fully isolated from the preview canvas. |
+| **Rendering architecture** | **Decoupled model and rendering (CoreGraphics + CoreText)** | Export does not snapshot `NSTextView`; a pure data model is rendered by an offline vector renderer into 2x/3x `CGImage`, guaranteeing no cursor residue, sharp edges, and headless testability. |
 
 ---
 
-## 4. 架构设计与模块规划
+## 3. Functional Requirements
 
-为符合 PinSnap「纯逻辑与 AppKit/系统服务解耦」的工程约定，建议新增独立目录 `PinSnap/CodeCard/`（新增文件后需运行 `./Scripts/generate-project.sh` 重新生成工程）：
+### 3.1 Entry Points and Input
+
+| Feature | Requirement | Implementation and Interaction Details |
+| :--- | :--- | :--- |
+| **Global shortcut (primary path)** | One-key wake-up and automatic rendering after copying code | Add an action to `HotKeyAction` in [`ShortcutStore.swift`](../PinSnap/Settings/ShortcutStore.swift) (customizable in Preferences); when triggered, if the clipboard has valid plain text, auto-load it and immediately render a preview using the last style, otherwise open a blank editor window. |
+| **Menu bar entry** | Easy discovery and trigger without a shortcut | Add a "New Code Card" menu item in [`StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) (same level as "New Whiteboard Pin"); when opening the menu, optionally detect the clipboard and indicate loading from clipboard in the title. |
+| **One-click text pin to beautifier** | Reuse the existing "pin from clipboard" muscle memory | Add "Beautify as Code Card…" to the `.text` and `.richText` main context menus in [`PinWindow+Menu.swift`](../PinSnap/Pin/PinWindow+Menu.swift); clicking extracts the pin's plain text (`plainText`), opens the code card window directly, and renders a live preview. Keep the original pin by default without auto-destroying it to avoid accidental data loss. |
+| **Drag source files** | Drag in a source file to open directly | Extend the menu bar drop receiver [`StatusBarOverlays.swift`](../PinSnap/App/StatusBarOverlays.swift) (image files still pin as before; text/source files route to the code card window), and also support dropping directly onto the code card editor window, auto-filling the filename title and selecting the language by extension. |
+| **Code editing and title** | Multi-line editing and custom window title | The left side supports paste, multi-line editing, standard `⌘C / ⌘V / ⌘X / ⌘Z / ⌘A` undo and clipboard operations; supports custom window title/filename at the top (such as `main.swift`), automatically hiding the title text when empty. |
+| **Automation extension (optional)** | URL scheme trigger | Reserve a `pinsnap://code-card` entry connected to `URLCommandRouter` in [`AppDelegate+URLCommands.swift`](../PinSnap/App/AppDelegate+URLCommands.swift) for Raycast / Shortcuts integration. |
+
+### 3.2 Syntax Highlighting and Themes
+
+| Feature | Requirement | Implementation and Interaction Details |
+| :--- | :--- | :--- |
+| **Multi-language support** | Auto-detect and manually select mainstream languages | Pure Swift zero-dependency lexical highlighter covering first: Swift, Python, JavaScript, TypeScript, Go, Rust, Bash / Shell, JSON, HTML, CSS, SQL, C / C++ / Java, and Plain Text. |
+| **Language detection priority** | Reduce misclassification of short snippets | Three-level strategy: **1) filename extension match** (such as `.swift`, `.py`, `.ts`) > **2) heuristic keyword/syntax feature scoring** > **3) manual dropdown selection (persist last language preference)**. |
+| **Editor color themes** | 6–10 built-in classic dark/light themes | Cover dark and light modes; initial suggestions: Xcode Dark, Xcode Light, Dracula, One Dark, GitHub Dark, GitHub Light, Nord, Tokyo Night. Each theme defines unified semantic color slots (background, foreground, comments, keywords, strings, numbers, types, functions/attributes, operators, line numbers, highlight/diff backgrounds). |
+
+### 3.3 Visual Style and Layout Customization
+
+| Feature | Requirement | Implementation and Interaction Details |
+| :--- | :--- | :--- |
+| **Terminal window appearance** | macOS terminal chrome style | Simulate a macOS window title bar (red/yellow/green traffic-light buttons, toggleable or hidden for minimalism), rounded corners, and soft multi-layer shadows; support switching dark/light window chrome or matching the current syntax theme automatically. |
+| **Background style** | Gradient, solid, and transparent backgrounds | Built-in curated gradient presets (multi-direction linear gradients), solid backgrounds (custom color values), and transparent backgrounds (export alpha-channel PNG; preview shows a checkerboard). |
+| **Layout and typography parameters** | Live-adjust canvas and font | Support adjusting: 1) canvas padding (such as 16 / 32 / 48 / 64pt presets or slider); 2) code font size (11–24pt); 3) monospace font switching (enumerate installed monospace fonts via `NSFontManager`, default `SF Mono` / `Menlo`); 4) show/hide line numbers toggle; 5) card width strategy (fit longest line or preset width steps; very long lines support soft wrapping with no line numbers on continuation lines); 6) Tab expansion width (2 / 4 spaces) and fixed line height (avoid line-spacing jitter from mixed CJK/Emoji). |
+| **Style preference memory** | Carry habits into the next open | Following `WhiteboardPreferencesStore` in [`WhiteboardFactory.swift`](../PinSnap/Pin/WhiteboardFactory.swift), persist theme, background, padding, font size, font, line-number toggle, export scale, and related preferences. |
+
+### 3.4 Line-Level Emphasis (Phase 2 Advanced)
+
+| Feature | Requirement | Implementation and Interaction Details |
+| :--- | :--- | :--- |
+| **Line focus and dimming (Dim)** | Highlight core code lines | Support clicking or dragging to select code lines in the left editor gutter, then one-click "Highlight"; when "Dim Others" is enabled, lower the opacity of unfocused lines to emphasize the target. |
+| **Gaussian blur redaction (Blur)** | Hide sensitive information | Apply **real pixel-level Gaussian blur** to selected lines (CoreImage `CIGaussianBlur` rendered locally with strict edge cropping to prevent blur spill into adjacent lines), for hiding API keys, internal domains, or credentials; never fake it with a translucent overlay. |
+| **Git Diff markers** | Color added/removed lines | Support green (added `+`) or red (removed `-`) full-line backgrounds and gutter markers for specified lines; support **auto-detecting pasted `git diff` text** (convert leading `+` / `-` per line into diff markers, optionally hiding leading symbols). |
+| **Editing-linked no-drift markers** | Markers shift with line edits | The line marker model must observe text line insertions/deletions and automatically shift subsequent line indexes when newlines are inserted/deleted, preventing highlight/blur/diff misalignment after editing code. |
+
+### 3.5 Export and Reuse of Existing Pipelines
+
+| Feature | Requirement | Implementation and Interaction Details |
+| :--- | :--- | :--- |
+| **High-resolution lossless rendering** | Output 2x / 3x high-res PNG | The offline renderer generates sRGB `CGImage` directly at the specified scale (default 2x, optional 3x), ensuring no input cursor, no selection highlight, no scrollbar residue, and sharp edges/rounded shadows. |
+| **Copy to clipboard** | Reuse copy capability | Connect to `writeImage(_:pointSize:)` in [`PasteboardService.swift`](../PinSnap/Services/PasteboardService.swift), compatible with the existing "copy as file object" toggle and temporary file cleanup. |
+| **Save / quick save** | Reuse multi-format export | Connect to `saveImageWithPanelAsync` and `quickSaveAsync` in [`ImageSaveService.swift`](../PinSnap/Services/ImageSaveService.swift) (PNG lossless by default, preserving existing naming templates and authorized-directory silent saves). |
+| **Screen pin (Pin)** | Reuse pin and re-annotation | Connect to `addPin(image:frame:hasBakedShadow:)` in [`PinManager.swift`](../PinSnap/Pin/PinManager.swift): pass `hasBakedShadow: true` when the card has a background/shadow to avoid double system shadows; restore system shadow as needed when the background is transparent with no expanded shadow. |
+
+---
+
+## 4. Architecture Design and Module Plan
+
+To follow PinSnap's convention of decoupling pure logic from AppKit/system services, add a dedicated directory `PinSnap/CodeCard/` (after adding files, run `./Scripts/generate-project.sh` to regenerate the project):
 
 ```text
 PinSnap/CodeCard/
-├── CodeCardDocument.swift          # 纯数据模型：源码、标题、语言、样式配置、行级标注状态
-├── CodeCardPreferencesStore.swift  # UserDefaults 偏好持久化与边界归一化
-├── CodeCardTheme.swift             # 配色主题与预设渐变/纯色背景定义（Sendable 纯值类型）
-├── CodeSyntaxHighlighter.swift     # 零依赖纯 Swift 词法高亮器 + 文件名/启发式语言识别
-├── CodeCardLayout.swift            # 纯排版度量：Tab 展开、软折行、行号宽度、画布与投影外扩尺寸计算
-├── CodeCardRenderer.swift          # CoreGraphics + CoreText（+ Phase 2 CoreImage Blur）离线渲染器
-├── CodeCardPreviewView.swift       # 右侧纯净实时预览画布（直接呈现渲染结果 + 棋盘格底纹）
-├── CodeCardEditorView.swift        # 左侧代码编辑器 + 行号槽（Phase 2 承载行级标记点击）
-└── CodeCardWindowController.swift  # 左右分栏主窗口、样式工具栏、导出动作与 .accessory 焦点管理
+├── CodeCardDocument.swift          # Pure data model: source, title, language, style config, line annotation state
+├── CodeCardPreferencesStore.swift  # UserDefaults preference persistence and boundary normalization
+├── CodeCardTheme.swift             # Color themes and preset gradient/solid backgrounds (Sendable pure value types)
+├── CodeSyntaxHighlighter.swift     # Zero-dependency pure Swift lexical highlighter + filename/heuristic language detection
+├── CodeCardLayout.swift            # Pure layout metrics: tab expansion, soft wrapping, line number width, canvas and shadow expansion
+├── CodeCardRenderer.swift          # CoreGraphics + CoreText (+ Phase 2 CoreImage Blur) offline renderer
+├── CodeCardPreviewView.swift       # Right-side clean live preview canvas (rendered output + checkerboard backdrop)
+├── CodeCardEditorView.swift        # Left-side code editor + line gutter (Phase 2 hosts line marker clicks)
+└── CodeCardWindowController.swift  # Split-pane main window, style toolbar, export actions, .accessory focus management
 ```
 
-### 现有代码集成点
+### Existing Code Integration Points
 
-1. **快捷键与设置**：[`PinSnap/Settings/ShortcutStore.swift`](../PinSnap/Settings/ShortcutStore.swift) 新增 `HotKeyAction.openCodeCard`，并在偏好设置快捷键列表自动暴露录制项。
-2. **菜单栏、拖放分流与贴图右键**：[`PinSnap/App/StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) 增加「新建代码卡片」菜单项；[`PinSnap/Pin/PinWindow+Menu.swift`](../PinSnap/Pin/PinWindow+Menu.swift) 与 [`PinSnap/Pin/PinManager.swift`](../PinSnap/Pin/PinManager.swift) 为 `.text` / `.richText` 贴图新增「美化为代码卡片…」回调；[`PinSnap/App/AppDelegate.swift`](../PinSnap/App/AppDelegate.swift) / [`PinSnap/App/AppDelegate+URLCommands.swift`](../PinSnap/App/AppDelegate+URLCommands.swift) 接入快捷键、贴图转美化回调、拖放文件类型分流与退出清理。
-3. **本地化**：同步补充 [`PinSnap/Resources/zh-Hans.lproj/Localizable.strings`](../PinSnap/Resources/zh-Hans.lproj/Localizable.strings) 与 [`PinSnap/Resources/en.lproj/Localizable.strings`](../PinSnap/Resources/en.lproj/Localizable.strings)。
+1. **Shortcuts and settings**: [`PinSnap/Settings/ShortcutStore.swift`](../PinSnap/Settings/ShortcutStore.swift) adds `HotKeyAction.openCodeCard`, automatically exposed as a recording row in the Preferences shortcut list.
+2. **Menu bar, drop routing, and pin context menu**: [`PinSnap/App/StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) adds the "New Code Card" menu item; [`PinSnap/Pin/PinWindow+Menu.swift`](../PinSnap/Pin/PinWindow+Menu.swift) and [`PinSnap/Pin/PinManager.swift`](../PinSnap/Pin/PinManager.swift) add the "Beautify as Code Card…" callback for `.text` / `.richText` pins; [`PinSnap/App/AppDelegate.swift`](../PinSnap/App/AppDelegate.swift) / [`PinSnap/App/AppDelegate+URLCommands.swift`](../PinSnap/App/AppDelegate+URLCommands.swift) wire up shortcuts, pin-to-beautifier callbacks, dropped file type routing, and quit cleanup.
+3. **Localization**: add matching entries to [`PinSnap/Resources/zh-Hans.lproj/Localizable.strings`](../PinSnap/Resources/zh-Hans.lproj/Localizable.strings) and [`PinSnap/Resources/en.lproj/Localizable.strings`](../PinSnap/Resources/en.lproj/Localizable.strings).
 
-### `.accessory` 菜单栏应用窗口焦点策略
+### `.accessory` Menu Bar App Window Focus Policy
 
-- PinSnap 运行在 `NSApp.setActivationPolicy(.accessory)` 下，代码卡片窗口打开时需调用 `NSApp.activate()` 并确保窗口可成为 `keyWindow`。
-- 需显式处理标准编辑快捷键（`⌘C / ⌘V / ⌘X / ⌘A / ⌘Z / ⇧⌘Z`）以及卡片导出快捷键（如 `⌘↩` 复制图像、`⌘S` 保存、`⇧⌘P` 贴图），并在焦点位于代码编辑器内时避免与全局或单键热键冲突。
-
----
-
-## 5. 非功能性需求、安全边界与资源上限
-
-1. **实时预览性能**
-   - 切换主题、背景、Padding、字号或行号时无感知延迟实时刷新。
-   - 高频打字时对词法高亮与预览重绘做轻量合并（如 16~50ms 防抖或后台计算 + 主线程回显 + generation 取消过期任务），避免主线程卡顿。
-2. **渲染纯净度**
-   - 预览画布与最终导出统一走 `CodeCardRenderer`，导出图像绝不包含输入光标、焦点边框、选中底色或滚动条。
-3. **沙盒与外部文件安全（遵循 [`security-and-hardening`](../.agents/skills/security-and-hardening/SKILL.md)）**
-   - 拖入代码文件时严格校验：`startAccessingSecurityScopedResource()` 配对释放、拒绝符号链接逃逸与二进制文件、限制单文件体积上限（建议 `<= 256 KB`），仅接受 UTF-8 等安全文本解码。
-   - 不新增额外 sandbox entitlement（继续使用现有 `com.apple.security.files.user-selected.read-write`）。
-4. **防 OOM 渲染边界**
-   - 限制最大渲染行数（如默认截断/提示上限 200 行）、最大单行展开字符数（如 500 字符）与导出位图最大像素尺寸（如长边 `<= 8192 px`、总像素上限对齐 [`PasteboardService.swift`](../PinSnap/Services/PasteboardService.swift)），防止粘贴超大文本撑爆内存。
-5. **隐私保护**
-   - 不在后台轮询剪贴板；仅在用户主动触发快捷键或菜单操作时读取剪贴板。
-   - `OSLog.Logger` 仅记录语言类型、行数、渲染耗时与错误码，**禁止记录源码正文或文件名中的敏感内容**。
+- PinSnap runs under `NSApp.setActivationPolicy(.accessory)`; when opening the code card window, call `NSApp.activate()` and ensure the window can become `keyWindow`.
+- Explicitly handle standard editing shortcuts (`⌘C / ⌘V / ⌘X / ⌘A / ⌘Z / ⇧⌘Z`) and card export shortcuts (such as `⌘↩` copy image, `⌘S` save, `⇧⌘P` pin), and avoid conflicts with global or single-key hotkeys when focus is in the code editor.
 
 ---
 
-## 6. 分期实施路线
+## 5. Non-Functional Requirements, Security Boundaries, and Resource Limits
 
-### Phase 1（核心闭环 MVP）
-
-- 全局快捷键触发（自动载入剪贴板代码并即时渲染）+ 菜单栏「新建代码卡片」入口 + **文本/富文本贴图右键「美化为代码卡片…」入口** + 拖拽源码文件打开。
-- 左右分栏窗口（左侧源码/标题编辑 + 右侧实时卡片预览与紧凑样式调节栏）及 `.accessory` 焦点/编辑快捷键适配。
-- 零依赖纯 Swift 词法高亮器（覆盖主流 10+ 语言）+ 后缀优先语言识别 + 6~8 套经典明暗主题。
-- 终端窗口壳、预设渐变/纯色/透明背景、Padding / 字号 / 系统等宽字体 / 行号 / 卡片宽度 / 偏好持久化。
-- CoreGraphics + CoreText 离线渲染器（2x/3x PNG），直连现有**复制、保存、快存与贴图**管线。
-- 中英文本地化与纯逻辑单元测试覆盖。
-
-### Phase 2（进阶行级强调与联动）
-
-- 行级强调状态模型与编辑联动平移：高亮强调、其余行变暗（Dim）、真像素级高斯模糊（Blur）、Git Diff（`+`/`-`）标记。
-- 自动识别粘贴的 `git diff` / patch 文本并一键转为 Diff 标记。
-- 可选扩展：`pinsnap://code-card` URL 命令与“按上次样式一键静默渲染并复制”快捷动作。
+1. **Live preview performance**
+   - Switching theme, background, padding, font size, or line numbers refreshes in real time with imperceptible latency.
+   - During high-frequency typing, lightly coalesce lexical highlighting and preview redraws (such as 16–50ms debounce or background computation + main-thread display + generation-based cancellation of stale tasks) to avoid main-thread stalls.
+2. **Rendering purity**
+   - Preview canvas and final export both go through `CodeCardRenderer`; exported images must never contain input cursor, focus ring, selection background, or scrollbars.
+3. **Sandbox and external file safety (following [`security-and-hardening`](../.agents/skills/security-and-hardening/SKILL.md))**
+   - Strictly validate dragged code files: pair `startAccessingSecurityScopedResource()` with release, reject symlink escapes and binary files, limit single-file size (suggested `<= 256 KB`), and only accept safe text decoding such as UTF-8.
+   - Do not add extra sandbox entitlements (continue using existing `com.apple.security.files.user-selected.read-write`).
+4. **OOM-prevention rendering bounds**
+   - Limit max rendered lines (such as truncating/notifying at 200 lines by default), max expanded characters per line (such as 500 characters), and max exported bitmap pixel dimensions (such as long edge `<= 8192 px`, total pixel limit aligned with [`PasteboardService.swift`](../PinSnap/Services/PasteboardService.swift)) to prevent huge pasted text from exhausting memory.
+5. **Privacy protection**
+   - Do not poll the clipboard in the background; read the clipboard only when the user explicitly triggers the shortcut or menu action.
+   - `OSLog.Logger` logs only language type, line count, render duration, and error codes; **never log source code text or sensitive content in filenames**.
 
 ---
 
-## 7. 验收与测试策略
+## 6. Phased Implementation Roadmap
 
-### 自动化单元测试（无头、确定性）
+### Phase 1 (Core MVP Loop)
 
-- **词法高亮与语言识别**：覆盖各支持语言的关键字、单/多行注释、转义字符串、数字字面量、嵌套/边界输入，以及后缀识别与启发式回退。
-- **布局与边界保护**：覆盖 Tab 展开、软折行、行号宽度、中英文混排高度、空文本、超长单行、超多行截断与最大像素保护。
-- **离线渲染输出**：验证 2x / 3x 输出像素尺寸精确匹配、透明背景保留 Alpha 通道、深/浅主题背景采样正确、Phase 2 模糊行像素发生真实模糊且不越界影响邻行。
-- **行级标记联动（Phase 2）**：验证在标记行前后插入/删除换行时，高亮/模糊/Diff 行索引同步平移且删除目标行时正确清理。
-- **外部文件读取边界**：验证超体积文件、二进制文件与非法路径被安全拒绝，不污染剪贴板或触发权限弹窗。
+- Global shortcut trigger (auto-load clipboard code and render immediately) + menu bar "New Code Card" entry + **text/rich-text pin context menu "Beautify as Code Card…" entry** + drag source file to open.
+- Split-pane window (left source/title editor + right live card preview and compact style controls) and `.accessory` focus/editing shortcut adaptation.
+- Zero-dependency pure Swift lexical highlighter (covering 10+ mainstream languages) + extension-first language detection + 6–8 classic light/dark themes.
+- Terminal window chrome, preset gradient/solid/transparent backgrounds, padding / font size / system monospace font / line numbers / card width / preference persistence.
+- CoreGraphics + CoreText offline renderer (2x/3x PNG), directly connected to existing **copy, save, quick-save, and pin** pipelines.
+- Chinese/English localization and pure-logic unit test coverage.
 
-### 需真机手动验证项
+### Phase 2 (Advanced Line-Level Emphasis and Linkage)
 
-- `.accessory` 模式下全局快捷键从任意前台 App（Xcode、VS Code、Safari、终端）复制代码后一键唤起窗口、自动载入并立即渲染的响应手感。
-- 纯文本 / 富文本贴图右键点击「美化为代码卡片…」是否正确带入纯文本渲染且保留原贴图。
-- 代码编辑区 `⌘C / ⌘V / ⌘X / ⌘Z / ⌘A` 与中文输入法组合态（IME）交互是否正常，以及不与全局热键冲突。
-- 拖拽源码文件至菜单栏图标和窗口的沙盒授权与分流表现。
-- Retina 与非 Retina 多显示器下的预览清晰度、2x/3x 导出边缘锐利度，以及贴图后 `hasBakedShadow` 阴影表现与二次标注叠加效果。
+- Line emphasis state model and edit-linked shifting: highlight, dim others (Dim), real pixel-level Gaussian blur (Blur), Git Diff (`+`/`-`) markers.
+- Auto-detect pasted `git diff` / patch text and convert to diff markers in one click.
+- Optional extensions: `pinsnap://code-card` URL command and "render silently with last style and copy" quick action.
+
+---
+
+## 7. Acceptance and Testing Strategy
+
+### Automated Unit Tests (Headless, Deterministic)
+
+- **Lexical highlighting and language detection**: cover keywords, single/multi-line comments, escaped strings, numeric literals, nested/boundary inputs for each supported language, plus extension detection and heuristic fallback.
+- **Layout and boundary protection**: cover tab expansion, soft wrapping, line number width, mixed CJK/English height, empty text, very long single lines, many-line truncation, and max pixel protection.
+- **Offline rendering output**: verify 2x / 3x output pixel dimensions match exactly, transparent backgrounds preserve alpha, dark/light theme backgrounds sample correctly, and Phase 2 blurred lines actually blur without spilling into adjacent lines.
+- **Line marker linkage (Phase 2)**: verify highlight/blur/diff line indexes shift together when inserting/deleting newlines before/after marked lines, and are properly cleaned up when deleting the target line.
+- **External file read boundaries**: verify oversized files, binary files, and invalid paths are safely rejected without polluting the clipboard or triggering permission dialogs.
+
+### Manual Real-Device Verification Needed
+
+- In `.accessory` mode, response feel of pressing the global shortcut after copying code from any foreground app (Xcode, VS Code, Safari, Terminal) to open the window, auto-load, and render immediately.
+- Whether the plain-text / rich-text pin context menu "Beautify as Code Card…" correctly loads plain text for rendering and preserves the original pin.
+- Whether `⌘C / ⌘V / ⌘X / ⌘Z / ⌘A` in the code editor interact properly with CJK IME composition and do not conflict with global hotkeys.
+- Sandbox authorization and routing behavior when dragging source files onto the menu bar icon and window.
+- Preview sharpness on Retina and non-Retina multi-display setups, 2x/3x export edge sharpness, and `hasBakedShadow` shadow appearance and re-annotation overlay after pinning.

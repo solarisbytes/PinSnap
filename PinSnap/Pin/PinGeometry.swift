@@ -1,7 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// 贴图视觉方向（先按顺时针 90° 旋转 quarterTurns 次，再在输出视觉空间施加水平/垂直翻转）。
+/// Pin visual orientation (rotate clockwise 90° quarterTurns times, then apply horizontal/vertical flips in the output
+/// visual space).
 struct PinOrientation: Equatable, Sendable {
     var quarterTurns: Int
     var isFlippedHorizontal: Bool
@@ -39,7 +40,8 @@ struct PinOrientation: Equatable, Sendable {
         )
     }
 
-    /// 旋转时同步交换翻转轴（R±90° ∘ H = V ∘ R±90°），保证用户视角下的叠加方向一致。
+    /// Swaps the flip axis when rotating (R±90° ∘ H = V ∘ R±90°) to keep overlay direction consistent from the user's
+    /// perspective.
     func rotated(by quarterTurnDelta: Int) -> PinOrientation {
         let nextTurns = PinGeometry.normalizedQuarterTurns(quarterTurns + quarterTurnDelta)
         let shouldSwapFlips = abs(quarterTurnDelta) % 2 == 1
@@ -51,7 +53,7 @@ struct PinOrientation: Equatable, Sendable {
     }
 }
 
-/// 贴图窗口缩放、旋转、镜像、透明度与跨屏位置约束的纯几何计算模块。
+/// Pure geometry module for pin window scaling, rotation, mirroring, opacity, and cross-screen position constraints.
 enum PinGeometry {
     static let minScale: CGFloat = 0.1
     static let maxScale: CGFloat = 10.0
@@ -71,7 +73,8 @@ enum PinGeometry {
         min(max(opacity, minOpacity), maxOpacity)
     }
 
-    /// 围绕全局锚点（通常是鼠标指针位置）缩放贴图窗口，保持锚点对应的图像内容点不动。
+    /// Scales the pin window around a global anchor (usually the mouse pointer) while keeping the image content point
+    /// under the anchor fixed.
     static func zoomedFrame(
         currentFrame: CGRect,
         baseSize: CGSize,
@@ -81,7 +84,8 @@ enum PinGeometry {
     ) -> (frame: CGRect, scale: CGFloat) {
         let clampedCurrent = clampedScale(currentScale)
         let effectiveCurrent = currentScale > 0 ? currentScale : clampedCurrent
-        // 贴图在小屏上被钳制至低于 minScale 时，继续缩小应保持当前尺寸而非反向放大至 minScale。
+        // When a pin on a small screen is clamped below minScale, further shrinking should keep the current size
+        // instead of zooming back up to minScale.
         if effectiveCurrent < minScale, proposedScale <= effectiveCurrent {
             return (currentFrame, effectiveCurrent)
         }
@@ -104,13 +108,13 @@ enum PinGeometry {
         return (CGRect(origin: newOrigin, size: newSize), targetScale)
     }
 
-    /// 将旋转 90° 的次数规范化到 0...3。
+    /// Normalizes the number of 90° rotations to 0...3.
     static func normalizedQuarterTurns(_ turns: Int) -> Int {
         let mod = turns % 4
         return mod >= 0 ? mod : mod + 4
     }
 
-    /// 旋转 90° 后保持窗口视觉中心不变，交换宽高。
+    /// Rotates 90° while keeping the window's visual center fixed and swapping width and height.
     static func rotatedFrame(currentFrame: CGRect) -> CGRect {
         let center = CGPoint(x: currentFrame.midX, y: currentFrame.midY)
         let newSize = CGSize(width: currentFrame.height, height: currentFrame.width)
@@ -122,7 +126,7 @@ enum PinGeometry {
         )
     }
 
-    /// 根据原始基准尺寸与旋转次数计算当前 1x point 尺寸。
+    /// Computes the current 1x point size from the original base size and rotation count.
     static func rotatedSize(baseSize: CGSize, quarterTurns: Int) -> CGSize {
         let turns = normalizedQuarterTurns(quarterTurns)
         if turns == 1 || turns == 3 {
@@ -131,7 +135,8 @@ enum PinGeometry {
         return baseSize
     }
 
-    /// 预览与导出共用的方向变换（在输出矩形内先施加视觉水平/垂直镜像，再施加旋转），返回源图绘制尺寸。
+    /// Orientation transform shared by preview and export (applies visual horizontal/vertical mirroring in the output
+    /// rect, then rotation), returning the source drawing size.
     static func applyOrientation(
         _ orientation: PinOrientation,
         in context: CGContext,
@@ -148,7 +153,7 @@ enum PinGeometry {
         let turns = normalizedQuarterTurns(orientation.quarterTurns)
         switch turns {
         case 1:
-            // 顺时针 90°
+            // Clockwise 90°
             context.translateBy(x: 0, y: outputSize.height)
             context.rotate(by: -.pi / 2)
             return CGSize(width: outputSize.height, height: outputSize.width)
@@ -157,7 +162,7 @@ enum PinGeometry {
             context.rotate(by: .pi)
             return outputSize
         case 3:
-            // 顺时针 270°（逆时针 90°）
+            // Clockwise 270° (counterclockwise 90°)
             context.translateBy(x: outputSize.width, y: 0)
             context.rotate(by: .pi / 2)
             return CGSize(width: outputSize.height, height: outputSize.width)
@@ -171,7 +176,8 @@ enum PinGeometry {
         return min(max(baseScale * (newWidth / originalWidth), 0.01), maxScale)
     }
 
-    /// 计算缩略图折叠后的窗口 frame（保持宽高比、中心锚点并钳制在可见屏幕内）。
+    /// Computes the window frame after collapsing to thumbnail mode (preserves aspect ratio and center anchor, clamped
+    /// within the visible screen).
     static func thumbnailFrame(
         from currentFrame: CGRect,
         visibleFrames: [CGRect],
@@ -181,7 +187,8 @@ enum PinGeometry {
         guard currentFrame.width > 0, currentFrame.height > 0 else { return currentFrame }
         let longest = max(currentFrame.width, currentFrame.height)
         let ratio = longest > clampedMax ? clampedMax / longest : 1
-        // 不取整也不独立强制两条边的最小值，避免细长截图的宽高比失真。
+        // Do not round or independently clamp both edges to a minimum, which would distort the aspect ratio of very
+        // thin screenshots.
         let finalWidth = min(clampedMax, currentFrame.width * ratio)
         let finalHeight = min(clampedMax, currentFrame.height * ratio)
         let center = CGPoint(x: currentFrame.midX, y: currentFrame.midY)
@@ -194,7 +201,8 @@ enum PinGeometry {
         return clampFrame(raw, toVisibleScreens: visibleFrames)
     }
 
-    /// 剪贴板图像的初始 point 尺寸：按屏幕 scale 换算，并限制在可视区域 80% 以内，保持宽高比。
+    /// Initial point size for a clipboard image: converted by screen scale and limited to 80% of the visible area while
+    /// preserving aspect ratio.
     static func initialImagePointSize(
         pixelSize: CGSize,
         screenScale: CGFloat,
@@ -212,7 +220,8 @@ enum PinGeometry {
         )
     }
 
-    /// 鼠标所在屏幕中心附近的级联初始位置，避免连续 F3 完全重叠。
+    /// Cascading initial position near the center of the screen under the mouse to prevent consecutive F3 pins from
+    /// overlapping completely.
     static func cascadeFrame(
         size: CGSize,
         in visibleFrame: CGRect,
@@ -231,7 +240,8 @@ enum PinGeometry {
         return CGRect(origin: clampedOrigin, size: size)
     }
 
-    /// 外接显示器断开或参数变化时，将不可见贴图 clamp 回最近可见屏幕。
+    /// Clamps off-screen pins back onto the nearest visible screen when an external display disconnects or changes
+    /// configuration.
     static func clampFrame(_ frame: CGRect, toVisibleScreens visibleFrames: [CGRect]) -> CGRect {
         guard !visibleFrames.isEmpty else { return frame }
         let minVisibleOverlap: CGFloat = 24
@@ -259,7 +269,9 @@ enum PinGeometry {
         return CGRect(x: originX, y: originY, width: width, height: height)
     }
 
-    /// 计算新贴图初始 frame：按目标屏幕可视上限缩放并级联放置，最后钳制在当前有效屏幕集合内（防止断屏后落到离屏坐标）。
+    /// Computes the initial frame for a new pin: scales to the target screen's visible limit, places it in cascade, and
+    /// finally clamps within the current valid screen set (preventing off-screen coordinates after display
+    /// disconnection).
     static func pinFrame(
         pixelSize: CGSize,
         scale: CGFloat,

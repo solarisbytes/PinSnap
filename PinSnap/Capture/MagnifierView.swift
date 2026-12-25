@@ -1,7 +1,8 @@
 import AppKit
 import CoreGraphics
 
-/// 取色采样纯几何计算：支持 Retina 物理像素偏移微调与撞边钳制（避免超调累积）。
+/// Pure geometry for color-picker sampling: supports Retina physical-pixel offset nudging and boundary clamping
+/// (avoiding accumulated overshoot).
 enum MagnifierSampling {
     struct SampleResult: Equatable, Sendable {
         let pixelX: Int
@@ -47,14 +48,15 @@ enum MagnifierSampling {
     }
 }
 
-/// 取色放大镜视图：最近邻采样显示局部像素格、准星、多格式色值与虚拟微调提示。
-/// 忽略鼠标事件，不抢焦点，靠近边缘时自动翻转到光标另一侧。
+/// Color-picker magnifier view: nearest-neighbor sampling shows local pixel cells, crosshair, multi-format color
+/// values, and virtual nudge hints.
+/// Ignores mouse events, does not steal focus, and flips to the other side of the cursor near screen edges.
 @MainActor
 final class MagnifierView: NSView {
     private let defaultSourceImage: CGImage
     private let defaultScreenSize: CGSize
     private var activeSourceImage: CGImage
-    private let sampleRadius = 6 // 13×13 像素网格
+    private let sampleRadius = 6 // 13×13 pixel grid
 
     private(set) var currentColor: SRGBColor = .black
     private(set) var samplePixelX = 0
@@ -139,7 +141,7 @@ final class MagnifierView: NSView {
         return (sample.effectiveOffsetX, sample.effectiveOffsetY)
     }
 
-    /// 靠近右/下边缘时自动翻转到光标另一侧。
+    /// Flips to the other side of the cursor near the right/bottom edge.
     static func preferredFrame(near cursor: CGPoint, in bounds: CGRect, offset: CGFloat = 18) -> CGRect {
         let size = panelSize
         var originX = cursor.x + offset

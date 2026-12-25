@@ -16,7 +16,7 @@ struct DisplayCaptureTile: Sendable {
     }
 }
 
-/// 跨屏协同坐标系与显示器分片布局（全部全局矩形使用 AppKit 坐标系）。
+/// Cross-screen coordination coordinate system and per-display layout (all global rectangles use AppKit coordinates).
 struct MultiScreenLayout: Sendable {
     let tiles: [DisplayCaptureTile]
     let primaryDisplayID: CGDirectDisplayID
@@ -85,7 +85,8 @@ struct MultiScreenLayout: Sendable {
     }
 }
 
-/// 跨屏选区图像裁剪与混合 DPI 拼接器（单屏选区直通 `RenderEngine.render`，跨屏按预算安全合成）。
+/// Cross-screen selection cropping and mixed-DPI stitcher (single-screen selections pass through `RenderEngine.render`;
+/// cross-screen compositions stay within budget).
 enum MultiScreenStitcher {
     static let maxOutputPixelCount = 40_000_000
 
@@ -120,7 +121,7 @@ enum MultiScreenStitcher {
         let hits = layout.intersectingTiles(forGlobalRect: std)
         guard !hits.isEmpty else { return nil }
 
-        // 单屏直通快速路径：零重采样、完全保留该屏原生像素分辨率。
+        // Single-screen fast path: zero resampling and full preservation of the display's native pixel resolution.
         if hits.count == 1 {
             return renderSingleTile(
                 hits[0],

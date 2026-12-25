@@ -3,7 +3,8 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
-/// 可选的剪贴板临时 PNG 文件存储，仅在用户显式开启“复制为文件对象”时使用。
+/// Optional temporary PNG file storage for the pasteboard, used only when the user explicitly enables "copy as file
+/// object".
 final class TempScreenshotFileStore {
     let directoryURL: URL
     let maxRetainedFiles: Int
@@ -86,7 +87,8 @@ final class TempScreenshotFileStore {
         }
     }
 
-    /// 仅删除本临时目录内的 PNG 文件，用于取消/失败的文件复制回滚，避免残留或误删其他路径。
+    /// Deletes only PNG files inside this temporary directory for rollback of canceled/failed file copies, avoiding
+    /// leftovers or deleting unrelated paths.
     func removeTemporaryPNG(at url: URL) {
         let standardizedDir = directoryURL.resolvingSymlinksInPath().standardizedFileURL
         let standardizedFile = url.resolvingSymlinksInPath().standardizedFileURL
@@ -160,7 +162,8 @@ enum PasteboardFileWriteResult {
 
 @MainActor
 final class PasteboardService {
-    /// 限制不可信剪贴板图像的解码像素与输入字节预算，避免解压炸弹卡死主线程或 OOM。
+    /// Limits decoded pixels and input bytes for untrusted pasteboard images to prevent decompression bombs from
+    /// hanging the main thread or causing OOM.
     nonisolated static let maxImagePixelCount = 40_000_000
     nonisolated static let maxImageDimension = 32768
     nonisolated static let maxImageDataByteCount = 128 * 1024 * 1024
@@ -183,7 +186,8 @@ final class PasteboardService {
         self.changeCountProvider = changeCountProvider
     }
 
-    /// 写入图像，NSImage 的 size 使用屏幕 point 尺寸，保证粘贴到预览等应用时物理尺寸正常。
+    /// Writes an image using screen point dimensions for NSImage.size so pasting into apps like Preview preserves
+    /// physical size.
     @discardableResult
     func writeImage(_ image: CGImage, pointSize: CGSize) -> Bool {
         guard image.width > 0, image.height > 0,
@@ -197,7 +201,8 @@ final class PasteboardService {
         return pasteboard.writeObjects([nsImage])
     }
 
-    /// 异步将 PNG 编码写入临时目录并返回文件 URL；此步骤绝不触碰剪贴板，便于取消后安全丢弃结果。
+    /// Asynchronously encodes a PNG to the temporary directory and returns a file URL; never touches the pasteboard so
+    /// canceled results can be discarded safely.
     func writeTemporaryPNGAsync(_ image: CGImage) async -> URL? {
         guard image.width > 0, image.height > 0, !Task.isCancelled else { return nil }
         let directoryURL = tempFileStore.directoryURL
@@ -221,7 +226,8 @@ final class PasteboardService {
         return url
     }
 
-    /// 仅在剪贴板自后台编码开始后未被修改时写入文件 URL，避免迟到结果覆盖更新内容。
+    /// Writes the file URL only if the pasteboard has not changed since background encoding began, so late results do
+    /// not overwrite newer content.
     @discardableResult
     func writeImageFileURLIfUnchanged(
         _ url: URL,
@@ -232,7 +238,7 @@ final class PasteboardService {
         return pasteboard.writeObjects([url as NSURL]) ? .written : .failed
     }
 
-    /// 写入纯文本（取色 HEX、OCR 结果、文本卡片复制）。
+    /// Writes plain text (color-picker HEX, OCR results, text card copy).
     @discardableResult
     func writeString(_ text: String) -> Bool {
         guard !text.isEmpty else { return false }
@@ -240,8 +246,9 @@ final class PasteboardService {
         return pasteboard.setString(text, forType: .string)
     }
 
-    /// 按优先级读取剪贴板内容：图像 → 合法颜色 hex 文本 → 安全富文本 → 普通纯文本 → nil。
-    /// 依次按需获取图像表示（规避访达 file:// 图标 TIFF 误读）；文本先检查原始字节数再解码字符串。
+    /// Reads pasteboard content by priority: image -> valid color hex text -> safe rich text -> plain text -> nil.
+    /// Requests image representations on demand in order (avoiding misreading Finder file:// icon TIFFs); for text,
+    /// checks raw byte count before decoding the string.
     func readPinPayload() async -> PasteboardPinPayload? {
         lastReadErrorMessage = nil
         let imageResult = await readFirstValidImage()
@@ -279,7 +286,8 @@ final class PasteboardService {
         return nil
     }
 
-    /// 兼容“复制截图为文件对象”模式：仅允许读取本应用沙盒临时目录内未经过符号链接的 PNG 文件。
+    /// Supports "copy screenshot as file object" mode: only reads non-symlink PNG files inside this app's sandbox
+    /// temporary directory.
     func readOwnTempPNGFileData(_ candidate: URL) -> Data? {
         let tempDir = tempFileStore.directoryURL.resolvingSymlinksInPath().standardizedFileURL
         let resolvedFile = candidate.resolvingSymlinksInPath().standardizedFileURL

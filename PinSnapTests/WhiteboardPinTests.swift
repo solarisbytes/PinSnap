@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 struct WhiteboardPinTests {
-    @Test("白板偏好归一化处理非法 HEX 与越界尺寸，并支持持久化")
+    @Test("Whiteboard preferences normalize invalid HEX and out-of-range sizes and support persistence")
     func whiteboardPreferencesNormalizationAndPersistence() throws {
         let suite = "PinSnapTests.Whiteboard.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -22,7 +22,9 @@ struct WhiteboardPinTests {
         #expect(store.load() == custom)
     }
 
-    @Test("创建白板贴图自动进入二次标注、支持清空画布与关闭恢复")
+    @Test(
+        "Whiteboard pin creation enters re-annotation automatically; supports canvas clear and close restore"
+    )
     func whiteboardLifecycleAnnotateClearAndReopen() throws {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let manager = PinManager()
@@ -34,7 +36,7 @@ struct WhiteboardPinTests {
         #expect(pin.window.isWhiteboard)
         #expect(manager.activeAnnotationSession?.item.id == pin.id)
 
-        // 添加一笔标注并确认后清空
+        // Add an annotation stroke, confirm, then clear
         let session = try #require(manager.activeAnnotationSession)
         session.canvasView.history.append(AnnotationItem(
             kind: .rectangle(rect: CGRect(x: 0, y: 0, width: 400, height: 300)),
@@ -50,7 +52,7 @@ struct WhiteboardPinTests {
             // #1F2937 -> R=31, G=41, B=55
             #expect(bytes[0] < 50 && bytes[2] > bytes[0])
         } else {
-            Issue.record("清空后白板应仍为图像内容")
+            Issue.record("Whiteboard should still be image content after clearing")
         }
 
         manager.closePin(pin, recordForReopen: true)
@@ -60,7 +62,9 @@ struct WhiteboardPinTests {
         manager.closeAll()
     }
 
-    @Test("超大尺寸白板适配屏幕可视区域，旋转缩放后清空画布恢复无拉伸宽高比")
+    @Test(
+        "Oversized whiteboards fit visible screen; clearing after rotate/scale restores unstretched aspect ratio"
+    )
     func oversizedAndRotatedWhiteboardClearGeometry() throws {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let manager = PinManager()

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '发布版本号（可带或不带 v 前缀，如 0.2.0；带 - 后缀会发布为 prerelease）'
+        description: 'Release version (with or without v prefix, e.g. 0.2.0; a - suffix publishes a prerelease)'
         required: true
         type: string
 
@@ -100,19 +100,19 @@ jobs:
           {
             echo "PinSnap $RELEASE_TAG"
             echo
-            echo "## 一键安装（最新稳定版）"
+            echo "## One-line Install (Latest Stable)"
             echo '```bash'
             echo "curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install-latest.sh | bash"
             echo '```'
             echo
-            echo "## 安装与更新说明"
-            echo "- 本包使用 ad hoc 本地签名（未做 Apple 开发者公证），仅支持 macOS 14.0+。"
-            echo "- 含自动安装功能的客户端可在「检查更新…」后点击「下载并自动安装」：App 会校验 SHA256 与签名，必要时请求应用目录授权，随后替换并重启。"
-            echo "- 旧版本首次升级到本版本需手动安装一次；也可下载 zip 解压后将 \`PinSnap.app\` 拖入 \`/Applications\` 替换，或使用上方一键脚本。"
-            echo "- 手动通过浏览器下载 zip 首次打开如提示「无法验证开发者」，请在系统设置 → 隐私与安全性中点击「仍要打开」。"
-            echo "- 若屏幕录制权限失效，请在系统设置 → 隐私与安全性 → 屏幕录制中移除旧项后重新授权。"
+            echo "## Installation and Update Notes"
+            echo "- This package is ad hoc signed locally (not notarized by Apple) and supports macOS 14.0+ only."
+            echo "- Clients with auto-install can click \"Download & Install\" after \"Check for Updates…\": the app verifies SHA256 and signature, requests app directory authorization if needed, then replaces and restarts."
+            echo "- Upgrading from an older version to this version requires one manual install; you can also download the zip, extract it, and drag \`PinSnap.app\` into \`/Applications\`, or use the one-line script above."
+            echo "- When opening the zip downloaded in a browser for the first time, if macOS says the developer cannot be verified, click \"Open Anyway\" in System Settings -> Privacy & Security."
+            echo "- If Screen Recording permission stops working, remove the old entry in System Settings -> Privacy & Security -> Screen Recording and grant it again."
             echo
-            echo "正式版客户端会定期检查 \`releases/latest/download/update.json\` 获取新版本提示。"
+            echo "Stable clients periodically check \`releases/latest/download/update.json\` for new version notices."
           } > "$NOTES_PATH"
 
           GH_FLAGS=()
@@ -151,10 +151,10 @@ jobs:
           set -euo pipefail
           VERSION="${RELEASE_TAG#v}"
           if [[ "$VERSION" == *-* ]]; then
-            echo "跳过 prerelease 的 Homebrew Tap 更新：$RELEASE_TAG"
+            echo "Skipping Homebrew Tap update for prerelease: $RELEASE_TAG"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           elif [[ -z "${HOMEBREW_TAP_TOKEN:-}" ]]; then
-            echo "::warning::未配置 HOMEBREW_TAP_TOKEN Secret，跳过更新 solarisbytes/homebrew-tap"
+            echo "::warning::HOMEBREW_TAP_TOKEN secret is not configured; skipping solarisbytes/homebrew-tap update"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -183,7 +183,7 @@ jobs:
 
           cd .build/homebrew-tap
           if [[ -z "$(git status --porcelain -- Casks/pinsnap.rb)" ]]; then
-            echo "Casks/pinsnap.rb 无变更，跳过提交。"
+            echo "Casks/pinsnap.rb has no changes; skipping commit."
             exit 0
           fi
 

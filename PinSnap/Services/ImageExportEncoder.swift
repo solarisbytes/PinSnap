@@ -19,7 +19,7 @@ enum ImageExportEncoderError: LocalizedError {
     }
 }
 
-/// 纯无状态多格式图像编码与安全原子写盘工具。
+/// Stateless multi-format image encoding and safe atomic disk-write utilities.
 enum ImageExportEncoder {
     nonisolated static func encode(
         _ image: CGImage,
@@ -131,7 +131,8 @@ enum ImageExportEncoder {
                 try fileManager.moveItem(at: tempURL, to: destinationURL)
             }
         } catch {
-            // Powerbox 单文件授权或跨卷移动不支持直接换名时，使用原子写入避免失败留下半文件。
+            // When Powerbox single-file authorization or cross-volume moves do not support direct rename, use atomic
+            // writes to avoid leaving a partial file on failure.
             let encodedData = try Data(contentsOf: tempURL, options: .mappedIfSafe)
             try encodedData.write(to: destinationURL, options: [.atomic])
         }

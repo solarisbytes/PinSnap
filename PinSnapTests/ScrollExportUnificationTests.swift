@@ -95,7 +95,7 @@ struct ScrollExportUnificationTests {
         }
     }
 
-    @Test("长截图保存走多格式面板并遵循默认格式与命名模板")
+    @Test("Scroll capture save uses the multi-format panel and follows default format and naming template")
     func scrollSaveUsesMultiFormatPreferences() async throws {
         let initial = try makeImage(width: 80, height: 60)
         let suiteName = "PinSnapTests.ScrollSavePrefs.\(UUID().uuidString)"
@@ -149,7 +149,9 @@ struct ScrollExportUnificationTests {
         coordinator.cancel()
     }
 
-    @Test("长截图复制为文件编码期间关闭设置后不写剪贴板且清理临时文件")
+    @Test(
+        "Disabling setting during scroll capture file encoding skips pasteboard write and cleans temp files"
+    )
     func scrollFileCopyDisabledMidFlightDoesNotWritePasteboard() async throws {
         let initial = try makeImage(width: 80, height: 60)
         let pasteboard = makeUniquePasteboard()
@@ -187,7 +189,7 @@ struct ScrollExportUnificationTests {
         coordinator.cancel()
     }
 
-    @Test("长截图文件复制取消后恢复导出按钮与状态")
+    @Test("Cancelling scroll capture file copy restores the export button and state")
     func scrollFileCopyCancelledRestoresExportUI() async throws {
         let initial = try makeImage(width: 80, height: 60)
         let pasteboard = makeUniquePasteboard()
@@ -230,7 +232,7 @@ struct ScrollExportUnificationTests {
         coordinator.cancel()
     }
 
-    @Test("长截图贴图后按自动保存设置落盘到默认目录")
+    @Test("Pinning a scroll capture auto-saves to the default directory according to auto-save settings")
     func scrollPinTriggersAutoSave() async throws {
         let initial = try makeImage(width: 80, height: 60)
         let suiteName = "PinSnapTests.ScrollAutoSave.\(UUID().uuidString)"

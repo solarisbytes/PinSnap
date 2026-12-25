@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 struct CodeCardExportAndChromeTests {
-    @Test("强制深/浅窗口壳时使用匹配的代码配色，文字与背景保持高对比度")
+    @Test("Forced dark/light window chrome uses matching code colors and keeps text/background contrast high")
     func forcedChromeUsesContrastingContentTheme() throws {
         var style = CodeCardStyle.default
         style.windowChromeStyle = .light
@@ -23,7 +23,7 @@ struct CodeCardExportAndChromeTests {
             metrics: darkThemeLightChrome.metrics,
             scale: 2.0
         )
-        #expect(lightRange.min < 150, "深色主题文字在白底窗口上应渲染为深色文字")
+        #expect(lightRange.min < 150, "Dark-theme text should render as dark text on a white window")
         #expect(lightRange.max > 650)
 
         style.windowChromeStyle = .dark
@@ -41,11 +41,13 @@ struct CodeCardExportAndChromeTests {
             metrics: lightThemeDarkChrome.metrics,
             scale: 2.0
         )
-        #expect(darkRange.max > 650, "浅色主题文字在深色窗口上应渲染为浅色文字")
+        #expect(darkRange.max > 650, "Light-theme text should render as light text on a dark window")
         #expect(darkRange.min < 200)
     }
 
-    @Test("超高折行在 2x/3x 下通过排版预算保持目标倍率与像素上限，不静默降到 1x 以下")
+    @Test(
+        "Very tall wrapped content keeps target scale and pixel caps at 2x/3x without dropping below 1x"
+    )
     func tallWrappedCardsPreserveRequestedExportScale() throws {
         for exportScale in [CodeCardExportScale.twoX, CodeCardExportScale.threeX] {
             var style = CodeCardStyle.default
@@ -68,7 +70,9 @@ struct CodeCardExportAndChromeTests {
         }
     }
 
-    @Test("透明背景小边距为烘焙阴影预留外扩空间，画布最外圈无截断像素")
+    @Test(
+        "Transparent background with small padding reserves shadow expansion and leaves no clipped outer pixels"
+    )
     func transparentShadowDoesNotClipAtCanvasEdge() throws {
         var style = CodeCardStyle.default
         style.backgroundStyle = .transparent

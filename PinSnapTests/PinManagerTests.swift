@@ -28,7 +28,7 @@ struct PinManagerTests {
         return manager
     }
 
-    @Test("restoreAllMouseEvents 只计数实际恢复的贴图且幂等，closeAll 清空全部贴图")
+    @Test("restoreAllMouseEvents counts only actually restored pins and is idempotent; closeAll clears all pins")
     func restoreMouseEventsCountAndCloseAll() throws {
         let manager = makeHeadlessPinManager()
         let image = try makeTestImage()
@@ -49,7 +49,7 @@ struct PinManagerTests {
         #expect(manager.items.isEmpty)
     }
 
-    @Test("非图像贴图忽略旋转，图像贴图旋转 4 次恢复原状")
+    @Test("Non-image pins ignore rotation; image pins restore after 4 rotations")
     func rotationOnlyAppliesToImagePins() throws {
         let manager = makeHeadlessPinManager()
         let image = try makeTestImage(width: 60, height: 30)
@@ -74,7 +74,7 @@ struct PinManagerTests {
         manager.closeAll()
     }
 
-    @Test("贴图水平/垂直翻转仅作用于图像贴图，并同步到复制/保存/OCR/扫码导出")
+    @Test("Pin horizontal/vertical flips apply only to image pins and sync to copy/save/OCR/barcode export")
     func flipOnlyAppliesToImagePinsAndExportsMatchOrientation() throws {
         let manager = makeHeadlessPinManager()
         var pixels: [UInt8] = [
@@ -128,12 +128,12 @@ struct PinManagerTests {
             let unwrapped = try #require(exported)
             #expect(try #require(unwrapped.dataProvider?.data as Data?) == expectedBytes)
         }
-        // top-left 应变为原 top-right 蓝色
+        // top-left should become the original top-right blue
         #expect(expectedBytes[0] < 10 && expectedBytes[2] > 240)
         manager.closeAll()
     }
 
-    @Test("PasteboardService 隔离剪贴板优先级与无效写入保护")
+    @Test("PasteboardService isolates pasteboard priority and invalid-write protection")
     func pasteboardPriorityAndValidation() async {
         let name = NSPasteboard.Name("io.github.solarisbytes.PinSnap.test.\(UUID().uuidString)")
         let board = NSPasteboard(name: name)
@@ -147,7 +147,7 @@ struct PinManagerTests {
         if case let .text(value) = textPayload {
             #expect(value == "hello")
         } else {
-            Issue.record("空字符串写入不应破坏原有剪贴板")
+            Issue.record("Writing an empty string should not corrupt the existing pasteboard")
         }
 
         #expect(service.writeString("#00FF00"))
@@ -155,14 +155,14 @@ struct PinManagerTests {
         if case let .color(hex, _) = colorPayload {
             #expect(hex == "#00FF00")
         } else {
-            Issue.record("期望解析为颜色载荷")
+            Issue.record("Expected parsing as a color payload")
         }
 
-        // 纯空白文本返回 nil
+        // Whitespace-only text returns nil
         #expect(service.writeString("   \n\t  "))
         #expect(await service.readPinPayload() == nil)
 
-        // 图像优先级高于颜色/文本
+        // Image priority is higher than color/text
         let image = CGContext(
             data: nil,
             width: 8,
@@ -182,12 +182,12 @@ struct PinManagerTests {
             if case .image = await service.readPinPayload() {
                 // ok
             } else {
-                Issue.record("图像与颜色文本共存时应优先解析为图像载荷")
+                Issue.record("When image and color text coexist, parsing should prefer the image payload")
             }
         }
     }
 
-    @Test("剪贴板超限图像元数据与超长文本在解码和布局前被拒绝")
+    @Test("Oversized pasteboard image metadata and overly long text are rejected before decoding and layout")
     func oversizedClipboardPayloadsAreRejectedBeforeFullDecode() async throws {
         let image = try makeTestImage(width: 8, height: 8)
         let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
@@ -204,10 +204,13 @@ struct PinManagerTests {
         board.setString(String(repeating: "a", count: PasteboardService.maxTextByteCount + 1), forType: .string)
         let service = PasteboardService(pasteboard: board)
         #expect(await service.readPinPayload() == nil)
-        #expect(service.lastReadErrorMessage?.contains("文本过长") == true)
+        #expect(service.lastReadErrorMessage?.contains(L10n.format(
+            "pasteboard.textTooLongPin",
+            PasteboardService.maxTextByteCount / 1024
+        )) == true)
     }
 
-    @Test("贴图透明度限制、穿透通知与旋转后缩放行为正确")
+    @Test("Pin opacity limits, click-through notifications, and post-rotation scaling behave correctly")
     func pinOpacityMouseThroughAndRotatedZoom() throws {
         let manager = makeHeadlessPinManager()
         var toggleCount = 0
@@ -236,7 +239,7 @@ struct PinManagerTests {
         manager.closeAll()
     }
 
-    @Test("贴图实际命中视图接受首次鼠标事件，避免非焦点状态下首次拖动失效")
+    @Test("The pin's actual hit view accepts the first mouse event so the first drag works without focus")
     func pinContentViewAcceptsFirstMouse() throws {
         let manager = makeHeadlessPinManager()
         let image = try makeTestImage()
@@ -261,7 +264,7 @@ struct PinManagerTests {
             #expect(hitView?.acceptsFirstMouse(for: nil) == true)
         }
 
-        // HUD 角标显示时也不得拦截鼠标事件
+        // The HUD badge must not intercept mouse events when shown
         imagePin.window.showHUD("120%")
         let imgContent = try #require(imagePin.window.contentView)
         let badgeCenter = CGPoint(x: imgContent.bounds.midX, y: imgContent.bounds.maxY - 16)
@@ -270,7 +273,9 @@ struct PinManagerTests {
         manager.closeAll()
     }
 
-    @Test("PNG 在最终原子替换前响应取消，保留原目标文件并清理临时文件")
+    @Test(
+        "PNG cancels before final atomic replacement, keeps original target, and cleans temporary files"
+    )
     func writePNGAbortsBeforeCommitOnCancellation() async throws {
         let image = try makeTestImage(width: 16, height: 16)
         let directory = FileManager.default.temporaryDirectory
@@ -294,7 +299,7 @@ struct PinManagerTests {
         #expect(files == ["target.png"])
     }
 
-    @Test("异步保存面板取消后忽略迟到回调且不写目标文件")
+    @Test("After cancelling the async save panel, ignore late callbacks and do not write the target file")
     func asyncSavePanelCancellationClosesPendingPanel() async throws {
         let suiteName = "PinSnapTests.SavePanel.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -310,7 +315,8 @@ struct PinManagerTests {
         defer { try? FileManager.default.removeItem(at: targetURL) }
         let image = try makeTestImage(width: 8, height: 8)
         let saveTask = Task { await service.saveImageWithPanelAsync(image, preferredFormat: .png) }
-        // panelRunner 在 MainActor 同步调用，Task.yield 后必定已完成首次挂起注册。
+        // panelRunner is called synchronously on MainActor; after Task.yield the first suspension registration is
+        // complete.
         for _ in 0 ..< 1000 where completionToCall == nil {
             await Task.yield()
         }
@@ -320,7 +326,7 @@ struct PinManagerTests {
         service.cancelActiveSave()
         let result = await saveTask.value
         guard case .cancelled = result else {
-            Issue.record("期望取消保存面板返回 .cancelled")
+            Issue.record("Expected cancelling the save panel to return .cancelled")
             return
         }
         #expect(!service.hasActiveSavePanel)
@@ -328,7 +334,7 @@ struct PinManagerTests {
         #expect(!FileManager.default.fileExists(atPath: targetURL.path))
     }
 
-    @Test("ImageSaveService.writePNG 原子写出有效 PNG")
+    @Test("ImageSaveService.writePNG atomically writes a valid PNG")
     func writePNGAtomically() throws {
         let image = try makeTestImage(width: 16, height: 16)
         let directory = FileManager.default.temporaryDirectory

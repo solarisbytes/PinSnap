@@ -44,7 +44,7 @@ private final class PendingSaveRequest {
     }
 }
 
-/// 注入式激活策略控制器，便于单元测试验证 `NSSavePanel` 期间的策略升降与恢复顺序而不修改真实 Dock 行为。
+/// Injectable activation policy controller for verifying NSSavePanel policy order without changing Dock behavior.
 @MainActor
 protocol SavePanelActivationControlling: AnyObject {
     func activateForSavePanel() -> NSApplication.ActivationPolicy?
@@ -69,7 +69,7 @@ private final class NSAppActivationPolicyController: SavePanelActivationControll
     }
 }
 
-/// 快捷保存与多格式导出服务：支持 NSSavePanel 多格式保存、显式授权目录静默保存与可选自动保存。
+/// Quick-save and multi-format export: NSSavePanel saves, silent saves to authorized directories, and auto-save.
 @MainActor
 final class ImageSaveService {
     private static let lastDirectoryBookmarkKey = "save.lastDirectoryBookmark"
@@ -78,11 +78,11 @@ final class ImageSaveService {
     private let defaultActivationController: SavePanelActivationControlling = NSAppActivationPolicyController()
     private var pendingSave: PendingSaveRequest?
 
-    /// 测试可替换 panel.begin，不弹出真实保存面板；回调传入最终选择的 URL（取消为 nil）。
+    /// Tests can replace panel.begin without a real save panel; callback receives the selected URL (nil on cancel).
     var panelRunner: (@MainActor (NSSavePanel, @escaping (URL?) -> Void) -> Void)?
-    /// 测试可替换激活策略控制器，验证保存面板打开/关闭时的策略恢复语义。
+    /// Tests can replace the activation policy controller to verify policy restoration around the save panel.
     var activationController: SavePanelActivationControlling?
-    /// 测试可替换静默保存写入实现，验证并发保存串行化与取消语义。
+    /// Tests can replace the silent-save writer to verify concurrent save serialization and cancellation.
     var quickSaveWriter: (@MainActor (CGImage, URL) async throws -> Void)?
 
     private var isQuickSaveInFlight = false
@@ -112,7 +112,7 @@ final class ImageSaveService {
         )
     }
 
-    /// 弹出多格式保存面板（默认使用偏好设置中的格式与命名模板）。
+    /// Presents the multi-format save panel (defaults to the format and naming template from preferences).
     func saveImageWithPanelAsync(
         _ image: CGImage,
         preferredFormat: ImageExportFormat? = nil,
@@ -128,7 +128,7 @@ final class ImageSaveService {
         )
     }
 
-    /// 使用通过 NSOpenPanel 显式授权的默认目录进行无弹窗静默快捷保存。
+    /// Performs a silent quick save without a dialog to the default directory explicitly authorized via NSOpenPanel.
     func quickSaveAsync(_ image: CGImage, date: Date = Date()) async -> QuickSaveResult {
         await acquireQuickSaveSlot()
         defer { releaseQuickSaveSlot() }
@@ -156,7 +156,7 @@ final class ImageSaveService {
         }
     }
 
-    /// 仅当开启自动保存且未显式跳过时静默落盘；否则返回 nil。
+    /// Writes silently only when auto-save is enabled and not explicitly skipped; otherwise returns nil.
     func autoSaveIfEnabledAsync(
         _ image: CGImage,
         skip: Bool = false,
@@ -233,7 +233,8 @@ final class ImageSaveService {
 
         do {
             try Task.checkCancellation()
-            // 仅写入 NSSavePanel 返回的已授权 URL，避免改扩展名后绕过覆盖确认或丢失 Powerbox 授权。
+            // Write only to the authorized URL returned by NSSavePanel to avoid bypassing overwrite confirmation or
+            // losing Powerbox authorization after changing the extension.
             let url = target.url
             let format = target.format
             let writeTask = Task.detached(priority: .userInitiated) {
@@ -342,8 +343,10 @@ final class ImageSaveService {
             return activationController.activateForSavePanel()
         }
         guard panelRunner == nil else { return nil }
-        // LSUIElement(.accessory) 应用弹出进程外 NSSavePanel 时，若不临时切为 .regular，
-        // 首次点击保存按钮可能丢失焦点响应；测试注入 panelRunner 时默认不改动应用激活策略。
+        // When an LSUIElement(.accessory) app shows an out-of-process NSSavePanel, without temporarily switching to
+        // .regular,
+        // the first click on the save button may lose focus handling; when panelRunner is injected in tests, the app
+        // activation policy is not changed by default.
         return defaultActivationController.activateForSavePanel()
     }
 

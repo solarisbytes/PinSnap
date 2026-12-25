@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct URLCommandRouterTests {
-    @Test("解析所有合法 pinsnap:// 命令及白名单参数")
+    @Test("Parses all valid pinsnap:// commands and allowlisted parameters")
     func parseValidCommands() throws {
         #expect(try URLCommandRouter.parse(#require(URL(string: "pinsnap://capture"))) == .capture)
         #expect(try URLCommandRouter.parse(#require(URL(string: "pinsnap://capture-ocr"))) == .captureOCR)
@@ -24,7 +24,9 @@ struct URLCommandRouterTests {
         )
     }
 
-    @Test("拒绝非法 scheme、超长 URL、越权写盘参数、路径穿越与越界值")
+    @Test(
+        "Rejects invalid schemes, long URLs, unauthorized write paths, traversal, and out-of-range values"
+    )
     func rejectUnsafeOrInvalidURLs() throws {
         let invalidCases: [(String, URLCommandError)] = [
             ("https://example.com/capture", .invalidScheme),
@@ -54,7 +56,7 @@ struct URLCommandRouterTests {
         }
     }
 
-    @Test("Scripts/pinsnap-cli.sh 支持 dry-run 与参数校验并拒绝越权选项")
+    @Test("Scripts/pinsnap-cli.sh supports dry-run and argument validation and rejects unauthorized options")
     func cliScriptDryRunAndSecurityRejection() throws {
         let scriptURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

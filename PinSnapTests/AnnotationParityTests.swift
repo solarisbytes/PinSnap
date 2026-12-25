@@ -70,7 +70,7 @@ struct AnnotationParityTests {
         ]
     }
 
-    @Test("截图态与贴图二次标注对同一工具与输入生成完全一致的标注模型")
+    @Test("capture and pin re-annotation produce identical annotation models for the same tool and input")
     func annotationItemParityAcrossEditors() throws {
         let image = try makeImage()
         let bounds = CGSize(width: 200, height: 150)
@@ -98,7 +98,7 @@ struct AnnotationParityTests {
                 points: draft.points,
                 isShiftPressed: draft.isShiftPressed
             ))
-            #expect(fromSelection.kind == fromPin.kind, "工具 \(draft.tool) 的几何结果应一致")
+            #expect(fromSelection.kind == fromPin.kind, "Geometry for tool \(draft.tool) should match")
             #expect(fromSelection.color == fromPin.color)
             #expect(fromSelection.lineWidth == fromPin.lineWidth)
             #expect(fromSelection.opacity == fromPin.opacity)
@@ -115,7 +115,7 @@ struct AnnotationParityTests {
         #expect(selectionTextStyle.strokeWidth > 0)
     }
 
-    @Test("荧光笔透明度上限在两种编辑器中统一为 100%")
+    @Test("Highlighter opacity cap is unified at 100% in both editors")
     func highlighterOpacityUpperBoundParity() throws {
         let image = try makeImage()
         let bounds = CGSize(width: 120, height: 80)

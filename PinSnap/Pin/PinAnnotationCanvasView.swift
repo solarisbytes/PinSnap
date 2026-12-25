@@ -1,6 +1,6 @@
 import AppKit
 
-/// 贴图二次标注画布（全部矢量标注存储于逻辑像素空间，绘制与导出严格对齐）。
+/// Pin re-annotation canvas (all vector annotations live in logical pixel space; drawing and export align exactly).
 @MainActor
 final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
     enum DragMode {

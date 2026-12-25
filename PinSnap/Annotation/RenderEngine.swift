@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// 导出的四边外扩边距。
+/// Export margin expanded on all four sides.
 struct EdgePadding<T: Sendable & Equatable>: Equatable, Sendable {
     let top: T
     let bottom: T
@@ -8,7 +8,8 @@ struct EdgePadding<T: Sendable & Equatable>: Equatable, Sendable {
     let right: T
 }
 
-/// 可选导出样式（圆角矩形、外边框、外阴影）。默认关闭，保证 1:1 精准像素裁剪。
+/// Optional export style (rounded rectangle, outer border, outer shadow). Off by default to preserve exact 1:1 pixel
+/// cropping.
 struct ExportStyle: Equatable, Sendable {
     var cornerRadius: CGFloat
     var borderWidth: CGFloat
@@ -42,7 +43,7 @@ struct ExportStyle: Equatable, Sendable {
         cornerRadius <= 0 && borderWidth <= 0 && !shadowEnabled
     }
 
-    /// 计算阴影/边框在 point 空间的外扩边距，避免导出裁切。
+    /// Computes the shadow/border expansion margin in point space to avoid clipping in export.
     func pointPadding() -> EdgePadding<CGFloat> {
         guard !isDefault else { return EdgePadding(top: 0, bottom: 0, left: 0, right: 0) }
         let borderPad = max(0, borderWidth)
@@ -68,8 +69,8 @@ struct ExportStyle: Equatable, Sendable {
     }
 }
 
-/// 统一导出链路：原始 CGImage + 选区 + 标注 → 输出 CGImage。
-/// 复制、贴图和保存共用同一个 RenderEngine，保证标注、马赛克和裁剪范围一致。
+/// Unified export pipeline: source CGImage + selection + annotations -> output CGImage.
+/// Copy, pin, and save share the same RenderEngine so annotations, redactions, and crop bounds stay consistent.
 enum RenderEngine {
     private static func resolvedCropRect(image: CGImage, pixelRect: CGRect) -> CGRect? {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -87,7 +88,8 @@ enum RenderEngine {
         else {
             return nil
         }
-        // 将裁剪像素拷贝进独立缓冲区，避免通过 CGDataProvider 继续持有整屏原图。
+        // Copy cropped pixels into an independent buffer so CGDataProvider does not keep the full-screen source image
+        // alive.
         context.draw(subImage, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
     }
@@ -103,7 +105,8 @@ enum RenderEngine {
         if annotations.isEmpty {
             cropped = renderCrop(image: image, pixelRect: pixelRect)
         } else {
-            // 直接在目标裁剪画布中合成，避免仅为小选区分配整张全屏 RGBA 缓冲。
+            // Composite directly into the target cropped canvas to avoid allocating a full-screen RGBA buffer for a
+            // small selection.
             guard let target = resolvedCropRect(image: image, pixelRect: pixelRect) else { return nil }
             let targetWidth = Int(target.width)
             let targetHeight = Int(target.height)
@@ -111,7 +114,8 @@ enum RenderEngine {
                 guard let context = makeRGBContext(width: targetWidth, height: targetHeight, for: image) else {
                     return nil
                 }
-                // pixelRect 以图像左上为原点，而 CGContext 以左下为用户坐标原点。
+                // pixelRect uses the image's top-left origin, while CGContext uses bottom-left as the user-space
+                // origin.
                 let contextOriginY = CGFloat(image.height) - target.maxY
                 context.translateBy(x: -target.minX, y: -contextOriginY)
                 context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
@@ -130,7 +134,8 @@ enum RenderEngine {
         return applyExportStyle(to: cropped, style: exportStyle, scale: scale)
     }
 
-    /// 对已裁剪图像叠加圆角矩形、外边框与柔和外阴影，保留 Alpha 透明通道并自动外扩画布防止裁切。
+    /// Applies rounded corners, outer border, and soft outer shadow to the cropped image, preserving alpha and
+    /// expanding the canvas to prevent clipping.
     static func applyExportStyle(
         to image: CGImage,
         style: ExportStyle,
@@ -222,7 +227,7 @@ enum RenderEngine {
         context.restoreGState()
     }
 
-    /// 按旋转与镜像组合无损变换图像，用于贴图复制、保存、OCR 与条码识别。
+    /// Losslessly transforms the image by rotation and mirroring for pin copy, save, OCR, and barcode detection.
     static func renderTransformed(image: CGImage, orientation: PinOrientation) -> CGImage? {
         guard !orientation.isIdentity else { return image }
 
@@ -242,12 +247,13 @@ enum RenderEngine {
         return context.makeImage()
     }
 
-    /// 按 90° 倍数无损旋转原始图像，用于贴图复制、保存与 OCR。
+    /// Losslessly rotates the source image by multiples of 90° for pin copy, save, and OCR.
     static func renderRotated(image: CGImage, quarterTurns: Int) -> CGImage? {
         renderTransformed(image: image, orientation: PinOrientation(quarterTurns: quarterTurns))
     }
 
-    /// 保留兼容的 RGB 色彩空间（如 Display P3 / sRGB）；非 RGB 色彩空间回退到 sRGB，避免 CGContext 创建失败。
+    /// Preserves compatible RGB color spaces (such as Display P3 / sRGB); non-RGB color spaces fall back to sRGB to
+    /// avoid CGContext creation failure.
     private static func makeRGBContext(width: Int, height: Int, for image: CGImage) -> CGContext? {
         let colorSpace: CGColorSpace = if let space = image.colorSpace, space.model == .rgb {
             space

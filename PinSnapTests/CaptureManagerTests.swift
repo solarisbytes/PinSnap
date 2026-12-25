@@ -143,7 +143,9 @@ struct CaptureManagerTests {
         return manager
     }
 
-    @Test("未授权时先回调引导弹窗且不提前触发系统权限请求，不启动截图")
+    @Test(
+        "Unauthorized first invokes guidance dialog without early system request or starting capture"
+    )
     func permissionDeniedStopsBeforeCapture() async {
         let permission = MockPermissionService(isGranted: false)
         let capture = ControlledCaptureService()
@@ -164,7 +166,9 @@ struct CaptureManagerTests {
         #expect(await capture.captureCallCount == 0)
     }
 
-    @Test("异步截图期间取消后旧请求晚到成功或抛非取消错误均不弹窗或建会话")
+    @Test(
+        "After cancel during async capture, late success or non-cancel error from old request shows no dialog/session"
+    )
     func cancelRaceSuppressesLateResultAndError() async throws {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
@@ -172,10 +176,10 @@ struct CaptureManagerTests {
         var errorMessages: [String] = []
         manager.onCaptureError = { errorMessages.append($0) }
 
-        // 1. 取消后旧请求返回图像：不应弹出遮罩。
+        // 1. Old request returns an image after cancellation: no overlay should appear.
         manager.startCapture()
         #expect(manager.isCapturingTransition)
-        manager.startCapture() // 重复触发应被忽略
+        manager.startCapture() // Duplicate triggers should be ignored
         await capture.waitUntilStarted()
         #expect(await capture.captureCallCount == 1)
 
@@ -187,7 +191,7 @@ struct CaptureManagerTests {
         #expect(manager.activeSession == nil)
         #expect(errorMessages.isEmpty)
 
-        // 2. 取消后旧请求抛出非 CancellationError：不应弹出错误提示。
+        // 2. Old request throws a non-CancellationError after cancellation: no error prompt should appear.
         manager.startCapture()
         await capture.waitUntilStarted()
         manager.cancelActiveSession()
@@ -198,7 +202,7 @@ struct CaptureManagerTests {
         #expect(errorMessages.isEmpty)
     }
 
-    @Test("未取消状态下截图抛错会回调错误并复位 transition")
+    @Test("Capture error without cancellation reports the error and resets the transition")
     func captureFailureReportsErrorAndResetsState() async {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
@@ -214,7 +218,9 @@ struct CaptureManagerTests {
         #expect(errorMessages.count == 1)
     }
 
-    @Test("取色结束（非空 hex）不覆盖上次有效选区，无历史选区刷新自动回退普通截图")
+    @Test(
+        "Finishing color pick keeps last valid selection; without history, recapture falls back to normal capture"
+    )
     func colorPickDoesNotOverwriteLastRegionAndRecaptureFallbacks() async {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
@@ -225,10 +231,10 @@ struct CaptureManagerTests {
         manager.onStatusMessage = { statusMessages.append($0) }
 
         manager.recaptureLastRegion(action: .copy)
-        #expect(statusMessages.contains("尚无历史选区，已开始普通截图"))
+        #expect(statusMessages.contains(L10n.tr("capture.recapture.noRegion")))
         await waitUntil { manager.activeSession != nil }
         guard let session1 = manager.activeSession else {
-            Issue.record("期望回退开启普通截图会话")
+            Issue.record("Expected fallback to start a normal capture session")
             return
         }
         session1.selectionView.selectionRect = CGRect(x: 10, y: 10, width: 80, height: 60)
@@ -239,7 +245,7 @@ struct CaptureManagerTests {
         manager.startCapture()
         await waitUntil { manager.activeSession != nil }
         guard let session2 = manager.activeSession else {
-            Issue.record("期望开启第二个截图会话")
+            Issue.record("Expected to start a second capture session")
             return
         }
         session2.selectionView.selectionRect = CGRect(x: 50, y: 50, width: 40, height: 40)
@@ -247,7 +253,9 @@ struct CaptureManagerTests {
         #expect(manager.lastRegion == recorded)
     }
 
-    @Test("复制为文件后台编码完成后再写剪贴板，连续请求只保留最新结果")
+    @Test(
+        "Copy as file writes pasteboard after background encoding and keeps only latest result across requests"
+    )
     func asyncFileCopyOnlyWritesLatestRequest() async throws {
         let board = NSPasteboard(name: .init("PinSnapTests.FileCopy.\(UUID().uuidString)"))
         board.setString("original clipboard", forType: .string)
@@ -279,7 +287,7 @@ struct CaptureManagerTests {
         #expect(remaining.count == 1)
     }
 
-    @Test("复制为文件编码期间若剪贴板被外部更新则不覆盖，并清理临时 PNG")
+    @Test("Copy as file does not overwrite pasteboard updates made during encoding and cleans up temporary PNG")
     func asyncFileCopyDoesNotOverwriteNewerClipboard() async throws {
         let board = NSPasteboard(name: .init("PinSnapTests.FileCopyStale.\(UUID().uuidString)"))
         board.setString("healthy-original", forType: .string)
@@ -321,14 +329,14 @@ struct CaptureManagerTests {
         board.setString("newer-user-copy", forType: .string)
         simulatedChangeCount += 1
         await gate.release()
-        _ = await waitUntil { statuses.contains { $0.contains("放弃迟到") } }
+        _ = await waitUntil { statuses.contains { $0.contains(L10n.tr("capture.fileCopy.superseded")) } }
 
         #expect(board.string(forType: .string) == "newer-user-copy")
         #expect(!statuses.contains("should-not-win"))
         #expect(!FileManager.default.fileExists(atPath: producedURL.path))
     }
 
-    @Test("PNG 后台保存期间拦截 F3/贴图重入，取消截图不留下隐藏会话或文件")
+    @Test("PNG background save blocks F3/pin re-entry; cancelling capture leaves no hidden session or file")
     func savingPNGBlocksPinReentryAndCancelFinishesSession() async throws {
         let permission = MockPermissionService(isGranted: true)
         let capture = ControlledCaptureService()
@@ -349,21 +357,19 @@ struct CaptureManagerTests {
         session.selectionView.onSavePNG?()
         #expect(session.isSaveInProgress)
 
-        manager.pinCurrentSelection() // 与全局 F3 在会话内的路径一致
+        manager.pinCurrentSelection() // Same in-session path as global F3
         session.finish(reason: .pin)
         #expect(manager.activeSession === session)
         #expect(!session.isFinished)
         #expect(manager.pinManager.items.isEmpty)
-        #expect(statuses.contains { $0.contains("正在保存") })
+        #expect(statuses.contains { $0.contains(L10n.tr("capture.saveInProgress")) })
 
         let saveTask = manager.savePNGTask
         manager.cancelActiveSession()
-        await gate.release()
-        await saveTask?.value
+        await gate.release(); await saveTask?.value
 
         #expect(manager.activeSession == nil)
-        #expect(session.isFinished)
-        #expect(!session.overlayWindow.isVisible)
+        #expect(session.isFinished); #expect(!session.overlayWindow.isVisible)
         #expect(manager.pinManager.items.isEmpty)
     }
 

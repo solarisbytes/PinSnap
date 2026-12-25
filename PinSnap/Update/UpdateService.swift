@@ -24,7 +24,8 @@ enum UpdateFetchError: LocalizedError, Equatable {
     }
 }
 
-/// 定期检查 GitHub Releases 更新：拉取固定发布资产 update.json，后台静默发现更新，手动检查回传结果。
+/// Periodically checks GitHub Releases updates: fetches the fixed release asset update.json, discovers updates silently
+/// in the background, and returns results for manual checks.
 @MainActor
 final class UpdateService {
     static let defaultRepositorySlug = "solarisbytes/PinSnap"
@@ -107,7 +108,8 @@ final class UpdateService {
 
     func start() {
         guard periodicTimer == nil else { return }
-        // 采用不超过 15 分钟的轮询节拍配合 isAutomaticCheckDue()，避免网络耗时 Δ 导致 6h 整点 tick 隔次跳过。
+        // Uses a polling cadence of at most 15 minutes with isAutomaticCheckDue() to avoid network latency Δ causing
+        // every other 6h tick to be skipped.
         let pollInterval = max(1, min(checkInterval, 15 * 60))
         periodicTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -143,7 +145,8 @@ final class UpdateService {
         }
     }
 
-    /// 纯调度判断：是否开启自动检查且距上次成功检查已超过间隔（测试不依赖真实等待）。
+    /// Pure scheduling check: whether auto-check is enabled and the interval since the last successful check has
+    /// elapsed (tests do not rely on real waiting).
     func isAutomaticCheckDue() -> Bool {
         guard automaticChecksAllowed, autoCheckEnabled else { return false }
         let lastTimestamp = defaults.object(forKey: DefaultsKey.lastCheckDate) as? TimeInterval

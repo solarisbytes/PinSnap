@@ -43,7 +43,8 @@ extension ScrollCaptureCoordinator {
         }
     }
 
-    /// 静止无变化时阶梯退避以降低 CPU/电量消耗，任意滚动或状态变化立即恢复高速采样。
+    /// Backs off in steps while idle to reduce CPU and battery use; any scroll or state change immediately restores
+    /// fast sampling.
     private func effectivePollInterval() -> Duration {
         if consecutiveUnchangedCount >= 10 {
             return max(pollInterval, .milliseconds(200))

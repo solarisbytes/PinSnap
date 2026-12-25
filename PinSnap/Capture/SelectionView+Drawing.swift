@@ -92,7 +92,7 @@ extension SelectionView {
     }
 
     private func cursor(for selection: CGRect, at point: CGPoint) -> NSCursor? {
-        // 与 handleMouseDown 优先级一致：非 select 工具在选区内部优先绘制/输入文本。
+        // Matches handleMouseDown priority: non-select tools draw or enter text inside the selection first.
         if activeTool != .select, selection.contains(point) {
             return activeTool == .text ? .iBeam : .crosshair
         }
@@ -139,7 +139,7 @@ extension SelectionView {
     private static let nwseResizeCursor: NSCursor = makeDiagonalResizeCursor(nwse: true)
     private static let neswResizeCursor: NSCursor = makeDiagonalResizeCursor(nwse: false)
 
-    /// macOS 14 兼容的对角线双向箭头光标（macOS 15+ 直接使用系统 `frameResize`）。
+    /// Diagonal resize cursor compatible with macOS 14 (macOS 15+ uses the system `frameResize` directly).
     private static func makeDiagonalResizeCursor(nwse: Bool) -> NSCursor {
         let size = NSSize(width: 20, height: 20)
         let image = NSImage(size: size, flipped: false) { rect in

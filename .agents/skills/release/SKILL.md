@@ -1,21 +1,21 @@
 ---
 name: release
-description: PinSnap 项目的 GitHub Releases 发布、版本验证与更新通道运维流程。用于用户要求发版/发布 Release、打 v* 标签触发流水线、本地打包发布产物、验证 update.json 是否可被客户端检查到，或需要撤回有问题的 stable 更新版本时使用。只涉及本地普通构建而不对外发布时不要触发远端发布。
+description: PinSnap project workflow for GitHub Releases publishing, version verification, and update-channel operations. Use when the user asks to release/publish a Release, push a v* tag to trigger the workflow, package release artifacts locally, verify that clients can see update.json, or withdraw a problematic stable update. Do not trigger remote publishing for ordinary local builds only.
 ---
 
-# PinSnap Release 发布流程（PinSnap）
+# PinSnap Release Workflow (PinSnap)
 
-目标：安全、可重复地通过 GitHub Releases 发布 PinSnap，并确保客户端的 `UpdateService` 能真正发现这次发布。不要只以“workflow 显示绿色”作为发布成功标准——客户端只认 `/releases/latest/download/update.json` 与其中指向的 zip。
+Goal: safely and repeatably publish PinSnap via GitHub Releases and ensure clients' `UpdateService` can actually discover the release. Do not use "the workflow is green" as the sole success criterion—clients only recognize `/releases/latest/download/update.json` and the zip it points to.
 
-## 执行边界与安全规则（最高优先级）
+## Execution Boundaries and Safety Rules (Highest Priority)
 
-1. **外部副作用必须确认**：commit、`git push`、推 tag、`gh workflow run`、`gh release create/edit/upload/delete` 都会写入远端或公开可见。执行前向用户展示：目标版本/tag、commit SHA、触发方式（推 tag 还是手动 dispatch）、是否为 prerelease，得到用户明确确认后再执行。用户已在本轮明确给出该版本的发布指令时，视为对该版本发布的确认。
-2. **Git 安全底线**：不修改全局/本地 Git 配置，不 `--no-verify` 跳过 hooks，不强推或删除远端 tag（`--force` / `git push origin :refs/tags/...`）。已发布版本出错时用“移出 stable 通道 + 发新版本号”处理，不改写已发布历史。
-3. **产物隔离**：所有本地产物只放 `.build/`（已被 Git 忽略），绝不提交 zip、`.app`、`update.json`、证书或密钥文件。不在输出中打印 token。
+1. **External side effects require confirmation**: commit, `git push`, pushing tags, `gh workflow run`, and `gh release create/edit/upload/delete` all write to remote or public state. Before executing, show the user: target version/tag, commit SHA, trigger method (push tag or manual dispatch), and whether it is a prerelease; execute only after explicit user confirmation. If the user explicitly gave a release instruction for this version in this turn, treat it as confirmation for that version's release.
+2. **Git safety baseline**: do not modify global/local Git configuration, do not skip hooks with `--no-verify`, and do not force-push or delete remote tags (`--force` / `git push origin :refs/tags/...`). When a released version has a problem, handle it by "moving it out of the stable channel + publishing a new version number", without rewriting published history.
+3. **Artifact isolation**: all local artifacts go only under `.build/` (Git-ignored); never commit zips, `.app`, `update.json`, certificates, or key files. Do not print tokens in output.
 
-## 阶段 0：契约与仓库状态预检（只读）
+## Phase 0: Contract and Repository State Preflight (Read-Only)
 
-在动版本或跑流水线前逐项核对：
+Check each item before changing versions or running the workflow:
 
 ```bash
 git status --short
@@ -26,41 +26,41 @@ git ls-remote --tags origin 2>/dev/null | tail -20 || true
 gh release list --limit 10 2>/dev/null || true
 ```
 
-检查并处理以下**跨文件硬契约**（任何一处改动都必须三处同步，发现漂移先停下来向用户说明）：
+Check and handle the following **cross-file hard contracts** (any change must be synchronized in all three places; if drift is found, stop and explain to the user first):
 
-| 契约项 | 位置 1（客户端） | 位置 2（打包/CI） | 期望值 |
+| Contract Item | Location 1 (client) | Location 2 (packaging/CI) | Expected Value |
 | --- | --- | --- | --- |
-| 仓库 slug | `PinSnap/Update/UpdateService.swift` 的 `defaultRepositorySlug` 与 `defaultManifestURLString` | `Scripts/package-release.sh` 的 `REPOSITORY_SLUG` 默认值（CI 传入 `${{ github.repository }}`） | `solarisbytes/PinSnap` |
-| 清单文件名 | `defaultManifestURLString` 结尾 `.../latest/download/update.json` | `package-release.sh` 输出 `update.json`；`release.yml` 上传 `MANIFEST_PATH` | 固定文件名 `update.json`（不可带版本号） |
-| zip 命名 | 清单里的 `downloadURL` 末尾 | `package-release.sh` 的 `PinSnap-$VERSION.zip` 与 `release.yml` 里的 `PinSnap-${VERSION}.zip` | 完全一致 |
-| 营销版本 | `project.yml` 的 `MARKETING_VERSION`（`Info.plist` 绑定 `$(MARKETING_VERSION)`） | tag 去 `v` 后必须等于该值；`package-release.sh` 不一致即拒绝打包 | 同一字符串 |
-| 构建号 | `project.yml` 的 `CURRENT_PROJECT_VERSION`（`Info.plist` 绑定 `$(CURRENT_PROJECT_VERSION)`） | `release.yml` 不传 `BUILD_NUMBER` / `github.run_number` 覆盖；脚本校验包内值一致 | 同一非负整数字符串 |
+| Repository slug | `defaultRepositorySlug` and `defaultManifestURLString` in `PinSnap/Update/UpdateService.swift` | `REPOSITORY_SLUG` default in `Scripts/package-release.sh` (CI passes `${{ github.repository }}`) | `solarisbytes/PinSnap` |
+| Manifest filename | `defaultManifestURLString` ends with `.../latest/download/update.json` | `package-release.sh` outputs `update.json`; `release.yml` uploads `MANIFEST_PATH` | Fixed filename `update.json` (must not include version) |
+| Zip naming | End of `downloadURL` in manifest | `PinSnap-$VERSION.zip` in `package-release.sh` and `PinSnap-${VERSION}.zip` in `release.yml` | Exactly identical |
+| Marketing version | `MARKETING_VERSION` in `project.yml` (`Info.plist` binds `$(MARKETING_VERSION)`) | Tag with `v` removed must equal this value; `package-release.sh` refuses packaging on mismatch | Same string |
+| Build number | `CURRENT_PROJECT_VERSION` in `project.yml` (`Info.plist` binds `$(CURRENT_PROJECT_VERSION)`) | `release.yml` does not override with `BUILD_NUMBER` / `github.run_number`; script verifies bundle value matches | Same non-negative integer string |
 
-其他核对项：
-- 工作区是否干净：有未提交改动时，先问清用户是“先提交再发版”还是“取消”；不要把未确认改动夹带进 tag。
-- `PinSnap/PinSnap.entitlements` 含 `com.apple.security.network.client`（否则发布包在 App Sandbox 内检查更新会失败）。
-- `xcodebuild -version` 可用，`Scripts/package-release.sh` 有执行权限（`test -x`）。
+Other checks:
+- Is the workspace clean: if there are uncommitted changes, first ask whether to "commit first then release" or "cancel"; do not include unconfirmed changes in the tag.
+- `PinSnap/PinSnap.entitlements` includes `com.apple.security.network.client` (otherwise update checks inside App Sandbox fail for release builds).
+- `xcodebuild -version` works and `Scripts/package-release.sh` is executable (`test -x`).
 
-## 阶段 1：确定版本号与发布通道
+## Phase 1: Determine Version Number and Release Channel
 
-- **版本格式**：tag 使用 `v` + SemVer，如 `v0.2.0`、`v0.3.0-beta.1`。底层 `package-release.sh` 会拒绝不符合 `X.Y.Z[-suffix]` 的版本（不接受 `v1.0` 两段式）。
-- **正式版 vs 预发布**：
-  - 正式版（无 `-` 后缀）：发布后会成为 GitHub `/releases/latest`，**所有带更新模块的旧客户端在下次自动/手动检查时会收到提示**。发布前必须明确告知这一点。
-  - 预发布（带 `-`，如 `0.3.0-beta.1`）：流水线会加 `--prerelease`，不进入 `/releases/latest`，不会打扰 stable 用户。想验证端到端自动检查链路时，优先用预发布验证流水线 + `releases/download/<tag>/update.json` 检查清单，或明确告知用户它会进入 stable。
-- **版本号与构建号单一事实源**：`project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 是唯一事实源，`package-release.sh` 要求发布 tag 的版本与 `MARKETING_VERSION` 完全一致，CI 不再用 `github.run_number` 覆盖构建号，打包后同时断言包内 `CFBundleShortVersionString` 和 `CFBundleVersion` 与目标一致。发版前必须先把 `project.yml` 的 `MARKETING_VERSION` 改为目标版本、`CURRENT_PROJECT_VERSION` 递增为新的整数构建号（当前已发布 `v0.2.0` 对应 build `7`），并同步 `README.md` / `README.zh-CN.md` 中固定下载 URL 示例的 tag（`check-repo.sh` 会校验示例与项目版本一致），本地试打包通过后提交 `chore(release): bump version to v<version>` 并推送，tag 必须指向这个版本同步 commit；发布分支中的 `make install` 也由此自动获得与官方包一致的版本和 build 号（`Release` 配置同时启用 `PINSNAP_RELEASE_CHANNEL=YES`，Debug 保持 `NO`）。
-- 若用户没给版本号：根据 `git tag --sort=-version:refname` 最高版本建议一个（默认 patch +1；含新功能可建议 minor +1），向用户展示后**等确认再执行**。
+- **Version format**: tags use `v` + SemVer, such as `v0.2.0`, `v0.3.0-beta.1`. The underlying `package-release.sh` rejects versions not matching `X.Y.Z[-suffix]` (no two-part `v1.0`).
+- **Stable vs prerelease**:
+  - Stable (no `-` suffix): after publishing it becomes GitHub `/releases/latest`, and **all older clients with the update module receive a prompt on their next automatic/manual check**. Clearly tell the user this before publishing.
+  - Prerelease (with `-`, such as `0.3.0-beta.1`): the workflow adds `--prerelease`, does not enter `/releases/latest`, and does not disturb stable users. To verify the end-to-end auto-check path, prefer validating the workflow with a prerelease + checking the `releases/download/<tag>/update.json` manifest, or explicitly tell the user it will enter stable.
+- **Single source of truth for version and build number**: `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` are the only source of truth. `package-release.sh` requires the release tag version to exactly match `MARKETING_VERSION`; CI no longer overrides the build number with `github.run_number`; after packaging it also asserts bundle `CFBundleShortVersionString` and `CFBundleVersion` match the targets. Before releasing, first change `project.yml` `MARKETING_VERSION` to the target version, increment `CURRENT_PROJECT_VERSION` to a new integer build number (currently released `v0.2.0` corresponds to build `7`), and sync the tag in fixed download URL examples in `README.md` / `README.zh-CN.md` (`check-repo.sh` verifies examples match project version). After a successful local test package, commit `chore(release): bump version to v<version>` and push; the tag must point to this version-sync commit. `make install` on the release branch also automatically gets the same version and build number as the official package (`Release` configuration also enables `PINSNAP_RELEASE_CHANNEL=YES`, Debug keeps `NO`).
+- If the user did not provide a version number: suggest one based on the highest version from `git tag --sort=-version:refname` (default patch +1; minor +1 for new features), show it to the user, and **wait for confirmation before executing**.
 
-## 阶段 2：本地预验证门禁（不推远端）
+## Phase 2: Local Pre-Verification Gate (No Remote Push)
 
-按顺序运行并确保全部通过：
+Run in order and ensure all pass:
 
 ```bash
 ./Scripts/lint.sh          # SwiftFormat + SwiftLint strict
-./Scripts/check-repo.sh    # ShellCheck（含 package-release.sh）+ actionlint（含 release.yml）+ plutil + 链接检查
+./Scripts/check-repo.sh    # ShellCheck (including package-release.sh) + actionlint (including release.yml) + plutil + link checks
 ```
 
-单元测试纪律（重要）：
-- **桌面有人使用时，不要直接跑 `./Scripts/test.sh` 或 `verify.sh` 全量测试**：部分既有宿主测试会在桌面真实弹出全屏遮罩或悬浮面板。优先跑以下**纯逻辑/无头定向测试**（本 skill 相关与核心逻辑均覆盖）：
+Unit test discipline (important):
+- **When someone is using the desktop, do not directly run the full `./Scripts/test.sh` or `verify.sh`**: some existing host tests show real full-screen overlays or floating panels on the desktop. Prefer these **pure-logic/headless targeted tests** (covering this skill's related and core logic):
 
 ```bash
 xcodebuild test -project PinSnap.xcodeproj -scheme PinSnap -configuration Debug \
@@ -72,9 +72,9 @@ xcodebuild test -project PinSnap.xcodeproj -scheme PinSnap -configuration Debug 
   -only-testing:PinSnapTests/ScrollStitcherTests
 ```
 
-- 注意确保 `PinSnap.xcodeproj` 最新：若上述 `-project` 报错或新增过文件，先跑 `./Scripts/generate-project.sh`。
+- Ensure `PinSnap.xcodeproj` is up to date: if the above `-project` fails or files were added, run `./Scripts/generate-project.sh` first.
 
-可选但强烈推荐的**本地试打包**（只写 `.build/`，不触网发布）：
+Optional but strongly recommended **local test packaging** (writes only `.build/`, no network publishing):
 
 ```bash
 ./Scripts/package-release.sh "v<version>" .build/ReleasePackageTest
@@ -82,101 +82,101 @@ python3 -m json.tool .build/ReleasePackageTest/update.json
 unzip -l ".build/ReleasePackageTest/PinSnap-<version>.zip" | grep -E "PinSnap.app/|__MACOSX" | head -5
 ```
 
-验收点：`update.json` 的 `version` == `<version>`、`downloadURL` 以 `.zip` 结尾且与产物文件名一致；二进制为通用架构（脚本末尾 `lipo -archs` 输出含 `arm64 x86_64`）；无多余顶层杂物。
+Acceptance points: `update.json` `version` == `<version>`, `downloadURL` ends with `.zip` and matches the artifact filename; binary is universal (the script's final `lipo -archs` output includes `arm64 x86_64`); no extra top-level clutter.
 
-## 阶段 3：执行发布（向用户展示计划并确认后执行）
+## Phase 3: Execute Release (Show Plan to User and Confirm First)
 
-默认优先 **路径 A（GitHub Actions 构建发布）**，保证产物环境与 CI 一致。
+Prefer **Path A (GitHub Actions build/release)** by default to keep artifact environment consistent with CI.
 
-### 路径 A：GitHub Actions（推荐）
+### Path A: GitHub Actions (Recommended)
 
-前置：确认要发布的 commit 已在 `origin` 上。若未推送，展示 commit 后按用户确认执行 `git push origin <branch>`（main 分支禁止强推）。
+Prerequisite: confirm the commit to release is already on `origin`. If not pushed, show the commit and run `git push origin <branch>` after user confirmation (never force-push main).
 
-- **方式 A1：推 tag 触发**（推荐，tag 指向明确）：
+- **Method A1: Push tag trigger** (recommended, explicit tag target):
 
 ```bash
-git rev-parse HEAD                      # 记录并展示 SHA
+git rev-parse HEAD                      # Record and show SHA
 git tag -a "v<version>" -m "PinSnap v<version>"
 git push origin "v<version>"
 ```
 
-  若 `v<version>` 本地或远端已存在：停止并展示冲突，绝不覆盖 tag；询问用户换版本号还是基于该已存在 tag 检查发布状态。
+  If `v<version>` already exists locally or remotely: stop and show the conflict, never overwrite the tag; ask whether to use a different version number or check the release state of the existing tag.
 
-- **方式 A2：Actions 手动触发（不预先推本地 tag）**：
+- **Method A2: Manual Actions dispatch (without pre-pushing a local tag)**:
 
 ```bash
 gh workflow run Release -f version="<version>" --ref <branch>
 ```
 
-  此时若 tag 不存在，`gh release create` 会在 `github.sha` 创建 tag。
+  If the tag does not exist, `gh release create` creates it at `github.sha`.
 
-- **观察流水线结果**：
+- **Watch workflow result**:
 
 ```bash
 gh run list --workflow="Release" --limit 5
-gh run watch <run-id> --exit-status     # 或 gh run view <run-id> --log-failed（失败时看完整失败步骤，不只看末尾几行）
+gh run watch <run-id> --exit-status     # or gh run view <run-id> --log-failed (inspect full failed steps, not just last lines)
 ```
 
-  提醒：CI runner 上的全量 UI 测试不在 Release 流水线中运行（Release 只跑 lint + check-repo + 构建打包），不要误以为 CI 绿了就等于真机 UI 验证过。
+  Note: full UI tests on the CI runner do not run in the Release workflow (Release only runs lint + check-repo + build/package); do not assume green CI means real-device UI verification.
 
-### 路径 B：本地打包后手动发布（仅 CI 不可用时兜底）
+### Path B: Local Packaging Then Manual Release (Fallback Only When CI Is Unavailable)
 
-先向用户说明本地包也是 ad hoc 签名且架构依赖本机脚本（脚本固定 `arm64 x86_64`），确认后：
-1. 用 `./Scripts/package-release.sh "v<version>" .build/ReleasePackageManual` 生成产物。
-2. 用 `gh release create "v<version>" .build/ReleasePackageManual/PinSnap-<version>.zip .build/ReleasePackageManual/update.json --target "$(git rev-parse HEAD)" --title "PinSnap v<version>" --notes-file <发布说明文件>` 创建并上传；预发布版本必须加 `--prerelease`。
-3. 仍需完整执行阶段 4 的远端验收。
+First tell the user the local package is also ad hoc signed and architecture depends on the local script (script fixes `arm64 x86_64`); after confirmation:
+1. Run `./Scripts/package-release.sh "v<version>" .build/ReleasePackageManual` to generate artifacts.
+2. Use `gh release create "v<version>" .build/ReleasePackageManual/PinSnap-<version>.zip .build/ReleasePackageManual/update.json --target "$(git rev-parse HEAD)" --title "PinSnap v<version>" --notes-file <release notes file>` to create and upload; prereleases must include `--prerelease`.
+3. Still fully execute Phase 4 remote acceptance.
 
-## 阶段 4：发布后远端验收（必做）
+## Phase 4: Post-Release Remote Acceptance (Required)
 
-1. **Release 与双资产存在性**：
+1. **Release and dual-asset existence**:
 
 ```bash
 gh release view "v<version>" --json tagName,isDraft,isPrerelease,targetCommitish,assets,url
 ```
 
-   - `isDraft` 必须为 `false`；`isPrerelease` 必须符合预期通道。
-   - `assets` 必须**同时**包含 `PinSnap-<version>.zip` 与 `update.json`（缺 `update.json` 客户端就完全查不到更新），并应包含 README 一键安装命令依赖的固定名称 `PinSnap.zip` 和 `install-latest.sh`。若改动过一键安装脚本，可在 README 对应安装目录下用 `PINSNAP_NO_RESTART=1` 实测或提示用户验证一行命令 `curl -fsSL .../releases/latest/download/install-latest.sh | bash`。
+   - `isDraft` must be `false`; `isPrerelease` must match the expected channel.
+   - `assets` must include **both** `PinSnap-<version>.zip` and `update.json` (without `update.json` clients cannot discover the update at all), and should include the fixed names `PinSnap.zip` and `install-latest.sh` required by README one-line install commands. If the one-line install script changed, test it with `PINSNAP_NO_RESTART=1` under the corresponding README install directory or ask the user to verify the one-line command `curl -fsSL .../releases/latest/download/install-latest.sh | bash`.
 
-2. **远端 `update.json` 内容验收**（不依赖 GitHub API，直接 curl 发布资产）：
+2. **Remote `update.json` content acceptance** (curl the release asset directly, independent of GitHub API):
 
 ```bash
-# 正式版验 /releases/latest 通道；预发布改验 releases/download/<tag>/update.json
+# Verify stable /releases/latest channel; for prerelease verify releases/download/<tag>/update.json
 curl -fsSL "https://github.com/solarisbytes/PinSnap/releases/download/v<version>/update.json" | python3 -m json.tool
 ```
 
-   - 核对 `version == <version>`；`downloadURL` 精确指向本 tag 的 zip；`sha256` 为 64 位十六进制。
+   - Check `version == <version>`; `downloadURL` points exactly to this tag's zip; `sha256` is 64 hex characters.
 
-3. **远端 zip SHA256 与清单一致性**（下载到 `.build/` 临时校验后清理）：
+3. **Remote zip SHA256 matches manifest** (download to a `.build/` temporary directory for verification, then clean up):
 
 ```bash
 mkdir -p .build/release-verify
-curl -fsSL -o ".build/release-verify/PinSnap-<version>.zip" "<远端 downloadURL>"
+curl -fsSL -o ".build/release-verify/PinSnap-<version>.zip" "<remote downloadURL>"
 shasum -a 256 ".build/release-verify/PinSnap-<version>.zip"
-# 与 update.json 中 sha256 比对一致后清理临时下载目录：
+# After confirming it matches sha256 in update.json, clean up the temporary download directory:
 rm -rf .build/release-verify
 ```
 
-4. **客户端能力前提（务必向用户讲清楚）**：已发布的 `v0.1.0–v0.1.2` 正式包都包含更新检查模块且默认开启自动检查，但只有「浏览器下载更新包」提示，**首次升级到 `v0.2.0` 仍需用户手动 zip、一键脚本或 Homebrew 安装一次**；`v0.2.0` 才首次内置应用内自动下载、校验、替换并重启。只有本地 Debug 构建默认关闭自动检查（仍可手动点“检查更新…”），本地 Release（`make install`）使用 `project.yml` 的版本与 build 号并自动检查更新。
+4. **Client capability prerequisite (must explain clearly to the user)**: released `v0.1.0–v0.1.2` stable packages all include the update-check module and enable auto-check by default, but only show a "download update in browser" prompt; **upgrading to `v0.2.0` for the first time still requires a manual zip, one-line script, or Homebrew install once**; `v0.2.0` is the first to include in-app automatic download, verification, replacement, and restart. Only local Debug builds disable auto-check by default (manual "Check for Updates…" still works); local Release (`make install`) uses `project.yml` version and build number and auto-checks updates.
 
-## 出错与回滚处理
+## Error and Rollback Handling
 
-- **流水线构建失败、Release 未创建**：根据 `gh run view --log-failed` 定位；修复代码后走新 commit 流程，tag 尚未发布成功且经用户同意时可删除**本地**未推 tag 重建；已推 tag 则优先换补丁号或按用户决定处理，不默认强推 tag。
-- **Release 已创建但 `update.json` 缺失、内容错误或 zip 有误（且尚未作为 stable 被客户端拉取）**：修复后重跑同一 tag 的 Release workflow（重跑同一 commit 时）或手动用 `gh release upload "v<version>" <zip> update.json --clobber` 覆盖资产，并重新执行阶段 4 验收。若工作流重跑，确认 `release.yml` 的 `gh release upload --clobber` 分支覆盖资产且 Release 仍为非 draft。
-- **错误的版本已经进入 stable（正式版且 `/releases/latest` 指向了它）**：
-  1. **第一优先级立即止扩散**：将错误 Release 移出 `/releases/latest` 通道：
+- **Workflow build fails, Release not created**: diagnose from `gh run view --log-failed`; after fixing code, proceed with a new commit. If the tag has not been published successfully and the user agrees, you may delete the **local** unpushed tag and recreate it; if the tag was already pushed, prefer a patch version bump or handle per user decision, without force-pushing tags by default.
+- **Release created but `update.json` missing, content wrong, or zip bad (and not yet fetched as stable by clients)**: after fixing, rerun the Release workflow for the same tag (when rerunning the same commit) or manually overwrite assets with `gh release upload "v<version>" <zip> update.json --clobber`, then rerun Phase 4 acceptance. If the workflow is rerun, confirm the `release.yml` `gh release upload --clobber` branch overwrites assets and the Release remains non-draft.
+- **A bad version has entered stable (stable release and `/releases/latest` points to it)**:
+  1. **First priority: stop the spread immediately**: move the bad Release out of the `/releases/latest` channel:
 
      ```bash
-     gh release edit "v<坏版本>" --prerelease   # GitHub 的 /releases/latest 会自动跳过 prerelease
-     # 或紧急情况下 gh release edit "v<坏版本>" --draft（确认后再执行并记录原因）
+     gh release edit "v<bad-version>" --prerelease   # GitHub's /releases/latest automatically skips prereleases
+     # Or in an emergency gh release edit "v<bad-version>" --draft (confirm first, execute, and record reason)
      ```
 
-     执行后立刻 `curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/update.json` 验证 `latest` 已回退到旧稳定版本（注意 GitHub CDN 可能有短暂缓存，客户端 `URLRequest` 已设置 `reloadIgnoringLocalCacheData`）。
-  2. **再发布修复后的新版本号**：修复问题后发一个更新的补丁号 `v<next>`（如坏版本 `0.2.0` 已推送出去，再发 `0.2.1` 覆盖所有已下载到清单缓存的客户端），发布前与用户确认。
-  3. **客户端可能已确认自动安装问题版本**：应用内更新需要用户点击「下载并自动安装」确认，不会在后台静默安装，但一旦用户确认就会下载、校验并替换重启。发现坏版本后仍须立即将坏 Release 移出 stable（`--prerelease`）并发布更高版本号的修复版；对已安装问题版本的用户提示使用一键脚本或手动 zip 覆盖恢复，不要指望仅撤回 Release 能回滚已替换的本机 App。含旧版仅浏览器下载模块的客户端不受影响。
-- 最后汇报：tag、Release URL、资产列表、远端 `update.json` 实测版本、SHA256 校验结果、是否进入 stable 通道、未真机验证的项。
+     Immediately verify with `curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/update.json` that `latest` has fallen back to the previous stable version (note GitHub CDN may have brief caching; client `URLRequest` already sets `reloadIgnoringLocalCacheData`).
+  2. **Then publish a fixed new version number**: after fixing the issue, release a newer patch version `v<next>` (for example if bad `0.2.0` was pushed, release `0.2.1` to cover all clients that downloaded the cached manifest); confirm with the user before releasing.
+  3. **Clients may have already confirmed auto-install of the bad version**: in-app updates require the user to click "Download & Install" to confirm and never silently install in the background, but once confirmed the app downloads, verifies, replaces, and restarts. After discovering a bad version, still immediately move the bad Release out of stable (`--prerelease`) and publish a higher fixed version; tell users who installed the bad version to recover using the one-line script or manual zip overwrite, and do not expect withdrawing the Release alone to roll back an already replaced local app. Clients with only the old browser-download module are unaffected.
+- Final report: tag, Release URL, asset list, remote `update.json` measured version, SHA256 verification result, whether it entered the stable channel, and items not verified on real hardware.
 
-## 相关文档与代码入口
+## Related Docs and Code Entry Points
 
-- 发布流水线：`.github/workflows/release.yml`、`Scripts/package-release.sh`
-- 客户端更新检查：`PinSnap/Update/UpdateService.swift`、`UpdateVersion.swift`、`UpdatePromptWindowController.swift`
-- 菜单入口：`PinSnap/App/StatusBarController.swift`、`PinSnap/App/AppDelegate+Update.swift`
+- Release workflow: `.github/workflows/release.yml`, `Scripts/package-release.sh`
+- Client update checks: `PinSnap/Update/UpdateService.swift`, `UpdateVersion.swift`, `UpdatePromptWindowController.swift`
+- Menu entries: `PinSnap/App/StatusBarController.swift`, `PinSnap/App/AppDelegate+Update.swift`

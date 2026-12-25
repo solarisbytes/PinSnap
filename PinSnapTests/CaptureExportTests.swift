@@ -108,7 +108,9 @@ struct CaptureExportTests {
         }
     }
 
-    @Test("复制为文件在取消后不得覆盖原剪贴板，且清理已生成临时 PNG")
+    @Test(
+        "Copy as file does not overwrite pasteboard on cancel and cleans temporary PNG"
+    )
     func cancelDuringAsyncCopyDoesNotTouchPasteboard() async throws {
         let initial = try makeImage(width: 80, height: 60)
         let pasteboard = makeUniquePasteboard()
@@ -155,7 +157,7 @@ struct CaptureExportTests {
         #expect(!FileManager.default.fileExists(atPath: producedURL.path))
     }
 
-    @Test("长截图复制为文件编码期间剪贴板被外部更新时不覆盖新内容")
+    @Test("Scroll capture copy as file does not overwrite newer pasteboard content updated during encoding")
     func scrollFileCopyDoesNotOverwriteNewerPasteboard() async throws {
         let initial = try makeImage(width: 80, height: 60)
         let pasteboard = makeUniquePasteboard()
@@ -202,11 +204,11 @@ struct CaptureExportTests {
 
         #expect(pasteboard.string(forType: .string) == "newer-external-text")
         #expect(!FileManager.default.fileExists(atPath: producedURL.path))
-        #expect(errors.contains { $0.contains("未覆盖剪贴板") })
+        #expect(errors.contains { $0.contains(L10n.tr("scroll.fileCopy.superseded")) })
         coordinator.cancel()
     }
 
-    @Test("保存取消与保存失败后均恢复采样循环，不遗留永久暂停且无继续入口状态")
+    @Test("Save cancellation and failure both resume the sampling loop without leaving a permanent paused state")
     func saveCancelAndFailureResumeSampling() async throws {
         let initial = try makeImage(width: 80, height: 60)
         let service = StaticFullScreenCapture(image: initial)
@@ -234,7 +236,7 @@ struct CaptureExportTests {
             pasteboard: makeUniquePasteboard(),
             tempDir: tempDir
         )
-        failCoordinator.savePNGHandler = { _ in .failed("模拟磁盘写入失败") }
+        failCoordinator.savePNGHandler = { _ in .failed("simulated disk write failure") }
         var errors: [String] = []
         failCoordinator.onError = { errors.append($0) }
         failCoordinator.start(request: makeRequest(initial: initial), copyAsFileEnabled: false)
@@ -242,11 +244,13 @@ struct CaptureExportTests {
         await waitUntil { !failCoordinator.isExporting && !failCoordinator.isPaused }
         #expect(failCoordinator.isActive)
         #expect(!failCoordinator.isPaused)
-        #expect(errors.contains("模拟磁盘写入失败"))
+        #expect(errors.contains("simulated disk write failure"))
         failCoordinator.cancel()
     }
 
-    @Test("内联标注确认走真实按钮动作且无模态窗口，Esc 分级只关闭确认不退出会话")
+    @Test(
+        "Inline confirmation uses real buttons without modal; tiered Esc closes only confirmation"
+    )
     func inlineConfirmationButtonActionsAndEscapeGrading() throws {
         let view = try makeSelectionView()
         view.toolbarView.isHidden = false
@@ -256,9 +260,9 @@ struct CaptureExportTests {
         view.onCancel = { sessionCancelled = true }
 
         view.showInlineConfirmation(
-            message: "确认继续？",
-            confirmTitle: "继续长截图",
-            cancelTitle: "返回编辑",
+            message: "Confirm continue?",
+            confirmTitle: "Continue Scrolling Capture",
+            cancelTitle: "Back to Edit",
             onConfirm: { confirmCount += 1 },
             onCancel: { cancelCount += 1 }
         )
@@ -267,7 +271,7 @@ struct CaptureExportTests {
         #expect(view.window == nil)
 
         let buttons = view.inlineConfirmBar?.subviews.compactMap { $0 as? NSButton } ?? []
-        let confirmButton = try #require(buttons.first { $0.title == "继续长截图" })
+        let confirmButton = try #require(buttons.first { $0.title == "Continue Scrolling Capture" })
         confirmButton.performClick(nil)
         #expect(confirmCount == 1)
         #expect(cancelCount == 0)
@@ -275,9 +279,9 @@ struct CaptureExportTests {
         #expect(!view.toolbarView.isHidden)
 
         view.showInlineConfirmation(
-            message: "再次确认？",
-            confirmTitle: "继续长截图",
-            cancelTitle: "返回编辑",
+            message: "Confirm again?",
+            confirmTitle: "Continue Scrolling Capture",
+            cancelTitle: "Back to Edit",
             onConfirm: { confirmCount += 1 },
             onCancel: { cancelCount += 1 }
         )
@@ -288,7 +292,7 @@ struct CaptureExportTests {
         #expect(!sessionCancelled)
     }
 
-    @Test("F3/结束导出提交未按回车的内联精确尺寸，原非编辑路径不受影响")
+    @Test("F3/finish export commits uncommitted inline exact size without affecting non-editing paths")
     func finishExportCommitsPendingExactSize() throws {
         let session = try CaptureSession(
             screenFrame: CGRect(x: -100, y: 0, width: 300, height: 200),
@@ -312,7 +316,7 @@ struct CaptureExportTests {
         #expect(session.overlayWindow.isVisible == false)
     }
 
-    @Test("断屏后贴图 frame 钳制到当前有效屏幕，避免离屏不可见贴图")
+    @Test("After display disconnect, pin frames clamp to the current valid screens so pins stay visible")
     func pinFrameClampsToFallbackVisibleScreen() {
         let fallbackVisible = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let staleVisible = CGRect(x: -2200, y: 100, width: 1000, height: 800)
@@ -329,7 +333,7 @@ struct CaptureExportTests {
         #expect(!fallbackVisible.intersection(frame).isNull)
     }
 
-    @Test("区域采集坐标转换及临时文件删除边界符合契约")
+    @Test("Region capture coordinate conversion and temporary file deletion boundaries follow the contract")
     func regionRectAndTempFileRemovalBoundaries() async throws {
         let sourceRect = CoordinateConverter.displayLocalTopLeftRect(
             fromLocalAppKit: CGRect(x: 30, y: 20, width: 80, height: 40),
@@ -362,8 +366,10 @@ struct CaptureExportTests {
         #expect(!FileManager.default.fileExists(atPath: inside.path))
         try? FileManager.default.removeItem(at: store.directoryURL)
     }
+}
 
-    private func makeTempDir() throws -> URL {
+private extension CaptureExportTests {
+    func makeTempDir() throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("PinSnapTempGuard-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
