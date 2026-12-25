@@ -44,7 +44,16 @@ make install                            # 安装到 /Applications/PinSnap.app
 make install INSTALL_DIR=~/Applications # 安装到用户目录
 ```
 
-> **提示：** 当前产物为 ad hoc 签名、未公证。首次打开若被拦截，请右键 `PinSnap.app` 选择“打开”。更新或重新编译后若屏幕录制权限失效，请在系统设置中移除旧项后重新授权。
+> **提示：** 当前产物为 ad hoc 签名、未公证。
+>
+> - **首次打开被 Gatekeeper 拦截（提示“无法验证开发者”或“已损坏，无法打开”）：** 通过浏览器下载的压缩包会被 macOS 附加 `com.apple.quarantine` 隔离属性。推荐使用上面的[一键脚本](#一键脚本)安装（会在校验官方 `update.json` 的 SHA256 后自动移除隔离属性）；若手动下载 zip 安装，请在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**（macOS 14 及更早版本也可右键 `PinSnap.app` 选择“打开”），或在终端执行以下命令移除隔离属性：
+>
+>   ```bash
+>   xattr -dr com.apple.quarantine /Applications/PinSnap.app
+>   ```
+>
+>   *（如安装到其他目录，请替换为实际路径，例如 `~/Applications/PinSnap.app`。）*
+> - **屏幕录制权限：** 更新或重新编译后若权限失效，请在 **系统设置 → 隐私与安全性 → 屏幕录制** 中移除旧项后重新授权。
 
 卸载可删除 `PinSnap.app`，或运行：
 

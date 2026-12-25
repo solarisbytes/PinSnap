@@ -46,7 +46,16 @@ make install                            # /Applications/PinSnap.app
 make install INSTALL_DIR=~/Applications # user directory
 ```
 
-> **Note:** Builds are currently ad hoc signed and not notarized. If macOS blocks the first launch, right-click `PinSnap.app` and choose **Open**. If Screen Recording permission stops working after an update or rebuild, remove the old entry in System Settings and re-grant it.
+> **Note:** Builds are currently ad hoc signed and not notarized.
+>
+> - **Gatekeeper blocks first launch ("unidentified developer" or "damaged and can't be opened"):** Browser downloads attach the `com.apple.quarantine` attribute. The recommended [one-line script](#one-line-script) clears quarantine automatically after verifying the official release `update.json` SHA256. If you downloaded the zip manually, either click **Open Anyway** in **System Settings → Privacy & Security** (on macOS 14 and earlier, right-click `PinSnap.app` → **Open** also works), or clear the quarantine attribute in Terminal:
+>
+>   ```bash
+>   xattr -dr com.apple.quarantine /Applications/PinSnap.app
+>   ```
+>
+>   *(If installed elsewhere, replace the path, e.g., `~/Applications/PinSnap.app`.)*
+> - **Screen Recording permission:** If permission stops working after an update or rebuild, remove the old entry in **System Settings → Privacy & Security → Screen Recording** and re-grant it.
 
 To uninstall, delete `PinSnap.app` or run:
 
