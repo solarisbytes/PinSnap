@@ -74,6 +74,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         toastController.windowNumber
     }
 
+    var onToastWindowVisibilityChanged: (() -> Void)? {
+        get { toastController.onWindowVisibilityChanged }
+        set { toastController.onWindowVisibilityChanged = newValue }
+    }
+
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let templateIcon = NSImage(named: NSImage.Name("MenuBarIcon"))

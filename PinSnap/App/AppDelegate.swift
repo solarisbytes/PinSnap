@@ -75,9 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.requestFreshScreenCaptureRegistrationIfNeeded()
             }
         }
-        delayedCaptureController.onStateChanged = { [weak self] _ in
-            self?.statusBarController?.refreshMenu()
-        }
+        delayedCaptureController.onStateChanged = { [weak self] _ in self?.handleDelayedCaptureMenuRefresh() }
 
         let failures = hotKeyManager.start(shortcuts: shortcutStore.allShortcuts)
         hotKeyManager.shouldIgnoreEvent = { [weak self] in
@@ -226,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return result
         }
         captureManager.extraExcludedWindowNumbersProvider = excludedWindowNumbers
-        captureManager.scrollCaptureCoordinator.extraExcludedWindowNumbersProvider = excludedWindowNumbers
+        setupScrollCaptureCallbacks(excludedWindowNumbers: excludedWindowNumbers)
     }
 
     private func setupStatusBar() {

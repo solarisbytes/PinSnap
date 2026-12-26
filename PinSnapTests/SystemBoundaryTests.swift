@@ -250,44 +250,41 @@ struct SystemBoundaryTests {
         #expect(session.finish(reason: .cancel))
     }
 
-    @Test("M2: After scroll capture noOverlap pause, cancelling PNG save must not silently rebaseBaseline")
-    func cancelledSaveAfterNoOverlapDoesNotAutoRebase() async throws {
+    @Test("M2: Cancelling Save in finished/gap-warning state stays in finished without restarting or rebasing")
+    func cancelledSaveInFinishedGapStateDoesNotAutoRebase() async throws {
         let base = try makeTestImage(width: 80, height: 80)
         let pasteboard = NSPasteboard(name: .init("PinSnapTests.ScrollNoRebase.\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
         let pinManager = PinManager()
         pinManager.ordersWindowsFront = false
         let capture = AuditBoundaryMockCapture()
+        let mockSource = MockScrollFrameSource()
         let coordinator = ScrollCaptureCoordinator(
             screenCaptureService: capture,
             pasteboardService: PasteboardService(pasteboard: pasteboard),
-            pinManager: pinManager,
-            pollInterval: .milliseconds(50)
+            pinManager: pinManager
         )
         coordinator.showsCaptureUI = false
+        coordinator.primaryFrameSourceFactory = { _, _ in mockSource }
         coordinator.savePNGHandler = { _ in .cancelled }
 
-        let request = ScrollCaptureRequest(
-            displayID: CGMainDisplayID(),
-            screenFrame: CGRect(x: 0, y: 0, width: 80, height: 80),
-            visibleFrame: CGRect(x: 0, y: 0, width: 80, height: 80),
-            screenScale: 1,
-            localSelectionRect: CGRect(x: 0, y: 0, width: 80, height: 80),
-            globalSelectionRect: CGRect(x: 0, y: 0, width: 80, height: 80),
-            initialCroppedImage: base,
-            exportStyle: .none
-        )
-        coordinator.start(request: request, copyAsFileEnabled: false)
-        coordinator.stopSamplingTask()
-        coordinator.isPaused = true
-        coordinator.needsBaselineReset = true
+        coordinator.start(request: makeScrollRequest(image: base), copyAsFileEnabled: false)
+        #expect(await waitForScrollCondition { mockSource.startCount == 1 })
+        mockSource.emit(base)
+        #expect(await waitForScrollCondition { coordinator.phase == .ready })
+        mockSource.emitGap()
+        #expect(await waitForScrollCondition { coordinator.hasGapWarning })
+        coordinator.doneCapture()
+        await coordinator.doneTask?.value
+        #expect(coordinator.phase == .finished)
 
         coordinator.performExport(.savePNG)
         await coordinator.exportTask?.value
 
         #expect(coordinator.isActive)
-        #expect(coordinator.isPaused)
-        #expect(coordinator.needsBaselineReset)
+        #expect(coordinator.phase == .finished)
+        #expect(coordinator.hasGapWarning)
+        #expect(mockSource.startCount == 1)
         #expect(await capture.regionCallCount == 0)
         coordinator.cancel()
     }

@@ -194,8 +194,9 @@ struct MultiScreenCaptureTests {
         #expect(request.displayID == 10)
         #expect(request.screenFrame == left.frame)
         #expect(request.localSelectionRect == CGRect(x: 40, y: 20, width: 80, height: 40))
-        #expect(request.initialCroppedImage.width == 80)
-        let sample = try readPixel(request.initialCroppedImage, px: 40, py: 20)
+        let initialCrop = try #require(request.initialCroppedImage)
+        #expect(initialCrop.width == 80)
+        let sample = try readPixel(initialCrop, px: 40, py: 20)
         #expect(sample.red > 240 && sample.blue < 10)
 
         session.selectionView.selectionRect = CGRect(x: -20, y: 20, width: 60, height: 40)

@@ -111,6 +111,7 @@ final class StatusToastController {
     private let panel: StatusToastPanel
     private let toastView = StatusToastView()
     private var generation: UInt64 = 0
+    var onWindowVisibilityChanged: (() -> Void)?
 
     var windowNumber: Int? {
         panel.isVisible && panel.windowNumber > 0 ? panel.windowNumber : nil
@@ -140,6 +141,7 @@ final class StatusToastController {
         toastView.frame = CGRect(origin: .zero, size: size)
         panel.alphaValue = 1
         panel.orderFrontRegardless()
+        onWindowVisibilityChanged?()
 
         generation &+= 1
         let currentGeneration = generation
@@ -152,6 +154,7 @@ final class StatusToastController {
                 Task { @MainActor in
                     guard let self, self.generation == currentGeneration else { return }
                     self.panel.orderOut(nil)
+                    self.onWindowVisibilityChanged?()
                 }
             }
         }

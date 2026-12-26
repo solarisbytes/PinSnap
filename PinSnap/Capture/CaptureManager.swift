@@ -75,6 +75,7 @@ final class CaptureManager {
     /// Injected by the App layer to show permission guidance or capture failure notices when access is missing.
     var extraExcludedWindowNumbersProvider: (() -> [Int])?
     var onPermissionDenied: (() -> Void)?
+    var onPermissionGuideRequested: (() -> Void)?
     var onCaptureError: ((String) -> Void)?
     var onStatusMessage: ((String) -> Void)?
     var onBarcodeWebURLDetected: ((URL) -> Void)?
@@ -116,6 +117,15 @@ final class CaptureManager {
             // The panel stays visible during a scroll session; present errors via a non-modal toast and panel state to
             // avoid NSAlert modality and window-level issues.
             self?.onStatusMessage?(message)
+        }
+        scrollCaptureCoordinator.onPermissionRevoked = { [weak self] in
+            self?.onPermissionDenied?()
+        }
+        scrollCaptureCoordinator.isPermissionGrantedProvider = { [weak self] in
+            self?.permissionService.isGranted ?? false
+        }
+        scrollCaptureCoordinator.onPermissionGuideRequested = { [weak self] in
+            self?.onPermissionGuideRequested?()
         }
     }
 

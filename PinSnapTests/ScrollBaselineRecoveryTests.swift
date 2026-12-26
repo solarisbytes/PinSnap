@@ -4,199 +4,175 @@ import Foundation
 @testable import PinSnap
 import Testing
 
-private actor RebaseSequenceCapture: ScreenCapturing {
-    private let images: [Int: CGImage]
-    private var failingCalls: Set<Int>
-    private var callCount = 0
-
-    init(images: [Int: CGImage], failingCalls: Set<Int>) {
-        self.images = images
-        self.failingCalls = failingCalls
-    }
-
-    func captureRegion(
-        displayID _: CGDirectDisplayID,
-        localSelectionRect _: CGRect,
-        screenSize _: CGSize,
-        screenPixelSize _: CGSize,
-        excludingWindowNumbers _: [Int]
-    ) async throws -> CGImage {
-        callCount += 1
-        if failingCalls.remove(callCount) != nil {
-            throw NSError(domain: "ScrollBaselineRecoveryTests", code: 7)
-        }
-        guard let image = images[callCount] else {
-            throw NSError(domain: "ScrollBaselineRecoveryTests", code: 8)
-        }
-        return image
-    }
-
-    func captureFullScreen(
-        displayID: CGDirectDisplayID,
-        pixelSize: CGSize,
-        excludingWindowNumbers: [Int]
-    ) async throws -> CGImage {
-        try await captureRegion(
-            displayID: displayID,
-            localSelectionRect: .zero,
-            screenSize: .zero,
-            screenPixelSize: pixelSize,
-            excludingWindowNumbers: excludingWindowNumbers
-        )
-    }
-}
-
-@MainActor
 struct ScrollBaselineRecoveryTests {
-    @Test(
-        "After noOverlap, failed baseline recapture stays paused without false success and recovers on retry"
-    )
-    func baselineCaptureFailureKeepsPausedAndAllowsRetry() async throws {
+    @Test("Source backpressure gap raises persistent warning and later matching frames still commit")
+    @MainActor
+    func sourceBackpressureGapRaisesPersistentWarning() async throws {
         let width = 120
-        let frameHeight = 160
-        let initial = try makePatternedImage(width: width, height: frameHeight, startY: 0)
-        let jumped = try makeNoiseImage(width: width, height: frameHeight)
-        let baseline = try makePatternedImage(width: width, height: frameHeight, startY: 540)
-        let next = try makePatternedImage(width: width, height: frameHeight, startY: 580)
-        // Sample 1 returns jumped; sample 2 (rebase baseline) fails; sample 3 retries baseline; sample 4 stitches next.
-        let service = RebaseSequenceCapture(
-            images: [1: jumped, 3: baseline, 4: next],
-            failingCalls: [2]
-        )
-        let pasteboard = NSPasteboard(name: .init("PinSnapTests.Rebase.\(UUID().uuidString)"))
+        let height = 160
+        let doc = makeScrollDocumentPixels(width: width, height: 500)
+        let f0 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: doc,
+            docWidth: width,
+            startY: 0,
+            frameHeight: height
+        ))
+        let f1 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: doc,
+            docWidth: width,
+            startY: 40,
+            frameHeight: height
+        ))
+
+        let mock = MockScrollFrameSource()
+        let pb = makeIsolatedScrollPasteboard()
+        defer { pb.store.cleanupAll() }
         let coordinator = ScrollCaptureCoordinator(
-            screenCaptureService: service,
-            pasteboardService: PasteboardService(pasteboard: pasteboard),
-            pinManager: PinManager(),
-            pollInterval: .milliseconds(10),
-            maxConsecutiveNoOverlapFrames: 1
+            screenCaptureService: AuditLikeScrollCapture(),
+            pasteboardService: pb.service,
+            pinManager: PinManager()
         )
-        coordinator.showsCaptureUI = false
-        var statuses: [String] = []
-        coordinator.onStatusMessage = { statuses.append($0) }
-        let frame = CGRect(x: 0, y: 0, width: width, height: frameHeight)
-        let request = ScrollCaptureRequest(
-            displayID: CGMainDisplayID(),
-            screenFrame: frame,
-            visibleFrame: frame,
-            screenScale: 1,
-            localSelectionRect: frame,
-            globalSelectionRect: frame,
-            initialCroppedImage: initial,
-            exportStyle: .none
-        )
+        coordinator.showsCaptureUI = true
+        coordinator.primaryFrameSourceFactory = { _, _ in mock }
         defer { coordinator.cancel() }
+        coordinator.start(request: makeScrollRequest(image: f0), copyAsFileEnabled: false)
+        #expect(await waitForScrollCondition { mock.startCount == 1 })
 
-        coordinator.start(request: request, copyAsFileEnabled: false)
-        #expect(await waitUntil { coordinator.needsBaselineReset })
-        coordinator.resumeSampling()
-        #expect(await waitUntil { coordinator.isPaused && coordinator.samplingTask == nil })
-        #expect(coordinator.needsBaselineReset)
-        #expect(!statuses.contains { $0.contains(L10n.tr("scroll.status.rebased")) })
-
-        coordinator.resumeSampling()
-        #expect(await waitUntil { coordinator.lastStitchedHeight == 200 })
-        #expect(!coordinator.needsBaselineReset)
-        #expect(statuses.filter { $0.contains(L10n.tr("scroll.status.rebased")) }.count == 1)
-    }
-
-    @Test("Brief 1-2 frames without overlap do not pause immediately; valid frames resume automatic stitching")
-    func transientNoOverlapDoesNotPauseAndRecovers() async throws {
-        let width = 120
-        let frameHeight = 160
-        let initial = try makePatternedImage(width: width, height: frameHeight, startY: 0)
-        let jumped1 = try makeNoiseImage(width: width, height: frameHeight)
-        let jumped2 = try makeNoiseImage(width: width, height: frameHeight)
-        let validNext = try makePatternedImage(width: width, height: frameHeight, startY: 50)
-        let service = RebaseSequenceCapture(
-            images: [1: jumped1, 2: jumped2, 3: validNext],
-            failingCalls: []
-        )
-        let pasteboard = NSPasteboard(name: .init("PinSnapTests.Transient.\(UUID().uuidString)"))
-        let coordinator = ScrollCaptureCoordinator(
-            screenCaptureService: service,
-            pasteboardService: PasteboardService(pasteboard: pasteboard),
-            pinManager: PinManager(),
-            pollInterval: .milliseconds(10),
-            maxConsecutiveNoOverlapFrames: 3
-        )
-        coordinator.showsCaptureUI = false
-        let frame = CGRect(x: 0, y: 0, width: width, height: frameHeight)
-        let request = ScrollCaptureRequest(
-            displayID: CGMainDisplayID(),
-            screenFrame: frame,
-            visibleFrame: frame,
-            screenScale: 1,
-            localSelectionRect: frame,
-            globalSelectionRect: frame,
-            initialCroppedImage: initial,
-            exportStyle: .none
-        )
-        defer { coordinator.cancel() }
-
-        coordinator.start(request: request, copyAsFileEnabled: false)
-        #expect(await waitUntil { coordinator.lastStitchedHeight == 210 })
+        mock.emit(f0)
+        #expect(await waitForScrollCondition { coordinator.phase == .ready })
+        mock.emitGap()
+        #expect(await waitForScrollCondition { coordinator.hasGapWarning })
+        #expect(coordinator.previewPanel?.statusText == L10n.tr("scroll.status.gapWarning"))
         #expect(!coordinator.isPaused)
-        #expect(!coordinator.needsBaselineReset)
-        #expect(coordinator.consecutiveNoOverlapCount == 0)
+
+        mock.emit(f1)
+        #expect(await waitForScrollCondition { coordinator.lastStitchedHeight == height + 40 })
+        #expect(coordinator.hasGapWarning)
+        #expect(coordinator.phase == .capturing)
     }
 
-    @Test(
-        "Default threshold pauses after 3 consecutive non-overlapping frames; returning to unchanged clears warning"
-    )
-    func defaultThresholdPausesAndUnchangedClearsTransientWarning() async throws {
+    @Test("Confirmed post-gap 2-frame downward scroll appends post-gap rows and advances reference")
+    func confirmedTwoTransitionGapRebasesAndAppendsPostGapRows() throws {
         let width = 120
-        let frameHeight = 160
-        let initial = try makePatternedImage(width: width, height: frameHeight, startY: 0)
-        let jumped = try makeNoiseImage(width: width, height: frameHeight)
-        let recoveryService = RebaseSequenceCapture(
-            images: [1: jumped, 2: initial],
-            failingCalls: []
-        )
-        let pasteboard = NSPasteboard(name: .init("PinSnapTests.UnchangedClear.\(UUID().uuidString)"))
-        let recoveryCoordinator = ScrollCaptureCoordinator(
-            screenCaptureService: recoveryService,
-            pasteboardService: PasteboardService(pasteboard: pasteboard),
-            pinManager: PinManager(),
-            pollInterval: .milliseconds(10)
-        )
-        recoveryCoordinator.showsCaptureUI = false
-        let frame = CGRect(x: 0, y: 0, width: width, height: frameHeight)
-        let request = ScrollCaptureRequest(
-            displayID: CGMainDisplayID(),
-            screenFrame: frame,
-            visibleFrame: frame,
-            screenScale: 1,
-            localSelectionRect: frame,
-            globalSelectionRect: frame,
-            initialCroppedImage: initial,
-            exportStyle: .none
-        )
-        defer { recoveryCoordinator.cancel() }
+        let height = 160
+        let doc = makeScrollDocumentPixels(width: width, height: 1200)
+        let postGapDoc = makeScrollDocumentPixels(width: width, height: 1200, seedOffset: 5000)
+        var harness = ScrollPipelineHarness(maxConsecutiveNoOverlapFrames: 3)
+        let f0 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: doc,
+            docWidth: width,
+            startY: 0,
+            frameHeight: height
+        ))
+        #expect(harness.append(f0) == .initialized(height: height))
 
-        recoveryCoordinator.start(request: request, copyAsFileEnabled: false)
-        #expect(await waitUntil { recoveryCoordinator.consecutiveUnchangedCount >= 1 })
-        #expect(!recoveryCoordinator.isTransientNoOverlapWarning)
-        #expect(recoveryCoordinator.consecutiveNoOverlapCount == 0)
-        recoveryCoordinator.cancel()
+        // Jump to unrelated content (no overlap), then scroll consistently: 500 -> 540 -> 580.
+        let j0 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: postGapDoc,
+            docWidth: width,
+            startY: 500,
+            frameHeight: height
+        ))
+        let j1 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: postGapDoc,
+            docWidth: width,
+            startY: 540,
+            frameHeight: height
+        ))
+        let j2 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: postGapDoc,
+            docWidth: width,
+            startY: 580,
+            frameHeight: height
+        ))
+        #expect(harness.append(j0) == .noOverlap)
+        #expect(harness.append(j1) == .noOverlap)
+        let rebased = harness.append(j2)
+        #expect(rebased == .appended(deltaHeight: 40, totalHeight: height + 40))
+        #expect(harness.pipeline.hasGapWarning)
+        #expect(!harness.pipeline.isInGapRecovery)
 
-        let pauseService = RebaseSequenceCapture(
-            images: [1: jumped, 2: jumped, 3: jumped],
-            failingCalls: []
-        )
-        let pauseCoordinator = ScrollCaptureCoordinator(
-            screenCaptureService: pauseService,
-            pasteboardService: PasteboardService(pasteboard: pasteboard),
-            pinManager: PinManager(),
-            pollInterval: .milliseconds(10)
-        )
-        pauseCoordinator.showsCaptureUI = false
-        defer { pauseCoordinator.cancel() }
-        pauseCoordinator.start(request: request, copyAsFileEnabled: false)
-        #expect(await waitUntil { pauseCoordinator.needsBaselineReset })
-        #expect(pauseCoordinator.isPaused)
-        #expect(!pauseCoordinator.isTransientNoOverlapWarning)
-        #expect(pauseCoordinator.consecutiveNoOverlapCount == 3)
+        // Reference must have advanced to J2: a further normal +30 scroll continues cleanly from 580.
+        let next = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: postGapDoc,
+            docWidth: width,
+            startY: 610,
+            frameHeight: height
+        ))
+        #expect(harness.append(next) == .appended(deltaHeight: 30, totalHeight: height + 70))
+        let stitched = try unwrapScrollRequired(harness.doneAndRender())
+        #expect(stitched.height == height + 70)
+    }
+
+    @Test("Foreign static or non-scrolling popup for >N frames never triggers auto-rebase onto it")
+    func popupOcclusionNeverAutoRebases() throws {
+        let width = 120
+        let height = 160
+        let doc = makeScrollDocumentPixels(width: width, height: 600)
+        var harness = ScrollPipelineHarness(maxConsecutiveNoOverlapFrames: 3)
+        let f0 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: doc,
+            docWidth: width,
+            startY: 0,
+            frameHeight: height
+        ))
+        #expect(harness.append(f0) == .initialized(height: height))
+
+        // Static Spotlight-like window repeated many times.
+        let popup = try unwrapScrollRequired(makeNoiseScrollImage(width: width, height: height))
+        for _ in 0 ..< 6 {
+            _ = harness.append(popup)
+        }
+        // Animated foreign window whose consecutive frames do not agree on downward motion.
+        for seed in 1 ... 4 {
+            let frame = try unwrapScrollRequired(makeNoiseScrollImage(
+                width: width,
+                height: height,
+                seed: UInt64(seed * 99991)
+            ))
+            _ = harness.append(frame)
+        }
+        #expect(harness.height == height)
+        #expect(!harness.pipeline.hasGapWarning)
+
+        // Returning to the original document still matches the original committed reference seamlessly.
+        let back = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: doc,
+            docWidth: width,
+            startY: 45,
+            frameHeight: height
+        ))
+        #expect(harness.append(back) == .appended(deltaHeight: 45, totalHeight: height + 45))
+        #expect(!harness.pipeline.hasGapWarning)
+    }
+
+    @Test("Transient 1-2 no-overlap frames keep capturing and recover without manual resume")
+    func transientNoOverlapDoesNotPauseAndRecovers() throws {
+        let width = 120
+        let height = 160
+        let doc = makeScrollDocumentPixels(width: width, height: 400)
+        var harness = ScrollPipelineHarness()
+        let f0 = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: doc,
+            docWidth: width,
+            startY: 0,
+            frameHeight: height
+        ))
+        let noise1 = try unwrapScrollRequired(makeNoiseScrollImage(width: width, height: height, seed: 11))
+        let noise2 = try unwrapScrollRequired(makeNoiseScrollImage(width: width, height: height, seed: 22))
+        let valid = try unwrapScrollRequired(makeScrollFrameImage(
+            docPixels: doc,
+            docWidth: width,
+            startY: 50,
+            frameHeight: height
+        ))
+
+        #expect(harness.append(f0) == .initialized(height: height))
+        #expect(harness.append(noise1) == .noOverlap)
+        #expect(harness.append(noise2) == .noOverlap)
+        #expect(harness.append(valid) == .appended(deltaHeight: 50, totalHeight: height + 50))
+        #expect(!harness.pipeline.hasGapWarning)
+        #expect(harness.pipeline.consecutiveNoOverlapCount == 0)
     }
 
     @Test("ScreenCaptureService does not trigger cache-invalidation retries on cancellation or CancellationError")
@@ -210,59 +186,14 @@ struct ScrollBaselineRecoveryTests {
         }.value
         #expect(!cancelledResult)
     }
+}
 
-    private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !condition() {
-            if ContinuousClock.now >= deadline { return false }
-            try? await Task.sleep(for: .milliseconds(2))
-        }
-        return true
-    }
-
-    private func makePatternedImage(width: Int, height: Int, startY: Int) throws -> CGImage {
-        var pixels = [UInt8](repeating: 255, count: width * height * 4)
-        for row in 0 ..< height {
-            let docY = row + startY
-            for col in 0 ..< width {
-                let idx = (row * width + col) * 4
-                let wave = ((col * 5 + docY * 17) ^ (docY * 31)) & 0xFF
-                pixels[idx] = UInt8((wave + docY * 7) & 0xFF)
-                pixels[idx + 1] = UInt8((wave + docY * 13 + col) & 0xFF)
-                pixels[idx + 2] = UInt8((wave + col * 11) & 0xFF)
-            }
-        }
-        return try makeImage(pixels: &pixels, width: width, height: height)
-    }
-
-    private func makeNoiseImage(width: Int, height: Int) throws -> CGImage {
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
-        for index in stride(from: 0, to: pixels.count, by: 4) {
-            state = state &* 6_364_136_223_846_793_005 &+ 1
-            let byte = UInt8(truncatingIfNeeded: state >> 32)
-            pixels[index] = byte
-            pixels[index + 1] = byte ^ 0xFF
-            pixels[index + 2] = UInt8(truncatingIfNeeded: state >> 48)
-            pixels[index + 3] = 255
-        }
-        return try makeImage(pixels: &pixels, width: width, height: height)
-    }
-
-    private func makeImage(
-        pixels: inout [UInt8],
-        width: Int,
-        height: Int
-    ) throws -> CGImage {
-        let context = try #require(CGContext(
-            data: &pixels,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
-        return try #require(context.makeImage())
+private actor AuditLikeScrollCapture: ScreenCapturing {
+    func captureFullScreen(
+        displayID _: CGDirectDisplayID,
+        pixelSize _: CGSize,
+        excludingWindowNumbers _: [Int]
+    ) async throws -> CGImage {
+        throw NSError(domain: "AuditLikeScrollCapture", code: 1)
     }
 }

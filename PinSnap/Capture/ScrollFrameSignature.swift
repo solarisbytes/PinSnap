@@ -1,120 +1,56 @@
 import CoreGraphics
+import CoreVideo
 import Foundation
 
-/// Safety limits for scroll capture to prevent Retina ultra-tall images from spiking memory or stalling export.
-struct ScrollStitchLimits: Equatable, Sendable {
-    var maxHeightPixels: Int
-    var maxTotalPixels: Int
-    var minShiftPixels: Int
-    var minOverlapFraction: CGFloat
-    var maxOverlapSearchPixels: Int
-
-    static let `default` = ScrollStitchLimits(
-        maxHeightPixels: 16384,
-        // About 128 MB of uncompressed RGBA pixel budget, leaving headroom for final composition, style overlays, and
-        // export peaks.
-        maxTotalPixels: 32_000_000,
-        minShiftPixels: 4,
-        minOverlapFraction: 0.12,
-        maxOverlapSearchPixels: 160
-    )
-
-    static let oversizedClipboardHeight = 8000
-}
-
-/// Result of stitching a single frame.
-enum ScrollStitchStatus: Equatable, Sendable {
-    case initialized(height: Int)
-    case appended(deltaHeight: Int, totalHeight: Int)
-    case unchanged
-    case scrolledUp
-    case noOverlap
-    case limitReached(totalHeight: Int)
-    case widthMismatch
-    case invalidFrame
-}
-
-/// Grayscale row signature of a single frame for fast vertical shift detection, static-frame deduplication, and fixed
-/// header/footer detection.
-/// Draws the source image into a downsampled buffer directly, avoiding a full RGBA pixel array allocation per frame.
+/// Grayscale row signature sampled directly from a scoped BGRA `PixelFrameView` (no image draw, no full-frame pixel
+/// allocation). Luma weights R*77 + G*150 + B*29 read explicit BGRA byte offsets [B, G, R, A].
 struct ScrollFrameSignature: Sendable {
+    static let gridRowBlockHeight = 8
+    static let defaultSampleColumns = 128
+
     let width: Int
     let height: Int
     let sampleCount: Int
-    let rows: [UInt8] // height * sampleCount
-    let rowEnergies: [Float] // Average gradient of adjacent samples per row, used to filter false matches on solid
-    // blank rows
+    let rows: [UInt8]
+    let rowEnergies: [Float]
 
-    static func build(from image: CGImage, maxSamples: Int = 96) -> ScrollFrameSignature? {
-        let width = image.width
-        let height = image.height
-        guard width >= 2, height >= 8 else { return nil }
+    init?(view: PixelFrameView, maxSamples: Int = defaultSampleColumns) {
+        guard view.pixelFormat == kCVPixelFormatType_32BGRA else { return nil }
+        let width = view.width
+        let height = view.height
+        guard width >= 2, height >= 8, view.bytesPerRow >= width * 4 else { return nil }
 
-        // When wide enough, skip the rightmost scrollbar area (about 4.5%, capped at 36px to cover a 2x Retina
-        // scrollbar) so the thumb does not disturb content alignment.
-        let scrollbarMargin = width >= ScrollScrollbarMasker.minimumImageWidth
-            ? min(max(Int(Double(width) * 0.045), 14), 36)
-            : 0
-        let activeWidth = max(width - scrollbarMargin, 2)
-        let sampleCount = min(activeWidth, max(8, maxSamples))
-        let cropRect = CGRect(x: 0, y: 0, width: activeWidth, height: height)
-        let sourceImage = scrollbarMargin > 0 ? (image.cropping(to: cropRect) ?? image) : image
-
-        guard let rgba = renderDownsampledRGBA(from: sourceImage, sampleCount: sampleCount, height: height) else {
-            return nil
-        }
-
-        let bytesPerRow = sampleCount * 4
+        self.width = width
+        self.height = height
+        let sampleCount = min(width, max(8, maxSamples))
+        self.sampleCount = sampleCount
         var rows = [UInt8](repeating: 0, count: height * sampleCount)
         var energies = [Float](repeating: 0, count: height)
+        let base = view.baseAddress
+
         for row in 0 ..< height {
-            let srcRowOffset = row * bytesPerRow
-            let dstRowOffset = row * sampleCount
+            let rowPointer = base.advanced(by: row * view.bytesPerRow)
+            let dstOffset = row * sampleCount
             var energySum = 0
             var previousLuma = 0
-            for idx in 0 ..< sampleCount {
-                let px = srcRowOffset + idx * 4
-                let luma = (Int(rgba[px]) * 77 + Int(rgba[px + 1]) * 150 + Int(rgba[px + 2]) * 29) >> 8
-                rows[dstRowOffset + idx] = UInt8(luma)
-                if idx > 0 { energySum += abs(luma - previousLuma) }
+            for col in 0 ..< sampleCount {
+                let sampleX = (col * 2 + 1) * width / (2 * sampleCount)
+                let px = rowPointer.advanced(by: sampleX * 4)
+                let blue = Int(px.load(fromByteOffset: 0, as: UInt8.self))
+                let green = Int(px.load(fromByteOffset: 1, as: UInt8.self))
+                let red = Int(px.load(fromByteOffset: 2, as: UInt8.self))
+                let luma = (red * 77 + green * 150 + blue * 29) >> 8
+                rows[dstOffset + col] = UInt8(luma)
+                if col > 0 { energySum += abs(luma - previousLuma) }
                 previousLuma = luma
             }
             energies[row] = Float(energySum) / Float(max(sampleCount - 1, 1))
         }
-        return ScrollFrameSignature(
-            width: width,
-            height: height,
-            sampleCount: sampleCount,
-            rows: rows,
-            rowEnergies: energies
-        )
+        self.rows = rows
+        rowEnergies = energies
     }
 
-    private static func renderDownsampledRGBA(from image: CGImage, sampleCount: Int, height: Int) -> [UInt8]? {
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-        let bytesPerRow = sampleCount * 4
-        var rgba = [UInt8](repeating: 0, count: bytesPerRow * height)
-        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        guard let context = CGContext(
-            data: &rgba,
-            width: sampleCount,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            return nil
-        }
-        context.interpolationQuality = .low
-        context.draw(image, in: CGRect(x: 0, y: 0, width: sampleCount, height: height))
-        return rgba
-    }
-
-    /// Computes truncated mean absolute error between two rows (ignoring the top 10% most different samples to tolerate
-    /// cursor blinking and local badges).
-    /// Tracks the largest differences in a small fixed array, avoiding heap allocation and full sorting on every
-    /// comparison.
+    /// Computes trimmed mean absolute error between two rows (ignoring top 10% differing samples).
     func trimmedRowDiff(rowA: Int, other: ScrollFrameSignature, rowB: Int) -> Float {
         guard sampleCount == other.sampleCount else { return 255 }
         let offsetA = rowA * sampleCount

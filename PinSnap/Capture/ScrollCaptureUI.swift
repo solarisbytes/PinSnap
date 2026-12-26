@@ -59,20 +59,24 @@ final class ScrollPreviewPanel: NSPanel {
     var onCopy: (() -> Void)?
     var onPin: (() -> Void)?
     var onSavePNG: (() -> Void)?
-    var onResume: (() -> Void)?
+    var onDone: (() -> Void)?
+    var onContinue: (() -> Void)?
+    var onPermissionRecheck: (() -> Void)?
     var onCancel: (() -> Void)?
 
     private let imageView = NSImageView()
     private let dimensionsLabel = NSTextField(labelWithString: "")
     private let statusLabel = NSTextField(labelWithString: L10n.tr("scroll.status.initial"))
-    private let resumeButton = NSButton()
+    private let continueButton = NSButton()
+    private let doneButton = NSButton()
+    private let permissionButton = NSButton()
     private let copyButton = NSButton()
     private let pinButton = NSButton()
     private let saveButton = NSButton()
     private let cancelButton = NSButton()
 
     private static let panelWidth: CGFloat = 240
-    private static let panelHeight: CGFloat = 360
+    private static let panelHeight: CGFloat = 396
 
     convenience init(anchorRect: CGRect, screenVisibleFrame: CGRect) {
         let size = CGSize(width: Self.panelWidth, height: Self.panelHeight)
@@ -133,12 +137,33 @@ final class ScrollPreviewPanel: NSPanel {
         saveButton.isEnabled = enabled
     }
 
-    func setResumeVisible(_ visible: Bool) {
-        resumeButton.isHidden = !visible
+    func setDoneEnabled(_ enabled: Bool) {
+        doneButton.isEnabled = enabled
+        doneButton.isHidden = !enabled
+    }
+
+    func setContinueVisible(_ visible: Bool) {
+        continueButton.isHidden = !visible
+    }
+
+    func setPermissionRecheckVisible(_ visible: Bool) {
+        permissionButton.isHidden = !visible
     }
 
     var areExportActionsEnabled: Bool {
         copyButton.isEnabled && pinButton.isEnabled && saveButton.isEnabled
+    }
+
+    var isDoneActionEnabled: Bool {
+        !doneButton.isHidden && doneButton.isEnabled
+    }
+
+    var isContinueVisible: Bool {
+        !continueButton.isHidden
+    }
+
+    var isPermissionRecheckVisible: Bool {
+        !permissionButton.isHidden
     }
 
     var statusText: String {
@@ -186,8 +211,8 @@ final class ScrollPreviewPanel: NSPanel {
         previewContainer.layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.85).cgColor
         previewContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.imageAlignment = .alignTop
+        imageView.imageScaling = .scaleProportionallyDown
+        imageView.imageAlignment = .alignBottom
         imageView.translatesAutoresizingMaskIntoConstraints = false
         previewContainer.addSubview(imageView)
         NSLayoutConstraint.activate([
@@ -206,19 +231,16 @@ final class ScrollPreviewPanel: NSPanel {
         dimensionsLabel.textColor = .white
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.textColor = .secondaryLabelColor
-        statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.lineBreakMode = .byWordWrapping
+        statusLabel.maximumNumberOfLines = 2
+        statusLabel.cell?.wraps = true
+        statusLabel.widthAnchor.constraint(equalToConstant: Self.panelWidth - 20).isActive = true
         root.addArrangedSubview(dimensionsLabel)
         root.addArrangedSubview(statusLabel)
     }
 
     private func setupActionButtons(in root: NSStackView) {
-        let row = NSStackView()
-        row.orientation = .horizontal
-        row.spacing = 4
-        row.distribution = .fillEqually
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.widthAnchor.constraint(equalToConstant: Self.panelWidth - 20).isActive = true
-
+        let row = makeButtonRow()
         configureButton(
             saveButton,
             title: L10n.tr("scroll.panel.save"),
@@ -243,21 +265,52 @@ final class ScrollPreviewPanel: NSPanel {
             tooltip: L10n.tr("scroll.panel.cancel.tooltip"),
             action: #selector(cancelClicked)
         )
-        configureButton(
-            resumeButton,
-            title: L10n.tr("scroll.panel.resume"),
-            tooltip: L10n.tr("scroll.panel.resume.tooltip"),
-            action: #selector(resumeClicked)
-        )
-        resumeButton.isHidden = true
-
         copyButton.bezelColor = .controlAccentColor
         row.addArrangedSubview(cancelButton)
         row.addArrangedSubview(saveButton)
         row.addArrangedSubview(pinButton)
         row.addArrangedSubview(copyButton)
-        root.addArrangedSubview(resumeButton)
+        root.addArrangedSubview(makeStateButtonRow())
         root.addArrangedSubview(row)
+    }
+
+    private func makeButtonRow() -> NSStackView {
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.spacing = 4
+        row.distribution = .fillEqually
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.widthAnchor.constraint(equalToConstant: Self.panelWidth - 20).isActive = true
+        return row
+    }
+
+    private func makeStateButtonRow() -> NSStackView {
+        configureButton(
+            continueButton,
+            title: L10n.tr("scroll.panel.continue"),
+            tooltip: L10n.tr("scroll.panel.continue.tooltip"),
+            action: #selector(continueClicked)
+        )
+        configureButton(
+            doneButton,
+            title: L10n.tr("scroll.panel.done"),
+            tooltip: L10n.tr("scroll.panel.done.tooltip"),
+            action: #selector(doneClicked)
+        )
+        configureButton(
+            permissionButton,
+            title: L10n.tr("scroll.panel.recheck"),
+            tooltip: L10n.tr("scroll.panel.recheck.tooltip"),
+            action: #selector(permissionClicked)
+        )
+        continueButton.isHidden = true
+        doneButton.isHidden = true
+        permissionButton.isHidden = true
+        let stateRow = makeButtonRow()
+        stateRow.addArrangedSubview(doneButton)
+        stateRow.addArrangedSubview(continueButton)
+        stateRow.addArrangedSubview(permissionButton)
+        return stateRow
     }
 
     private func configureButton(_ button: NSButton, title: String, tooltip: String, action: Selector) {
@@ -277,7 +330,11 @@ final class ScrollPreviewPanel: NSPanel {
     @objc
     private func copyClicked() { onCopy?() }
     @objc
-    private func resumeClicked() { onResume?() }
+    private func doneClicked() { onDone?() }
+    @objc
+    private func continueClicked() { onContinue?() }
+    @objc
+    private func permissionClicked() { onPermissionRecheck?() }
     @objc
     private func cancelClicked() { onCancel?() }
 

@@ -2,7 +2,7 @@ import AppKit
 @testable import PinSnap
 import Testing
 
-private actor GateLatch {
+actor GateLatch {
     private var released = false
     private var continuations: [CheckedContinuation<Void, Never>] = []
 
@@ -21,7 +21,7 @@ private actor GateLatch {
     }
 }
 
-private actor StaticFullScreenCapture: ScreenCapturing {
+actor StaticFullScreenCapture: ScreenCapturing {
     private(set) var callCount = 0
     private let image: CGImage
 
@@ -39,7 +39,7 @@ private actor StaticFullScreenCapture: ScreenCapturing {
 
 @MainActor
 struct CaptureExportTests {
-    private func makeImage(width: Int, height: Int) throws -> CGImage {
+    func makeImage(width: Int, height: Int) throws -> CGImage {
         let context = try #require(
             CGContext(
                 data: nil,
@@ -66,7 +66,7 @@ struct CaptureExportTests {
         return view
     }
 
-    private func makeRequest(initial: CGImage) -> ScrollCaptureRequest {
+    func makeRequest(initial: CGImage) -> ScrollCaptureRequest {
         let frame = CGRect(x: 0, y: 0, width: 300, height: 200)
         return ScrollCaptureRequest(
             displayID: CGMainDisplayID(),
@@ -80,7 +80,7 @@ struct CaptureExportTests {
         )
     }
 
-    private func makeCoordinator(
+    func makeCoordinator(
         service: ScreenCapturing,
         pasteboard: NSPasteboard,
         tempDir: URL
@@ -96,156 +96,16 @@ struct CaptureExportTests {
         return coordinator
     }
 
-    private func makeUniquePasteboard() -> NSPasteboard {
+    func makeUniquePasteboard() -> NSPasteboard {
         NSPasteboard(name: .init("PinSnapTests.Fix.\(UUID().uuidString)"))
     }
 
-    private func waitUntil(_ condition: @MainActor () async -> Bool) async {
+    func waitUntil(_ condition: @MainActor () async -> Bool) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while await !condition() {
             if ContinuousClock.now >= deadline { return }
             try? await Task.sleep(for: .milliseconds(2))
         }
-    }
-
-    @Test(
-        "Copy as file does not overwrite pasteboard on cancel and cleans temporary PNG"
-    )
-    func cancelDuringAsyncCopyDoesNotTouchPasteboard() async throws {
-        let initial = try makeImage(width: 80, height: 60)
-        let pasteboard = makeUniquePasteboard()
-        pasteboard.setString("healthy-original-text", forType: .string)
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PinSnapM1Test-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let gate = GateLatch()
-        final class ProgressFlag {
-            var started = false
-            var finished = false
-        }
-        let flag = ProgressFlag()
-        let producedURL = tempDir.appendingPathComponent("cancelled.png")
-
-        let coordinator = makeCoordinator(
-            service: StaticFullScreenCapture(image: initial),
-            pasteboard: pasteboard,
-            tempDir: tempDir
-        )
-        coordinator.temporaryPNGWriter = { _ in
-            flag.started = true
-            await gate.waitUntilReleased()
-            try? Data([1, 2, 3]).write(to: producedURL)
-            flag.finished = true
-            return producedURL
-        }
-
-        coordinator.start(request: makeRequest(initial: initial), copyAsFileEnabled: true)
-        coordinator.performExport(.copy)
-        await waitUntil { flag.started }
-        #expect(flag.started)
-
-        let exportTask = coordinator.exportTask
-        coordinator.cancel()
-        #expect(!coordinator.isActive)
-        await gate.release()
-        await exportTask?.value
-        #expect(flag.finished)
-
-        #expect(pasteboard.string(forType: .string) == "healthy-original-text")
-        #expect(!FileManager.default.fileExists(atPath: producedURL.path))
-    }
-
-    @Test("Scroll capture copy as file does not overwrite newer pasteboard content updated during encoding")
-    func scrollFileCopyDoesNotOverwriteNewerPasteboard() async throws {
-        let initial = try makeImage(width: 80, height: 60)
-        let pasteboard = makeUniquePasteboard()
-        pasteboard.setString("before-copy", forType: .string)
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PinSnapLongStale-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let gate = GateLatch()
-        let producedURL = tempDir.appendingPathComponent("long.png")
-        var simulatedChangeCount = 200
-        let store = TempScreenshotFileStore(directoryURL: tempDir, maxRetainedFiles: 3)
-        let pasteboardService = PasteboardService(
-            pasteboard: pasteboard,
-            tempFileStore: store,
-            changeCountProvider: { simulatedChangeCount }
-        )
-        let coordinator = ScrollCaptureCoordinator(
-            screenCaptureService: StaticFullScreenCapture(image: initial),
-            pasteboardService: pasteboardService,
-            pinManager: PinManager(),
-            pollInterval: .milliseconds(10)
-        )
-        coordinator.showsCaptureUI = false
-        var writerStarted = false
-        var errors: [String] = []
-        coordinator.onError = { errors.append($0) }
-        coordinator.temporaryPNGWriter = { _ in
-            writerStarted = true
-            await gate.waitUntilReleased()
-            try? Data([4, 5, 6]).write(to: producedURL)
-            return producedURL
-        }
-
-        coordinator.start(request: makeRequest(initial: initial), copyAsFileEnabled: true)
-        coordinator.performExport(.copy)
-        await waitUntil { writerStarted }
-        pasteboard.setString("newer-external-text", forType: .string)
-        simulatedChangeCount += 1
-        let exportTask = coordinator.exportTask
-        await gate.release()
-        await exportTask?.value
-
-        #expect(pasteboard.string(forType: .string) == "newer-external-text")
-        #expect(!FileManager.default.fileExists(atPath: producedURL.path))
-        #expect(errors.contains { $0.contains(L10n.tr("scroll.fileCopy.superseded")) })
-        coordinator.cancel()
-    }
-
-    @Test("Save cancellation and failure both resume the sampling loop without leaving a permanent paused state")
-    func saveCancelAndFailureResumeSampling() async throws {
-        let initial = try makeImage(width: 80, height: 60)
-        let service = StaticFullScreenCapture(image: initial)
-        let tempDir = FileManager.default.temporaryDirectory
-
-        let cancelCoordinator = makeCoordinator(
-            service: service,
-            pasteboard: makeUniquePasteboard(),
-            tempDir: tempDir
-        )
-        cancelCoordinator.savePNGHandler = { _ in .cancelled }
-        cancelCoordinator.start(request: makeRequest(initial: initial), copyAsFileEnabled: false)
-        cancelCoordinator.performExport(.savePNG)
-        await waitUntil { !cancelCoordinator.isExporting && !cancelCoordinator.isPaused }
-        #expect(cancelCoordinator.isActive)
-        #expect(!cancelCoordinator.isPaused)
-
-        let callsAtResume = await service.callCount
-        await waitUntil { await service.callCount > callsAtResume }
-        #expect(await service.callCount > callsAtResume)
-        cancelCoordinator.cancel()
-
-        let failCoordinator = makeCoordinator(
-            service: service,
-            pasteboard: makeUniquePasteboard(),
-            tempDir: tempDir
-        )
-        failCoordinator.savePNGHandler = { _ in .failed("simulated disk write failure") }
-        var errors: [String] = []
-        failCoordinator.onError = { errors.append($0) }
-        failCoordinator.start(request: makeRequest(initial: initial), copyAsFileEnabled: false)
-        failCoordinator.performExport(.savePNG)
-        await waitUntil { !failCoordinator.isExporting && !failCoordinator.isPaused }
-        #expect(failCoordinator.isActive)
-        #expect(!failCoordinator.isPaused)
-        #expect(errors.contains("simulated disk write failure"))
-        failCoordinator.cancel()
     }
 
     @Test(

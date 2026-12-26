@@ -2,130 +2,6 @@ import AppKit
 import CoreGraphics
 import OSLog
 
-/// Scroll capture launch parameters (handed off seamlessly from the static selection session).
-struct ScrollCaptureRequest: Sendable {
-    let displayID: CGDirectDisplayID
-    let screenFrame: CGRect
-    let visibleFrame: CGRect
-    let screenScale: CGFloat
-    let screenPixelSize: CGSize
-    let localSelectionRect: CGRect
-    let globalSelectionRect: CGRect
-    let initialCroppedImage: CGImage
-    let exportStyle: ExportStyle
-
-    init(
-        displayID: CGDirectDisplayID,
-        screenFrame: CGRect,
-        visibleFrame: CGRect,
-        screenScale: CGFloat,
-        screenPixelSize: CGSize? = nil,
-        localSelectionRect: CGRect,
-        globalSelectionRect: CGRect,
-        initialCroppedImage: CGImage,
-        exportStyle: ExportStyle
-    ) {
-        self.displayID = displayID
-        self.screenFrame = screenFrame
-        self.visibleFrame = visibleFrame
-        self.screenScale = screenScale
-        self.screenPixelSize = screenPixelSize ?? CGSize(
-            width: screenFrame.width * screenScale,
-            height: screenFrame.height * screenScale
-        )
-        self.localSelectionRect = localSelectionRect
-        self.globalSelectionRect = globalSelectionRect
-        self.initialCroppedImage = initialCroppedImage
-        self.exportStyle = exportStyle
-    }
-}
-
-actor ScrollStitchingWorker {
-    struct Snapshot: Sendable {
-        let status: ScrollStitchStatus
-        let width: Int
-        let height: Int
-        let frameCount: Int
-        let isLimitReached: Bool
-        let thumbnail: CGImage?
-    }
-
-    struct ExportBundle: Sendable {
-        let image: CGImage
-        let stitchedWidth: Int
-        let stitchedHeight: Int
-        let didApplyStyle: Bool
-    }
-
-    private var stitcher: ScrollStitcher
-    private var initialStatus: ScrollStitchStatus?
-
-    init(limits: ScrollStitchLimits, initialImage: CGImage? = nil) {
-        var stitcher = ScrollStitcher(limits: limits)
-        if let initialImage {
-            initialStatus = stitcher.appendFrame(initialImage)
-        }
-        self.stitcher = stitcher
-    }
-
-    func start(with initialImage: CGImage) -> Snapshot {
-        let status: ScrollStitchStatus
-        if let preloaded = initialStatus {
-            status = preloaded
-            initialStatus = nil
-        } else {
-            status = stitcher.appendFrame(initialImage)
-        }
-        return makeSnapshot(status: status, includeThumbnail: true)
-    }
-
-    func appendRegionImage(_ regionImage: CGImage) -> Snapshot {
-        let status = stitcher.appendFrame(regionImage)
-        let shouldRenderThumb = switch status {
-        case .initialized, .appended, .limitReached:
-            true
-        case .unchanged, .scrolledUp, .noOverlap, .widthMismatch, .invalidFrame:
-            false
-        }
-        return makeSnapshot(status: status, includeThumbnail: shouldRenderThumb)
-    }
-
-    func rebaseReference(with image: CGImage) -> Bool {
-        stitcher.rebaseReference(to: image)
-    }
-
-    func renderExportBundle(style: ExportStyle, scale: CGFloat) -> ExportBundle? {
-        PerformanceSignpost.measure("ScrollRenderFinal") {
-            guard let stitched = stitcher.renderStitchedImage() else { return nil }
-            let styled = style.isDefault ? nil : RenderEngine.applyExportStyle(to: stitched, style: style, scale: scale)
-            return ExportBundle(
-                image: styled ?? stitched,
-                stitchedWidth: stitched.width,
-                stitchedHeight: stitched.height,
-                didApplyStyle: styled != nil
-            )
-        }
-    }
-
-    func reset() {
-        stitcher.reset()
-    }
-
-    private func makeSnapshot(status: ScrollStitchStatus, includeThumbnail: Bool) -> Snapshot {
-        Snapshot(
-            status: status,
-            width: stitcher.imageWidth,
-            height: stitcher.totalHeight,
-            frameCount: stitcher.frameCount,
-            isLimitReached: stitcher.isLimitReached,
-            thumbnail: includeThumbnail ? stitcher.renderThumbnail() : nil
-        )
-    }
-}
-
-/// Owns the scroll capture session lifecycle: short-interval frame sampling, background vertical stitching, live
-/// preview, and unified export.
-/// Immediately stops capture tasks and releases all frame buffers on exit or completion.
 @MainActor
 final class ScrollCaptureCoordinator {
     let logger = Logger(
@@ -142,25 +18,52 @@ final class ScrollCaptureCoordinator {
     let pollInterval: Duration
     let maxConsecutiveNoOverlapFrames: Int
 
-    private(set) var isActive = false
-    var isPaused = false, isLimitReached = false, isScreenConfigInvalid = false
+    let processingQueue = DispatchQueue(label: "io.github.solarisbytes.PinSnap.scroll.pipeline")
+
+    var phase: ScrollCapturePhase = .idle
+    var interruptionReason: ScrollInterruptionReason?
+    var hasCommittedFrame = false
+    var isLimitReached = false
+    var isScreenConfigInvalid = false
+    var hasGapWarning = false
+    var hasBudgetWarning = false
+    var isExporting = false, isCopyAsFileEnabled = false, showsCaptureUI = true
     var lastStitchedWidth = 0, lastStitchedHeight = 0
-    var consecutiveNoOverlapCount = 0, consecutiveUnchangedCount = 0
-    var isTransientNoOverlapWarning = false
+    var consecutiveNoOverlapCount = 0
     var activeRequest: ScrollCaptureRequest?
-    var worker: ScrollStitchingWorker?
-    var samplingTask: Task<Void, Never>?, exportTask: Task<Void, Never>?
+    var pipelineBox: ScrollPipelineBox?
     var borderWindow: ScrollCaptureBorderWindow?, previewPanel: ScrollPreviewPanel?
     var sessionGeneration: UInt64 = 0
-    var isCopyAsFileEnabled = false, isExporting = false, needsBaselineReset = false, showsCaptureUI = true
     var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
 
+    var activeSource: (any ScrollFrameSource)?
+    var activeSourceToken: ScrollSourceToken?
+    var updateContinuation: AsyncStream<ScrollSessionUpdate>.Continuation?
+    var samplingTask: Task<Void, Never>?
+    var startSourceTask: Task<Void, Never>?
+    var exportTask: Task<Void, Never>?
+    var doneTask: Task<Void, Never>?
+    var exclusionUpdateTask: Task<Void, Never>?
     private var screenObserver: NSObjectProtocol?
 
+    var primaryFrameSourceFactory: ((ScrollStreamSpec, [Int]) -> any ScrollFrameSource)?
+    var fallbackFrameSourceFactory: ((ScrollStreamSpec, [Int]) -> any ScrollFrameSource)?
     var extraExcludedWindowNumbersProvider: (() -> [Int])?
     var onStatusMessage: ((String) -> Void)?
     var onError: ((String) -> Void)?
     var onDidEnd: (() -> Void)?
+    var onPermissionRevoked: (() -> Void)?
+    var isPermissionGrantedProvider: (() -> Bool)?
+    var onPermissionGuideRequested: (() -> Void)?
+
+    var isActive: Bool { phase != .idle }
+
+    var isPaused: Bool {
+        switch phase {
+        case .finished, .interrupted, .idle: true
+        case .starting, .ready, .capturing: false
+        }
+    }
 
     init(
         screenCaptureService: ScreenCapturing,
@@ -189,116 +92,13 @@ final class ScrollCaptureCoordinator {
             return
         }
         sessionGeneration &+= 1
-        let generation = sessionGeneration
-        isActive = true
-        isPaused = false
-        isLimitReached = false
-        isScreenConfigInvalid = false
-        isExporting = false
-        needsBaselineReset = false
-        consecutiveNoOverlapCount = 0
-        consecutiveUnchangedCount = 0
-        isTransientNoOverlapWarning = false
-        lastStitchedWidth = request.initialCroppedImage.width
-        lastStitchedHeight = request.initialCroppedImage.height
-        activeRequest = request
-        isCopyAsFileEnabled = copyAsFileEnabled
-
-        if showsCaptureUI {
-            let border = ScrollCaptureBorderWindow(regionGlobalRect: request.globalSelectionRect)
-            let panel = ScrollPreviewPanel(
-                anchorRect: request.globalSelectionRect,
-                screenVisibleFrame: request.visibleFrame
-            )
-            bindPanelActions(panel)
-            borderWindow = border
-            previewPanel = panel
-            border.orderFrontRegardless()
-            panel.orderFrontRegardless()
-        }
+        prepareSessionState(for: request, copyAsFileEnabled: copyAsFileEnabled)
+        presentStartingUI(for: request)
         installScreenObserver()
-
-        let stitchWorker = ScrollStitchingWorker(limits: limits, initialImage: request.initialCroppedImage)
-        worker = stitchWorker
-
-        samplingTask = Task { [weak self] in
-            guard let self else { return }
-            let initial = await stitchWorker.start(with: request.initialCroppedImage)
-            guard !Task.isCancelled, isCurrentSession(generation) else { return }
-            applySnapshot(initial)
-            if initial.isLimitReached {
-                isPaused = true
-                isLimitReached = true
-                return
-            }
-            await runSamplingLoop(request: request, worker: stitchWorker, generation: generation)
-        }
-    }
-
-    func resumeSampling(statusMessage: String? = nil, statusIsWarning: Bool = false) {
-        guard isActive, isPaused, !isLimitReached, !isScreenConfigInvalid, !isExporting,
-              let request = activeRequest, let stitchWorker = worker
-        else { return }
-        let shouldRebase = needsBaselineReset
-        let isWarning = statusIsWarning || shouldRebase
-        isPaused = false
-        consecutiveNoOverlapCount = 0
-        consecutiveUnchangedCount = 0
-        isTransientNoOverlapWarning = false
-        previewPanel?.setResumeVisible(false)
-        previewPanel?.setExportEnabled(true)
-        borderWindow?.setStatusColor(isWarning ? .systemOrange : .controlAccentColor)
-        let statusText = if shouldRebase {
-            L10n.tr("scroll.status.rebasing")
-        } else {
-            L10n.tr("scroll.status.resumed")
-        }
-        previewPanel?.updatePreview(
-            thumbnail: nil,
-            width: lastStitchedWidth,
-            height: lastStitchedHeight,
-            status: statusMessage ?? statusText,
-            isWarning: isWarning
-        )
         let generation = sessionGeneration
-        stopSamplingTask()
-        samplingTask = Task { [weak self] in
+        startSourceTask = Task { [weak self] in
             guard let self else { return }
-            if shouldRebase {
-                guard await rebaseBaseline(request: request, worker: stitchWorker, generation: generation)
-                else { return }
-            }
-            await runSamplingLoop(request: request, worker: stitchWorker, generation: generation)
-        }
-    }
-
-    private func rebaseBaseline(
-        request: ScrollCaptureRequest,
-        worker: ScrollStitchingWorker,
-        generation: UInt64
-    ) async -> Bool {
-        let pixelSize = request.screenPixelSize
-        do {
-            let baseline = try await screenCaptureService.captureRegion(
-                displayID: request.displayID,
-                localSelectionRect: request.localSelectionRect,
-                screenSize: request.screenFrame.size,
-                screenPixelSize: pixelSize,
-                excludingWindowNumbers: currentExcludedWindowNumbers()
-            )
-            guard !Task.isCancelled, isCurrentSession(generation) else { return false }
-            guard await worker.rebaseReference(with: baseline) else {
-                handleBaselineResetFailure(generation: generation)
-                return false
-            }
-            needsBaselineReset = false
-            onStatusMessage?(L10n.tr("scroll.status.rebased"))
-            return true
-        } catch is CancellationError {
-            return false
-        } catch {
-            handleBaselineResetFailure(generation: generation)
-            return false
+            await launchSource(allowFallback: true, generation: generation)
         }
     }
 
@@ -309,30 +109,47 @@ final class ScrollCaptureCoordinator {
         if let extra = extraExcludedWindowNumbersProvider?() {
             numbers.append(contentsOf: extra.filter { $0 > 0 })
         }
-        return numbers
+        return Array(Set(numbers))
     }
 
-    func cancel() {
-        finishSession(notify: true)
+    func isCurrentSession(_ generation: UInt64) -> Bool {
+        isActive && sessionGeneration == generation
     }
 
-    private func handleBaselineResetFailure(generation: UInt64) {
-        guard isCurrentSession(generation) else { return }
-        isPaused = true
-        needsBaselineReset = true
-        stopSamplingTask()
-        borderWindow?.setStatusColor(.systemOrange)
-        previewPanel?.setResumeVisible(true)
-        previewPanel?.updatePreview(
-            thumbnail: nil,
-            width: lastStitchedWidth,
-            height: lastStitchedHeight,
-            status: L10n.tr("scroll.error.baselineFailed"),
-            isWarning: true
-        )
+    func syncOnPipeline<T>(_ work: (ScrollPipelineBox) -> T) -> T? {
+        guard let pipelineBox else { return nil }
+        return processingQueue.sync { work(pipelineBox) }
     }
 
-    private func installScreenObserver() {
+    func asyncOnPipeline<T: Sendable>(_ work: @escaping @Sendable (ScrollPipelineBox) -> T) async -> T? {
+        guard let box = pipelineBox else { return nil }
+        return await withCheckedContinuation { continuation in
+            processingQueue.async {
+                continuation.resume(returning: work(box))
+            }
+        }
+    }
+
+    func placeholderThumbnail(from image: CGImage?) -> CGImage? {
+        guard let image else { return nil }
+        let thumbWidth = 220
+        let scale = min(1, CGFloat(thumbWidth) / CGFloat(max(image.width, 1)))
+        let thumbHeight = max(1, min(210, Int((CGFloat(image.height) * scale).rounded())))
+        guard let context = CGContext(
+            data: nil,
+            width: thumbWidth,
+            height: thumbHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .low
+        context.draw(image, in: CGRect(x: 0, y: 0, width: thumbWidth, height: thumbHeight))
+        return context.makeImage()
+    }
+
+    func installScreenObserver() {
         removeScreenObserver()
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -345,49 +162,10 @@ final class ScrollCaptureCoordinator {
         }
     }
 
-    private func removeScreenObserver() {
+    func removeScreenObserver() {
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
             self.screenObserver = nil
-        }
-    }
-
-    func finishSession(notify: Bool) {
-        guard isActive else { return }
-        isActive = false; isPaused = true; isExporting = false; needsBaselineReset = false
-        consecutiveNoOverlapCount = 0; consecutiveUnchangedCount = 0; isTransientNoOverlapWarning = false
-        sessionGeneration &+= 1
-        removeScreenObserver()
-        stopSamplingTask()
-        exportTask?.cancel()
-        exportTask = nil
-
-        let workerToReset = worker
-        worker = nil
-        if let workerToReset {
-            Task { await workerToReset.reset() }
-        }
-
-        if let panel = previewPanel {
-            panel.onCopy = nil
-            panel.onPin = nil
-            panel.onSavePNG = nil
-            panel.onResume = nil
-            panel.onCancel = nil
-            panel.orderOut(nil)
-            panel.close()
-        }
-        previewPanel = nil
-
-        if let border = borderWindow {
-            border.orderOut(nil)
-            border.close()
-        }
-        borderWindow = nil
-        activeRequest = nil
-
-        if notify {
-            onDidEnd?()
         }
     }
 }

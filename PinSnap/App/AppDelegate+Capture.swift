@@ -82,3 +82,22 @@ extension AppDelegate {
         }
     }
 }
+
+extension AppDelegate {
+    func handleDelayedCaptureMenuRefresh() {
+        statusBarController?.refreshMenu()
+        notifyScrollExclusionsChanged()
+    }
+
+    func notifyScrollExclusionsChanged() {
+        captureManager.scrollCaptureCoordinator.excludedWindowsDidChange()
+    }
+
+    func setupScrollCaptureCallbacks(excludedWindowNumbers: @escaping () -> [Int]) {
+        captureManager.scrollCaptureCoordinator.extraExcludedWindowNumbersProvider = excludedWindowNumbers
+        statusBarController?.onToastWindowVisibilityChanged = { [weak self] in self?.notifyScrollExclusionsChanged() }
+        captureManager.onPermissionGuideRequested = { [weak self] in
+            DispatchQueue.main.async { self?.handlePermissionDenied(isManualCheck: true) }
+        }
+    }
+}

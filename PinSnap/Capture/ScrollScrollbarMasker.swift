@@ -1,17 +1,16 @@
 import CoreGraphics
 import Foundation
 
-/// Detects and masks the right-side scrollbar area: only when the right strip is confirmed to contain transient pixels
-/// (thumb/track) that move independently of the body,
-/// fill it with the adjacent clean background color from the left of that row, avoiding false cropping or smearing in
-/// selections without a scrollbar.
+/// Detects narrow scrollbar bands on the right edge using 2-frame confirmation. All operations work on raw narrow-band
+/// pixels so `ScrollCanvas` can patch in place without full-slice or full-canvas redraws. Channel diffs and medians are
+/// symmetric, so the same math applies to BGRA memory byte order.
 enum ScrollScrollbarMasker {
     struct RightEdgeStrip: Sendable {
         let imageWidth: Int
         let height: Int
         let startX: Int
         let width: Int
-        let rgba: [UInt8]
+        let pixels: [UInt8]
 
         func pixelOffset(localX: Int, row: Int) -> Int {
             (row * width + localX) * 4
@@ -26,8 +25,6 @@ enum ScrollScrollbarMasker {
     private static let pixelMismatchThreshold = 8
     private static let maxAnchorMismatchRatio: Float = 0.05
     private static let maxVerticalSamples = 400
-    private static let maxVisibleSampleRows = 120
-    private static let visibleRowRatio: Float = 0.08
 
     static func captureWidth(for imageWidth: Int) -> Int {
         guard imageWidth >= minimumImageWidth else { return 0 }
@@ -37,20 +34,42 @@ enum ScrollScrollbarMasker {
         )
     }
 
-    static func captureRightEdge(from image: CGImage) -> RightEdgeStrip? {
-        let stripWidth = captureWidth(for: image.width)
-        guard stripWidth > anchorColumnCount + minScrollbarWidth, image.height >= 16 else { return nil }
-        return cropRightEdgeStrip(
-            from: image,
-            startX: image.width - stripWidth,
-            width: stripWidth
+    static func captureRightEdge(from view: PixelFrameView) -> RightEdgeStrip? {
+        captureRightEdge(
+            baseAddress: view.baseAddress,
+            bytesPerRow: view.bytesPerRow,
+            imageWidth: view.width,
+            imageHeight: view.height
         )
     }
 
-    /// Compares right-strip pixel consistency between the previous and current frame under `shift`, returning the
-    /// scrollbar column range in global X coordinates.
-    /// Uses absolute mismatch pixel count and the longest contiguous vertical mismatch run to avoid missed detection
-    /// from full-height dilution on tall 2x Retina viewports with short sampling steps.
+    static func captureRightEdge(
+        baseAddress: UnsafeRawPointer,
+        bytesPerRow: Int,
+        imageWidth: Int,
+        imageHeight: Int
+    ) -> RightEdgeStrip? {
+        let stripWidth = captureWidth(for: imageWidth)
+        guard stripWidth > anchorColumnCount + minScrollbarWidth, imageHeight >= 16 else { return nil }
+        let startX = imageWidth - stripWidth
+        var pixels = [UInt8](repeating: 0, count: stripWidth * imageHeight * 4)
+        pixels.withUnsafeMutableBytes { rawBuffer in
+            guard let dstBase = rawBuffer.baseAddress else { return }
+            for row in 0 ..< imageHeight {
+                let src = baseAddress.advanced(by: row * bytesPerRow + startX * 4)
+                let dst = dstBase.advanced(by: row * stripWidth * 4)
+                dst.copyMemory(from: src, byteCount: stripWidth * 4)
+            }
+        }
+        return RightEdgeStrip(
+            imageWidth: imageWidth,
+            height: imageHeight,
+            startX: startX,
+            width: stripWidth,
+            pixels: pixels
+        )
+    }
+
     static func detectBand(
         prev: RightEdgeStrip,
         curr: RightEdgeStrip,
@@ -84,8 +103,6 @@ enum ScrollScrollbarMasker {
         return (curr.startX + localStart) ..< (curr.startX + localEnd)
     }
 
-    /// Checks whether two candidate scrollbar bands overlap or are adjacent (gap <= 2px) to prevent incorrect merging
-    /// across clean body gaps.
     static func canMergeBands(_ existing: Range<Int>, _ candidate: Range<Int>) -> Bool {
         let adjacent = candidate.lowerBound <= existing.upperBound + 2 &&
             candidate.upperBound >= existing.lowerBound - 2
@@ -95,97 +112,90 @@ enum ScrollScrollbarMasker {
         return (mergedEnd - mergedStart) <= maxScrollbarWidth
     }
 
-    /// Crops only the target column band and its left reference pixels to quickly determine whether the image slice
-    /// actually contains visible scrollbar pixels.
-    static func hasVisibleBandContent(
-        in image: CGImage,
-        band: Range<Int>,
-        rowRange: Range<Int>? = nil
-    ) -> Bool {
-        let clampedStart = max(1, min(band.lowerBound, image.width))
-        let clampedEnd = max(clampedStart, min(band.upperBound, image.width))
-        guard clampedStart < clampedEnd else { return false }
-        let refStartX = max(0, clampedStart - 4)
-        let cropWidth = clampedEnd - refStartX
-        guard let strip = cropRightEdgeStrip(from: image, startX: refStartX, width: cropWidth) else {
-            return false
+    /// Per-row neighbor median from clean pixels just left of `bandStart`, written directly into the band columns.
+    static func fillBandInPlace(
+        base: UnsafeMutableRawPointer,
+        rowOffset: Int,
+        band: Range<Int>
+    ) {
+        let refPixel = neighborReference(base: base, rowOffset: rowOffset, beforeX: band.lowerBound)
+        for col in band {
+            let dst = base.advanced(by: rowOffset + col * 4)
+            dst.storeBytes(of: refPixel.b0, toByteOffset: 0, as: UInt8.self)
+            dst.storeBytes(of: refPixel.b1, toByteOffset: 1, as: UInt8.self)
+            dst.storeBytes(of: refPixel.b2, toByteOffset: 2, as: UInt8.self)
+            dst.storeBytes(of: refPixel.b3, toByteOffset: 3, as: UInt8.self)
         }
-        let startRow = max(0, min(rowRange?.lowerBound ?? 0, strip.height))
-        let endRow = max(startRow, min(rowRange?.upperBound ?? strip.height, strip.height))
-        let rowCount = endRow - startRow
-        guard rowCount >= 1 else { return false }
-
-        let localStart = clampedStart - refStartX
-        let localEnd = clampedEnd - refStartX
-        let sampleCount = min(rowCount, maxVisibleSampleRows)
-        var diffRows = 0
-        for idx in 0 ..< sampleCount {
-            let row = startRow + (sampleCount == 1 ? 0 : (idx * (rowCount - 1)) / (sampleCount - 1))
-            let reference = referencePixel(
-                in: strip.rgba,
-                row: row,
-                imageWidth: strip.width,
-                beforeX: localStart
-            )
-            var rowHasDiff = false
-            for localX in localStart ..< localEnd {
-                let pixel = RGBAPixel(rgba: strip.rgba, offset: strip.pixelOffset(localX: localX, row: row))
-                if pixel.maxChannelDiff(from: reference) > pixelMismatchThreshold {
-                    rowHasDiff = true
-                    break
-                }
-            }
-            if rowHasDiff { diffRows += 1 }
-        }
-        let minDiffRows = max(1, min(4, sampleCount))
-        return diffRows >= minDiffRows && Float(diffRows) / Float(sampleCount) >= visibleRowRatio
     }
 
-    /// Fills the `band` column range with the median of adjacent clean background pixels to the left of each row,
-    /// preserving the original color space and image width.
-    static func maskBand(
-        in image: CGImage,
-        band: Range<Int>,
-        rowRange: Range<Int>? = nil,
-        colorSpace: CGColorSpace? = nil
-    ) -> CGImage {
-        let clampedStart = max(1, min(band.lowerBound, image.width))
-        let clampedEnd = max(clampedStart, min(band.upperBound, image.width))
-        let startRow = max(0, min(rowRange?.lowerBound ?? 0, image.height))
-        let endRow = max(startRow, min(rowRange?.upperBound ?? image.height, image.height))
-        guard clampedStart < clampedEnd, startRow < endRow else { return image }
-
-        let width = image.width
-        let height = image.height
-        let bytesPerRow = width * 4
-        var rgba = [UInt8](repeating: 0, count: bytesPerRow * height)
-        let space = resolvedRGBColorSpace(for: image, preferred: colorSpace)
-        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        guard let context = CGContext(
-            data: &rgba,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: space,
-            bitmapInfo: bitmapInfo
-        ) else {
-            return image
-        }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        for row in startRow ..< endRow {
-            let fill = referencePixel(in: rgba, row: row, imageWidth: width, beforeX: clampedStart)
-            let rowOffset = row * bytesPerRow
-            for col in clampedStart ..< clampedEnd {
-                let offset = rowOffset + col * 4
-                rgba[offset] = fill.red
-                rgba[offset + 1] = fill.green
-                rgba[offset + 2] = fill.blue
-                rgba[offset + 3] = fill.alpha
+    static func isBandClean(base: UnsafeRawPointer, rowOffset: Int, band: Range<Int>) -> Bool {
+        let ref = neighborReference(base: base, rowOffset: rowOffset, beforeX: band.lowerBound)
+        for col in band {
+            let pixelPtr = base.advanced(by: rowOffset + col * 4)
+            let b0 = Int(pixelPtr.load(fromByteOffset: 0, as: UInt8.self))
+            let b1 = Int(pixelPtr.load(fromByteOffset: 1, as: UInt8.self))
+            let b2 = Int(pixelPtr.load(fromByteOffset: 2, as: UInt8.self))
+            if max(abs(b0 - Int(ref.b0)), abs(b1 - Int(ref.b1)), abs(b2 - Int(ref.b2))) > pixelMismatchThreshold {
+                return false
             }
         }
-        return context.makeImage() ?? image
+        return true
+    }
+
+    static func copyBand(
+        from srcBase: UnsafeRawPointer,
+        srcRowOffset: Int,
+        to dstBase: UnsafeMutableRawPointer,
+        dstRowOffset: Int,
+        band: Range<Int>
+    ) {
+        let count = band.count * 4
+        guard count > 0 else { return }
+        dstBase.advanced(by: dstRowOffset + band.lowerBound * 4)
+            .copyMemory(from: srcBase.advanced(by: srcRowOffset + band.lowerBound * 4), byteCount: count)
+    }
+
+    private static func neighborReference(
+        base: UnsafeRawPointer,
+        rowOffset: Int,
+        beforeX: Int
+    ) -> BandColor {
+        let endX = beforeX >= 4 ? beforeX - 1 : beforeX
+        let startX = max(0, endX - 3)
+        if endX - startX >= 3 {
+            func sample(_ colIdx: Int) -> BandColor {
+                let pixelPtr = base.advanced(by: rowOffset + colIdx * 4)
+                return BandColor(
+                    b0: pixelPtr.load(fromByteOffset: 0, as: UInt8.self),
+                    b1: pixelPtr.load(fromByteOffset: 1, as: UInt8.self),
+                    b2: pixelPtr.load(fromByteOffset: 2, as: UInt8.self),
+                    b3: pixelPtr.load(fromByteOffset: 3, as: UInt8.self)
+                )
+            }
+            let first = sample(startX)
+            let second = sample(startX + 1)
+            let third = sample(startX + 2)
+            return BandColor(
+                b0: median3(first.b0, second.b0, third.b0),
+                b1: median3(first.b1, second.b1, third.b1),
+                b2: median3(first.b2, second.b2, third.b2),
+                b3: median3(first.b3, second.b3, third.b3)
+            )
+        }
+        let pixelPtr = base.advanced(by: rowOffset + max(0, endX - 1) * 4)
+        return BandColor(
+            b0: pixelPtr.load(fromByteOffset: 0, as: UInt8.self),
+            b1: pixelPtr.load(fromByteOffset: 1, as: UInt8.self),
+            b2: pixelPtr.load(fromByteOffset: 2, as: UInt8.self),
+            b3: pixelPtr.load(fromByteOffset: 3, as: UInt8.self)
+        )
+    }
+
+    struct BandColor {
+        let b0: UInt8
+        let b1: UInt8
+        let b2: UInt8
+        let b3: UInt8
     }
 
     private struct ColumnMetrics {
@@ -211,9 +221,15 @@ enum ScrollScrollbarMasker {
             let rowPrev = stickyTop + shift + localOffset
             let rowCurr = stickyTop + localOffset
             for localX in 0 ..< curr.width {
-                let prevPixel = RGBAPixel(rgba: prev.rgba, offset: prev.pixelOffset(localX: localX, row: rowPrev))
-                let currPixel = RGBAPixel(rgba: curr.rgba, offset: curr.pixelOffset(localX: localX, row: rowCurr))
-                if prevPixel.maxChannelDiff(from: currPixel) > pixelMismatchThreshold {
+                let prevOffset = prev.pixelOffset(localX: localX, row: rowPrev)
+                let currOffset = curr.pixelOffset(localX: localX, row: rowCurr)
+                var diff = 0
+                for channel in 0 ..< 3 {
+                    let prevVal = Int(prev.pixels[prevOffset + channel])
+                    let currVal = Int(curr.pixels[currOffset + channel])
+                    diff = max(diff, abs(prevVal - currVal))
+                }
+                if diff > pixelMismatchThreshold {
                     counts[localX] += 1
                     currentRun[localX] += 1
                     if currentRun[localX] > longestRun[localX] {
@@ -260,11 +276,8 @@ enum ScrollScrollbarMasker {
             localEnd += 1
         }
         let bandWidth = localEnd - localStart
-        guard bandWidth >= minScrollbarWidth, bandWidth <= maxScrollbarWidth else { return nil }
-
-        // Sufficient anchor columns consistent with the shift must exist on the left to prevent full-screen mismatch or
-        // misclassifying right-side body content as a scrollbar.
-        guard localStart >= anchorColumnCount else { return nil }
+        guard bandWidth >= minScrollbarWidth, bandWidth <= maxScrollbarWidth,
+              localStart >= anchorColumnCount else { return nil }
         let anchorRange = (localStart - anchorColumnCount) ..< localStart
         guard anchorRange.allSatisfy({ idx in
             metrics.mismatchRatios[idx] <= maxAnchorMismatchRatio && metrics.longestRunPixels[idx] < minRunPx
@@ -273,102 +286,6 @@ enum ScrollScrollbarMasker {
         }
         return (localStart, localEnd)
     }
-
-    private static func cropRightEdgeStrip(
-        from image: CGImage,
-        startX: Int,
-        width: Int
-    ) -> RightEdgeStrip? {
-        guard width >= 1, startX >= 0, startX + width <= image.width, image.height >= 1 else {
-            return nil
-        }
-        let cropRect = CGRect(x: startX, y: 0, width: width, height: image.height)
-        guard let subImage = image.cropping(to: cropRect) else { return nil }
-        let bytesPerRow = width * 4
-        var rgba = [UInt8](repeating: 0, count: bytesPerRow * image.height)
-        let space = resolvedRGBColorSpace(for: image, preferred: nil)
-        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        guard let context = CGContext(
-            data: &rgba,
-            width: width,
-            height: image.height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: space,
-            bitmapInfo: bitmapInfo
-        ) else {
-            return nil
-        }
-        context.draw(subImage, in: CGRect(x: 0, y: 0, width: width, height: image.height))
-        return RightEdgeStrip(
-            imageWidth: image.width,
-            height: image.height,
-            startX: startX,
-            width: width,
-            rgba: rgba
-        )
-    }
-
-    private static func resolvedRGBColorSpace(for image: CGImage, preferred: CGColorSpace?) -> CGColorSpace {
-        preferred
-            ?? image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
-            ?? CGColorSpace(name: CGColorSpace.sRGB)
-            ?? CGColorSpaceCreateDeviceRGB()
-    }
-}
-
-private struct RGBAPixel {
-    let red: UInt8
-    let green: UInt8
-    let blue: UInt8
-    let alpha: UInt8
-
-    init(red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8) {
-        self.red = red
-        self.green = green
-        self.blue = blue
-        self.alpha = alpha
-    }
-
-    init(rgba: [UInt8], offset: Int) {
-        red = rgba[offset]
-        green = rgba[offset + 1]
-        blue = rgba[offset + 2]
-        alpha = rgba[offset + 3]
-    }
-
-    func maxChannelDiff(from other: RGBAPixel) -> Int {
-        max(
-            abs(Int(red) - Int(other.red)),
-            abs(Int(green) - Int(other.green)),
-            abs(Int(blue) - Int(other.blue))
-        )
-    }
-}
-
-/// Skips 1px next to the track's left edge (which may contain a 1px divider) and takes the per-channel median of up to
-/// 3 pixels.
-private func referencePixel(
-    in rgba: [UInt8],
-    row: Int,
-    imageWidth: Int,
-    beforeX: Int
-) -> RGBAPixel {
-    let endX = beforeX >= 4 ? beforeX - 1 : beforeX
-    let startX = max(0, endX - 3)
-    let rowOffset = row * imageWidth * 4
-    if endX - startX >= 3 {
-        let i0 = rowOffset + startX * 4
-        let i1 = rowOffset + (startX + 1) * 4
-        let i2 = rowOffset + (startX + 2) * 4
-        return RGBAPixel(
-            red: median3(rgba[i0], rgba[i1], rgba[i2]),
-            green: median3(rgba[i0 + 1], rgba[i1 + 1], rgba[i2 + 1]),
-            blue: median3(rgba[i0 + 2], rgba[i1 + 2], rgba[i2 + 2]),
-            alpha: median3(rgba[i0 + 3], rgba[i1 + 3], rgba[i2 + 3])
-        )
-    }
-    return RGBAPixel(rgba: rgba, offset: rowOffset + max(0, endX - 1) * 4)
 }
 
 private func median3(_ first: UInt8, _ second: UInt8, _ third: UInt8) -> UInt8 {
