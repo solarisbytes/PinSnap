@@ -2,35 +2,25 @@ import AppKit
 
 extension AppDelegate {
     func runPinOCR(on image: CGImage) {
-        pinOCRTask?.cancel()
-        pinOCRRequestID &+= 1
-        let requestID = pinOCRRequestID
-        statusBarController?.showTransientStatusTooltip(L10n.tr("pin.ocr.progress"))
-        pinOCRTask = Task { [weak self, ocrService] in
+        ocrTaskCoordinator.run(image: image) { [weak self] outcome in
             guard let self else { return }
-            defer {
-                if self.pinOCRRequestID == requestID {
-                    self.pinOCRTask = nil
-                }
-            }
-            do {
-                let text = try await ocrService.recognizeText(in: image)
-                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
-                if pasteboardService.writeString(text) {
-                    statusBarController?.showTransientStatusTooltip(L10n.tr("pin.ocr.copied"))
-                } else {
-                    showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("common.clipboardWriteFailed"))
-                }
-            } catch is CancellationError {
-                return
-            } catch OCRError.noTextFound {
-                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+            statusBarController?.hideStatusTooltip()
+            switch outcome {
+            case .copied:
+                statusBarController?.showTransientStatusTooltip(L10n.tr("pin.ocr.copied"))
+            case .superseded:
+                statusBarController?.showTransientStatusTooltip(L10n.tr("common.ocrSuperseded"))
+            case .noTextFound:
                 statusBarController?.showTransientStatusTooltip(L10n.tr("pin.ocr.none"))
-            } catch {
-                guard !Task.isCancelled, pinOCRRequestID == requestID else { return }
+            case .clipboardWriteFailed:
+                showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("common.clipboardWriteFailed"))
+            case .failed:
                 showAlert(title: L10n.tr("common.ocrFailedTitle"), message: L10n.tr("common.ocrFailedDetail"))
+            case .cancelled:
+                break
             }
         }
+        statusBarController?.showPersistentStatusTooltip(L10n.tr("pin.ocr.progress"))
     }
 
     func runPinBarcode(on image: CGImage) {
@@ -73,7 +63,11 @@ extension AppDelegate {
     }
 
     func promptToOpenBarcodeURL(_ url: URL) {
-        guard !isShowingModalAlert else {
+        if let activeSession = captureManager.activeSession, !activeSession.isSaveInProgress {
+            activeSession.selectionView.showHint(L10n.tr("pin.barcode.copiedLinkTip"), duration: 2.4)
+            return
+        }
+        guard !isShowingModalAlert, !captureManager.hasActiveSession else {
             statusBarController?.showTransientStatusTooltip(L10n.tr("pin.barcode.copiedLinkTip"))
             return
         }

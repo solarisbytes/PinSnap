@@ -120,9 +120,6 @@ extension CaptureManager {
             session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
-        ocrTask?.cancel()
-        ocrTask = nil
-        ocrRequestID &+= 1
         session.selectionView.showHint(L10n.tr("capture.barcode.progress"), duration: nil)
         barcodeTask?.cancel()
         barcodeRequestID &+= 1
@@ -213,7 +210,9 @@ extension CaptureManager {
         switch reason {
         case .cancel, .colorPick:
             break
-        case .copy, .pin, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
+        case .ocrCopy:
+            recordHistoryIfValid(session: session)
+        case .copy, .pin, .barcodeCopy, .savePNG, .scrollCapture:
             if reason != .scrollCapture {
                 recordHistoryIfValid(session: session)
             }

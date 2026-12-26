@@ -26,6 +26,7 @@
 "menu.recaptureCopy" = "Recapture Last Region & Copy";
 "menu.recapturePin" = "Recapture Last Region & Pin";
 "menu.cancelCapture" = "Cancel Current Capture";
+"menu.cancelOCR" = "Cancel Text Recognition";
 "menu.pins.hideAll" = "Hide All Pins";
 "menu.pins.showAll" = "Show All Pins";
 "menu.pins.reopen" = "Reopen Last Closed Pin";
@@ -377,6 +378,8 @@ You can also download the zip in a browser and install manually.";
 "common.barcodeFailedTitle" = "Barcode Recognition Failed";
 "common.barcodeFailedDetail" = "Unable to recognize a QR code or barcode in this pin. Please try again.";
 "common.ocrCopied" = "Text recognized and copied";
+"common.ocrSuperseded" = "Clipboard was updated; OCR result did not overwrite it";
+"common.ocrCancelled" = "Text recognition cancelled";
 "common.ocrNone" = "No text recognized; clipboard unchanged";
 "common.ocrFailedTitle" = "Text Recognition Failed";
 "common.ocrFailedDetail" = "Unable to recognize text in this pin. Please try again.";

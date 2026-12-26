@@ -74,8 +74,13 @@ extension AppDelegate {
     }
 
     func showAlert(title: String, message: String) {
-        guard !isShowingModalAlert else {
-            statusBarController?.showTransientStatusTooltip(L10n.format("common.titleMessage", title, message))
+        let formattedMessage = L10n.format("common.titleMessage", title, message)
+        if let activeSession = captureManager.activeSession, !activeSession.isSaveInProgress {
+            activeSession.selectionView.showHint(formattedMessage, duration: 2.4)
+            return
+        }
+        guard !isShowingModalAlert, !captureManager.hasActiveSession else {
+            statusBarController?.showTransientStatusTooltip(formattedMessage)
             return
         }
         isShowingModalAlert = true

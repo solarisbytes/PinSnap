@@ -5,10 +5,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     // Hold a strong reference to the status item so the icon is not deallocated.
     let statusItem: NSStatusItem
     private let menu = NSMenu()
-    private let toastController = StatusToastController()
-    private var tooltipResetWorkItem: DispatchWorkItem?
+    let toastController = StatusToastController()
+    var tooltipResetWorkItem: DispatchWorkItem?
+    var persistentToolTip: String?
     let baseStatusIcon: NSImage?
-    private var baseToolTip = L10n.tr("app.defaultTooltip")
+    var baseToolTip = L10n.tr("app.defaultTooltip")
     var lastHasUpdateBadge: Bool?
     var lastBadgeIsDark: Bool?
     var lastAvailableUpdateVersion: String?
@@ -125,7 +126,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         )
         lastAvailableUpdateVersion = state.availableUpdateVersion
         updateStatusButtonAppearance(availableUpdateVersion: state.availableUpdateVersion)
-        if tooltipResetWorkItem == nil {
+        if tooltipResetWorkItem == nil, persistentToolTip == nil {
             statusItem.button?.toolTip = baseToolTip
         }
         permissionStatusItem.title = state.permissionGranted
@@ -177,8 +178,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let pinBase = L10n.tr("menu.recapturePin")
         recaptureCopyItem.title = menuTitle(base: copyBase, action: .captureLastRegionCopy, state: state)
         recapturePinItem.title = menuTitle(base: pinBase, action: .captureLastRegionPin, state: state)
-        cancelCaptureItem.title = L10n.tr("menu.cancelCapture")
-        cancelCaptureItem.isEnabled = state.hasActiveSession
+        if !state.hasActiveSession, state.isOCRInProgress {
+            cancelCaptureItem.title = L10n.tr("menu.cancelOCR")
+            cancelCaptureItem.isEnabled = true
+        } else {
+            cancelCaptureItem.title = L10n.tr("menu.cancelCapture")
+            cancelCaptureItem.isEnabled = state.hasActiveSession
+        }
     }
 
     private func refreshPinMenuItems(state: StatusMenuState) {
@@ -203,21 +209,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func menuTitle(base: String, action: HotKeyAction, state: StatusMenuState) -> String {
         guard let shortcut = state.shortcuts[action] else { return base }
         return "\(base) (\(shortcut.displayString))"
-    }
-
-    func showTransientStatusTooltip(_ message: String) {
-        if let button = statusItem.button {
-            tooltipResetWorkItem?.cancel()
-            button.toolTip = message
-            let workItem = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                statusItem.button?.toolTip = baseToolTip
-                tooltipResetWorkItem = nil
-            }
-            tooltipResetWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: workItem)
-        }
-        toastController.show(message)
     }
 
     func menuWillOpen(_: NSMenu) { refreshMenu() }

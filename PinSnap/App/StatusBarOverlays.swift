@@ -4,6 +4,7 @@ struct StatusMenuState {
     var shortcuts: [HotKeyAction: HotKeyShortcut]
     var permissionGranted: Bool
     var hasActiveSession: Bool
+    var isOCRInProgress: Bool = false
     var mouseTransparentCount: Int = 0
     var pinCount: Int = 0
     var arePinsHidden: Bool = false
@@ -128,7 +129,7 @@ final class StatusToastController {
         panel.contentView = toastView
     }
 
-    func show(_ message: String, duration: TimeInterval = 1.8) {
+    func show(_ message: String, duration: TimeInterval? = 1.8) {
         guard let screen = currentScreen() else { return }
         toastView.message = message
         let size = toastView.fittingSize
@@ -139,11 +140,17 @@ final class StatusToastController {
         )
         panel.setFrame(CGRect(origin: origin, size: size), display: true)
         toastView.frame = CGRect(origin: .zero, size: size)
+        // Cancel any in-flight fade-out animation before showing so a rapid re-show cannot be pushed back to alpha 0.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            panel.animator().alphaValue = 1
+        }
         panel.alphaValue = 1
         panel.orderFrontRegardless()
         onWindowVisibilityChanged?()
 
         generation &+= 1
+        guard let duration else { return }
         let currentGeneration = generation
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self, generation == currentGeneration else { return }
@@ -160,7 +167,49 @@ final class StatusToastController {
         }
     }
 
+    func hide() {
+        generation &+= 1
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        onWindowVisibilityChanged?()
+    }
+
     private func currentScreen() -> NSScreen? {
         ScreenLocator.screenAtMouse()
+    }
+}
+
+extension StatusBarController {
+    func showTransientStatusTooltip(_ message: String) {
+        if let button = statusItem.button {
+            tooltipResetWorkItem?.cancel()
+            button.toolTip = message
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                statusItem.button?.toolTip = persistentToolTip ?? baseToolTip
+                tooltipResetWorkItem = nil
+            }
+            tooltipResetWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: workItem)
+        }
+        toastController.show(message)
+    }
+
+    func showPersistentStatusTooltip(_ message: String) {
+        persistentToolTip = message
+        if let button = statusItem.button {
+            tooltipResetWorkItem?.cancel()
+            tooltipResetWorkItem = nil
+            button.toolTip = message
+        }
+        toastController.show(message, duration: nil)
+    }
+
+    func hideStatusTooltip() {
+        persistentToolTip = nil
+        tooltipResetWorkItem?.cancel()
+        tooltipResetWorkItem = nil
+        statusItem.button?.toolTip = baseToolTip
+        toastController.hide()
     }
 }

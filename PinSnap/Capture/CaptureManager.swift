@@ -27,7 +27,7 @@ final class CaptureManager {
     let screenCaptureService: ScreenCapturing
     let pasteboardService: PasteboardService
     let pinManager: PinManager
-    let ocrService: OCRService
+    let ocrCoordinator: OCRTaskCoordinator
     let barcodeService: BarcodeService
     let scrollCaptureCoordinator: ScrollCaptureCoordinator
     let imageSaveService: ImageSaveService
@@ -43,6 +43,7 @@ final class CaptureManager {
     }
 
     private(set) var lastRegion: LastCaptureRegion?
+    private(set) var lastRegionGeneration: UInt64 = 0
     var activeDisplayID: CGDirectDisplayID?
     var pendingAutoOCR = false
     var captureTask: Task<Void, Never>?
@@ -59,12 +60,12 @@ final class CaptureManager {
 
     var fileCopyTasks: [UInt64: Task<Void, Never>] = [:]
     var fileCopyRequestID: UInt64 = 0
-    var ocrTask: Task<Void, Never>?
     var barcodeTask: Task<Void, Never>?
     var captureRequestID: UInt64 = 0
-    var ocrRequestID: UInt64 = 0
     var barcodeRequestID: UInt64 = 0
     var previousFrontmostApp: NSRunningApplication?
+
+    var isOCRInProgress: Bool { ocrCoordinator.isRunning }
 
     var isMagnifierEnabled = true
     var isWindowSnappingEnabled = false
@@ -78,6 +79,8 @@ final class CaptureManager {
     var onPermissionGuideRequested: (() -> Void)?
     var onCaptureError: ((String) -> Void)?
     var onStatusMessage: ((String) -> Void)?
+    var onOCRProgressMessage: ((String) -> Void)?
+    var onOCRProgressDismissed: (() -> Void)?
     var onBarcodeWebURLDetected: ((URL) -> Void)?
 
     init(
@@ -85,7 +88,8 @@ final class CaptureManager {
         screenCaptureService: ScreenCapturing,
         pasteboardService: PasteboardService,
         pinManager: PinManager,
-        ocrService: OCRService = OCRService(),
+        ocrService: OCRRecognizing = OCRService(),
+        ocrCoordinator: OCRTaskCoordinator? = nil,
         barcodeService: BarcodeService = BarcodeService(),
         imageSaveService: ImageSaveService = ImageSaveService(),
         preferencesStore: CapturePreferencesStore? = nil,
@@ -95,7 +99,10 @@ final class CaptureManager {
         self.screenCaptureService = screenCaptureService
         self.pasteboardService = pasteboardService
         self.pinManager = pinManager
-        self.ocrService = ocrService
+        self.ocrCoordinator = ocrCoordinator ?? OCRTaskCoordinator(
+            ocrService: ocrService,
+            pasteboardService: pasteboardService
+        )
         self.barcodeService = barcodeService
         self.imageSaveService = imageSaveService
         self.preferencesStore = preferencesStore
@@ -282,8 +289,6 @@ final class CaptureManager {
 
     private func handleSessionFinish(_ session: CaptureSession, reason: CaptureSession.FinishReason) {
         guard activeSession === session else { return }
-        ocrTask?.cancel()
-        ocrTask = nil
         barcodeTask?.cancel()
         barcodeTask = nil
         if reason != .savePNG {
@@ -305,20 +310,6 @@ final class CaptureManager {
         deliverFinishOutcome(outcome)
     }
 
-    func recordLastRegionIfValid(session: CaptureSession, displayID: CGDirectDisplayID) {
-        guard !session.selectionView.isReplayingHistory,
-              let local = session.selectionView.selectionRect,
-              session.selectionView.hasValidSelection
-        else { return }
-        let rawGlobal = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: session.screenFrame)
-        if let layout = session.multiScreenLayout {
-            guard let tile = layout.singleContainingTile(forGlobalRect: rawGlobal) else { return }
-            lastRegion = LastCaptureRegion(displayID: tile.displayID, globalAppKitRect: rawGlobal)
-            return
-        }
-        lastRegion = LastCaptureRegion(displayID: displayID, globalAppKitRect: rawGlobal)
-    }
-
     private func restorePreviousAppFocus() {
         let app = previousFrontmostApp
         if let app, !app.isTerminated, app.bundleIdentifier != Bundle.main.bundleIdentifier {
@@ -327,5 +318,32 @@ final class CaptureManager {
             NSApp.deactivate()
         }
         previousFrontmostApp = nil
+    }
+}
+
+extension CaptureManager {
+    func makeLastRegionIfValid(session: CaptureSession, displayID: CGDirectDisplayID) -> LastCaptureRegion? {
+        guard !session.selectionView.isReplayingHistory,
+              let local = session.selectionView.selectionRect,
+              session.selectionView.hasValidSelection
+        else { return nil }
+        let rawGlobal = CoordinateConverter.globalAppKitRect(fromLocal: local, screenFrame: session.screenFrame)
+        if let layout = session.multiScreenLayout {
+            guard let tile = layout.singleContainingTile(forGlobalRect: rawGlobal) else { return nil }
+            return LastCaptureRegion(displayID: tile.displayID, globalAppKitRect: rawGlobal)
+        }
+        return LastCaptureRegion(displayID: displayID, globalAppKitRect: rawGlobal)
+    }
+
+    func recordLastRegionIfValid(session: CaptureSession, displayID: CGDirectDisplayID) {
+        guard let region = makeLastRegionIfValid(session: session, displayID: displayID) else { return }
+        lastRegionGeneration &+= 1
+        lastRegion = region
+    }
+
+    func updateLastRegion(_ region: LastCaptureRegion, expectedGeneration: UInt64) {
+        guard lastRegionGeneration == expectedGeneration else { return }
+        lastRegionGeneration &+= 1
+        lastRegion = region
     }
 }

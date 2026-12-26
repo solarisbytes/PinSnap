@@ -26,6 +26,7 @@
 "menu.recaptureCopy" = "刷新上次选区并复制";
 "menu.recapturePin" = "刷新上次选区并贴图";
 "menu.cancelCapture" = "取消当前截图";
+"menu.cancelOCR" = "取消文字识别";
 "menu.pins.hideAll" = "隐藏全部贴图";
 "menu.pins.showAll" = "显示全部贴图";
 "menu.pins.reopen" = "重新打开最近关闭的贴图";
@@ -377,6 +378,8 @@
 "common.barcodeFailedTitle" = "条码识别失败";
 "common.barcodeFailedDetail" = "无法识别该贴图中的二维码 / 条形码，请重试。";
 "common.ocrCopied" = "已识别并复制文字";
+"common.ocrSuperseded" = "剪贴板已有更新的内容，本次识别结果未覆盖剪贴板";
+"common.ocrCancelled" = "已取消文字识别";
 "common.ocrNone" = "未识别到文字，剪贴板未修改";
 "common.ocrFailedTitle" = "文字识别失败";
 "common.ocrFailedDetail" = "无法识别该贴图中的文字，请重试。";

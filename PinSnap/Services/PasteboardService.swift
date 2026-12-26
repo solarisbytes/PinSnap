@@ -246,6 +246,19 @@ final class PasteboardService {
         return pasteboard.setString(text, forType: .string)
     }
 
+    /// Writes plain text only if the pasteboard has not changed since the background operation began, so late
+    /// results do not overwrite newer user clipboard content.
+    @discardableResult
+    func writeStringIfUnchanged(
+        _ text: String,
+        expectedChangeCount: Int
+    ) -> PasteboardFileWriteResult {
+        guard !text.isEmpty else { return .failed }
+        guard changeCount == expectedChangeCount else { return .superseded }
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string) ? .written : .failed
+    }
+
     /// Reads pasteboard content by priority: image -> valid color hex text -> safe rich text -> plain text -> nil.
     /// Requests image representations on demand in order (avoiding misreading Finder file:// icon TIFFs); for text,
     /// checks raw byte count before decoding the string.

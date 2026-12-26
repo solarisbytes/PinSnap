@@ -11,9 +11,6 @@ extension CaptureManager {
         // avoid a blocked, unresponsive dialog.
         guard !session.isSaveInProgress else { return }
         let previousLevels = session.overlayWindows.map(\.level)
-        ocrRequestID &+= 1
-        ocrTask?.cancel()
-        ocrTask = nil
         barcodeRequestID &+= 1
         barcodeTask?.cancel()
         barcodeTask = nil
@@ -143,7 +140,11 @@ extension CaptureManager {
     // The auto-save entry point is forwarded to ExportPostProcessor via CaptureManager.triggerAutoSaveIfNeeded.
 
     func handleOCR(from session: CaptureSession) {
-        guard activeSession === session else { return }
+        guard activeSession === session, !session.isSaveInProgress, !session.isFinished else { return }
+        session.selectionView.commitActiveTextIfNeeded()
+        if session.selectionView.isEditingExactSize, !session.selectionView.commitExactSizeInput() {
+            return
+        }
         guard session.selectionView.hasValidSelection else {
             session.selectionView.showHint(L10n.tr("common.selectRegionFirst"))
             return
@@ -152,60 +153,45 @@ extension CaptureManager {
             session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
-        barcodeTask?.cancel()
-        barcodeTask = nil
-        barcodeRequestID &+= 1
-        session.selectionView.showHint(L10n.tr("capture.ocr.progress"), duration: nil)
-        ocrTask?.cancel()
-        ocrRequestID &+= 1
-        let requestID = ocrRequestID
-        ocrTask = Task { [weak self, weak session, ocrService] in
+        let regionCandidate = activeDisplayID.flatMap {
+            makeLastRegionIfValid(session: session, displayID: $0)
+        }
+        let expectedLastRegionGeneration = lastRegionGeneration
+        guard session.finish(reason: .ocrCopy) else { return }
+        ocrCoordinator.run(image: cropped) { [weak self] outcome in
             guard let self else { return }
-            defer {
-                if self.ocrRequestID == requestID {
-                    self.ocrTask = nil
-                }
-            }
-            do {
-                let text = try await ocrService.recognizeText(in: cropped)
-                guard let session else { return }
-                handleOCRSuccess(text, requestID: requestID, session: session)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard let session else { return }
-                handleOCRError(error, requestID: requestID, session: session)
-            }
+            handleDetachedOCROutcome(
+                outcome,
+                regionCandidate: regionCandidate,
+                expectedLastRegionGeneration: expectedLastRegionGeneration
+            )
         }
+        onOCRProgressMessage?(L10n.tr("capture.ocr.progress"))
     }
 
-    private func handleOCRSuccess(_ text: String, requestID: UInt64, session: CaptureSession) {
-        guard isCurrentOCRRequest(requestID: requestID, session: session),
-              !session.isSaveInProgress,
-              !session.isFinished
-        else { return }
-        if pasteboardService.writeString(text) {
-            guard session.finish(reason: .ocrCopy) else { return }
+    private func handleDetachedOCROutcome(
+        _ outcome: OCRTaskOutcome,
+        regionCandidate: LastCaptureRegion?,
+        expectedLastRegionGeneration: UInt64
+    ) {
+        onOCRProgressDismissed?()
+        switch outcome {
+        case .copied:
+            if let regionCandidate {
+                updateLastRegion(regionCandidate, expectedGeneration: expectedLastRegionGeneration)
+            }
             onStatusMessage?(L10n.tr("common.ocrCopied"))
-        } else {
-            session.selectionView.showHint(L10n.tr("common.clipboardWriteFailedShort"))
+        case .superseded:
+            onStatusMessage?(L10n.tr("common.ocrSuperseded"))
+        case .noTextFound:
+            onStatusMessage?(L10n.tr("common.ocrNone"))
+        case .clipboardWriteFailed:
+            onCaptureError?(L10n.tr("common.clipboardWriteFailed"))
+        case .failed:
+            onCaptureError?(L10n.tr("capture.ocr.failed"))
+        case .cancelled:
+            break
         }
-    }
-
-    private func handleOCRError(_ error: Error, requestID: UInt64, session: CaptureSession) {
-        guard isCurrentOCRRequest(requestID: requestID, session: session),
-              !session.isSaveInProgress,
-              !session.isFinished
-        else { return }
-        if case OCRError.noTextFound = error {
-            session.selectionView.showHint(L10n.tr("common.ocrNone"))
-        } else {
-            session.selectionView.showHint(L10n.tr("capture.ocr.failed"))
-        }
-    }
-
-    private func isCurrentOCRRequest(requestID: UInt64, session: CaptureSession) -> Bool {
-        !Task.isCancelled && ocrRequestID == requestID && activeSession === session
     }
 
     func cancelActiveSession() {
@@ -222,9 +208,6 @@ extension CaptureManager {
         if hadCaptureSave {
             imageSaveService.cancelActiveSave()
         }
-        ocrRequestID &+= 1
-        ocrTask?.cancel()
-        ocrTask = nil
         barcodeRequestID &+= 1
         barcodeTask?.cancel()
         barcodeTask = nil

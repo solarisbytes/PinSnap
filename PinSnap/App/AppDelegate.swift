@@ -21,6 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let pasteboardService = PasteboardService()
     private let screenCaptureService = ScreenCaptureService()
     let ocrService = OCRService()
+    lazy var ocrWarmupCoordinator = OCRWarmupCoordinator(ocrService: ocrService)
+    lazy var ocrTaskCoordinator = OCRTaskCoordinator(
+        ocrService: ocrService,
+        pasteboardService: pasteboardService,
+        warmupCoordinator: ocrWarmupCoordinator
+    )
     let barcodeService = BarcodeService()
     lazy var imageSaveService = ImageSaveService(savePreferencesStore: savePreferencesStore)
     lazy var pinManager = PinManager(preferencesStore: capturePreferencesStore)
@@ -31,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pasteboardService: pasteboardService,
         pinManager: pinManager,
         ocrService: ocrService,
+        ocrCoordinator: ocrTaskCoordinator,
         barcodeService: barcodeService,
         imageSaveService: imageSaveService,
         preferencesStore: capturePreferencesStore
@@ -45,8 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var codeCardWindowController: CodeCardWindowController?
     var codeCardCopyTask: Task<Void, Never>?
     var codeCardCopyRequestID: UInt64 = 0
-    var pinOCRTask: Task<Void, Never>?
-    var pinOCRRequestID: UInt64 = 0
     var isReadingClipboardForPin = false
     var clipboardPinTask: Task<Void, Never>?
     var pinBarcodeTask: Task<Void, Never>?
@@ -70,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupCaptureCallbacks()
         setupStatusBar()
         setupUpdateService()
+        ocrTaskCoordinator.onRunningStateChanged = { [weak self] _ in
+            self?.statusBarController?.refreshMenu()
+        }
+        ocrWarmupCoordinator.scheduleWarmupIfNeeded()
         if permissionPromptCoordinator.needsFreshRegistration {
             DispatchQueue.main.async { [weak self] in
                 self?.requestFreshScreenCaptureRegistrationIfNeeded()
@@ -113,7 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cancelPendingCodeCardFileCopy()
         codeCardWindowController?.close()
         codeCardWindowController = nil
-        pinOCRTask?.cancel()
+        ocrWarmupCoordinator.cancelWarmup()
+        ocrTaskCoordinator.cancel()
         pinBarcodeTask?.cancel()
         hotKeyManager.stop()
         captureManager.cancelActiveSession()
@@ -204,6 +214,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.onStatusMessage = { [weak self] msg in
             self?.statusBarController?.showTransientStatusTooltip(msg)
         }
+        captureManager.onOCRProgressMessage = { [weak self] msg in
+            self?.statusBarController?.showPersistentStatusTooltip(msg)
+        }
+        captureManager.onOCRProgressDismissed = { [weak self] in
+            self?.statusBarController?.hideStatusTooltip()
+        }
         captureManager.onBarcodeWebURLDetected = { [weak self] url in
             DispatchQueue.main.async { self?.promptToOpenBarcodeURL(url) }
         }
@@ -245,7 +261,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onCaptureOCR = { [weak self] in self?.startImmediateCapture(autoOCR: true) }
         controller.onRecaptureCopy = { [weak self] in self?.recaptureImmediate(action: .copy) }
         controller.onRecapturePin = { [weak self] in self?.recaptureImmediate(action: .pin) }
-        controller.onCancelCapture = { [weak self] in self?.captureManager.cancelActiveSession() }
+        controller.onCancelCapture = { [weak self] in
+            guard let self else { return }
+            if captureManager.hasActiveSession {
+                captureManager.cancelActiveSession()
+            } else if ocrTaskCoordinator.isRunning {
+                ocrTaskCoordinator.cancel()
+                statusBarController?.showTransientStatusTooltip(L10n.tr("common.ocrCancelled"))
+            }
+        }
         controller.onTogglePinsVisibility = { [weak self] in self?.toggleAllPinsVisibility() }
         controller.onReopenClosedPin = { [weak self] in self?.reopenLastClosedPin() }
         controller.onCloseAllPins = { [weak self] in self?.closeAllPins() }
@@ -263,12 +287,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onQuit = { NSApp.terminate(nil) }
         statusBarController = controller
     }
+}
 
+extension AppDelegate {
     private func currentMenuState() -> StatusMenuState {
         StatusMenuState(
             shortcuts: shortcutStore.allShortcuts,
             permissionGranted: permissionService.isGranted,
             hasActiveSession: captureManager.hasActiveSession,
+            isOCRInProgress: ocrTaskCoordinator.isRunning,
             mouseTransparentCount: pinManager.mouseTransparentCount,
             pinCount: pinManager.items.count,
             arePinsHidden: pinManager.arePinsHidden,
