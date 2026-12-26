@@ -9,8 +9,8 @@ struct ScrollStitchLimits: Equatable, Sendable {
     var maxOverlapSearchPixels: Int
 
     static let `default` = ScrollStitchLimits(
-        maxHeightPixels: 16384,
-        maxTotalPixels: 32_000_000,
+        maxHeightPixels: 32768,
+        maxTotalPixels: 64_000_000,
         minShiftPixels: 4,
         minOverlapFraction: 0.12,
         maxOverlapSearchPixels: 160
@@ -28,6 +28,7 @@ enum ScrollStitchStatus: Equatable, Sendable {
     case limitReached(totalHeight: Int)
     case widthMismatch
     case invalidFrame
+    case allocationFailed
     case formatMismatch
     case colorSpaceMismatch
 }

@@ -25,13 +25,18 @@ struct ScrollCanvas {
     var pendingBandRows = Set<Int>()
     private var hasLockedSticky = false
 
+    static func effectiveMaxHeight(width: Int, limits: ScrollStitchLimits) -> Int {
+        guard width > 0 else { return 0 }
+        let pixelCapHeight = max(1, limits.maxTotalPixels / width)
+        return max(1, min(limits.maxHeightPixels, pixelCapHeight))
+    }
+
     init?(width: Int, viewportHeight: Int, colorSpace: CGColorSpace, limits: ScrollStitchLimits) {
         guard width > 0, viewportHeight > 0 else { return nil }
         self.width = width
         self.viewportHeight = viewportHeight
         self.colorSpace = colorSpace
-        let pixelCapHeight = limits.maxTotalPixels / width
-        effectiveMaxHeight = max(1, min(limits.maxHeightPixels, max(1, pixelCapHeight)))
+        effectiveMaxHeight = Self.effectiveMaxHeight(width: width, limits: limits)
         bytesPerRow = width * 4
         guard let mmap = MmapBuffer(byteCount: effectiveMaxHeight * width * 4) else { return nil }
         buffer = mmap
@@ -190,7 +195,7 @@ struct ScrollCanvas {
         shift: Int,
         footer: RawRowSource?
     ) -> ScrollStitchStatus {
-        guard ensureWritable() else { return .invalidFrame }
+        guard ensureWritable() else { return .allocationFailed }
         let remainingBudget = max(0, effectiveMaxHeight - totalHeight)
         guard remainingBudget > 0 else {
             isLimitReached = true

@@ -93,7 +93,7 @@ extension ScrollMemoryAndAlignmentTests {
         withBGRAFrameView(from: f1) { view in
             status = canvas.appendDownward(view: view, shift: 50, rightEdge: nil)
         }
-        #expect(status == .invalidFrame)
+        #expect(status == .allocationFailed)
         #expect(canvas.totalHeight == originalHeight)
         #expect(canvas.buffer.isSealed)
         #expect(readRGBABytes(of: sealed) == sealedBytes)

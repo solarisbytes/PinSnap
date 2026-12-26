@@ -558,6 +558,7 @@
 "scroll.panel.save" = "保存";
 "scroll.panel.save.tooltip" = "保存…";
 "scroll.panel.title" = "滚动长截图";
+"scroll.status.allocationFailed" = "无法分配长截图内存，已停止流采集";
 "scroll.status.budgetWarning" = "接近高度上限（剩余 %d 像素）";
 "scroll.status.copyCancelled" = "已取消复制，可导出或点击“继续”";
 "scroll.status.displayChanged" = "显示器配置已变化，请导出或取消";

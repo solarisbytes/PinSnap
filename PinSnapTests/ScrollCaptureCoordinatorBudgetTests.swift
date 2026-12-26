@@ -119,6 +119,46 @@ extension ScrollCaptureCoordinatorTests {
         #expect(coordinator.previewPanel?.areExportActionsEnabled == true)
     }
 
+    @Test("Allocation failure update interrupts explicitly and keeps committed canvas exportable")
+    func allocationFailureInterruptsExplicitly() async throws {
+        let image = try unwrapScrollRequired(makeScrollDocumentPixelsImage(width: 120, height: 160))
+        let mock = MockScrollFrameSource()
+        let pb = makePasteboardService()
+        defer { pb.store.cleanupAll() }
+        let coordinator = ScrollCaptureCoordinator(
+            screenCaptureService: StubScreenCaptureService(),
+            pasteboardService: pb.service,
+            pinManager: PinManager()
+        )
+        coordinator.primaryFrameSourceFactory = { _, _ in mock }
+        defer { coordinator.cancel() }
+        coordinator.start(request: makeScrollRequest(image: image), copyAsFileEnabled: false)
+        #expect(await waitForScrollCondition { mock.startCount == 1 })
+        let token = try #require(coordinator.activeSourceToken)
+        mock.emit(image)
+        #expect(await waitForScrollCondition { coordinator.phase == .ready })
+        coordinator.handlePipelineUpdate(
+            ScrollSessionUpdate(
+                status: .allocationFailed,
+                width: 120,
+                height: 160,
+                frameCount: 1,
+                isLimitReached: false,
+                hasGapWarning: false,
+                isInGapRecovery: false,
+                consecutiveNoOverlapCount: 0,
+                effectiveMaxHeight: 1000,
+                didCommitContent: false,
+                thumbnail: nil
+            ),
+            token: token
+        )
+        #expect(coordinator.phase.isInterruptedValue)
+        #expect(coordinator.previewPanel?.statusText == L10n.tr("scroll.status.allocationFailed"))
+        #expect(coordinator.previewPanel?.areExportActionsEnabled == true)
+        #expect(coordinator.activeSource == nil)
+    }
+
     @Test("Export copy (including file mode) and styled pin scaling share unified pipeline")
     func exportCopyFileAndStyledPin() async throws {
         let initial = try unwrapScrollRequired(makeScrollDocumentPixelsImage(width: 120, height: 240))

@@ -218,6 +218,29 @@ struct ScrollStitcherTests {
         #expect(pixelHarness.append(f2) == .limitReached(totalHeight: 180))
     }
 
+    @Test("Default limits use 64M pixel budget and 32768 height cap with width-aware effective height")
+    func defaultLimitsEffectiveHeightUsesBudgetAndHeightCap() {
+        let limits = ScrollStitchLimits.default
+        #expect(limits.maxTotalPixels == 64_000_000)
+        #expect(limits.maxHeightPixels == 32768)
+
+        let cases: [(width: Int, expectedHeight: Int)] = [
+            (1200, 32768),
+            (1953, 32768),
+            (1954, 32753),
+            (3000, 21333),
+            (6000, 10666),
+            (64_000_000, 1)
+        ]
+        for (width, expectedHeight) in cases {
+            let height = ScrollCanvas.effectiveMaxHeight(width: width, limits: limits)
+            #expect(height == expectedHeight)
+            let cappedByHeight = height == limits.maxHeightPixels
+            #expect(cappedByHeight || height * width <= limits.maxTotalPixels)
+        }
+        #expect(ScrollCanvas.effectiveMaxHeight(width: 0, limits: limits) == 0)
+    }
+
     @Test("Width mismatch, non-BGRA pixel format, and color-space change are explicit statuses")
     func rejectsFormatAndDimensionMismatchesExplicitly() throws {
         let doc = makeScrollDocumentPixels(width: 120, height: 300)

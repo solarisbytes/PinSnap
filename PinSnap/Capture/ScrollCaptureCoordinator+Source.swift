@@ -155,7 +155,7 @@ extension ScrollCaptureCoordinator {
             )
         case .unchanged:
             break
-        case .widthMismatch, .invalidFrame, .formatMismatch, .colorSpaceMismatch, .limitReached:
+        case .widthMismatch, .invalidFrame, .allocationFailed, .formatMismatch, .colorSpaceMismatch, .limitReached:
             break
         }
     }
@@ -288,6 +288,8 @@ extension ScrollCaptureCoordinator {
             message = L10n.tr("scroll.status.widthMismatch")
         case .invalidFrame:
             message = L10n.tr("scroll.status.invalidFrame")
+        case .allocationFailed:
+            message = L10n.tr("scroll.status.allocationFailed")
         case .formatMismatch, .colorSpaceMismatch:
             message = L10n.tr("scroll.status.formatMismatch")
         case .limitReached:

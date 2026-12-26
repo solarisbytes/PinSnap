@@ -148,7 +148,7 @@ struct ScrollCapturePipeline {
             colorSpace: resolvedColorSpace(view.colorSpace),
             limits: limits
         ) else {
-            return makeSnapshot(status: .invalidFrame, thumbnail: nil, didCommit: false)
+            return makeSnapshot(status: .allocationFailed, thumbnail: nil, didCommit: false)
         }
         canvas = newCanvas
         guard canvas?.initializeFirstFrame(view: view, rightEdge: rightEdge) == true else {
@@ -293,6 +293,12 @@ struct ScrollCapturePipeline {
             canvas?.lockStickyIfNeeded(top: aligner.lockedTopHeight, bottom: bottom)
             let status = canvas?
                 .appendDownward(view: view, shift: transition.shift, rightEdge: rightEdge) ?? .invalidFrame
+            switch status {
+            case .appended, .limitReached:
+                break
+            default:
+                return makeSnapshot(status: status, thumbnail: nil, didCommit: false)
+            }
             aligner.registerUncommitted(signature: signature)
             clearCandidateHistory()
             consecutiveNoOverlapCount = 0
@@ -337,8 +343,10 @@ struct ScrollCapturePipeline {
             ?? CGColorSpace(name: CGColorSpace.sRGB)
             ?? CGColorSpaceCreateDeviceRGB()
     }
+}
 
-    private func makeSnapshot(
+private extension ScrollCapturePipeline {
+    func makeSnapshot(
         status: ScrollStitchStatus,
         thumbnail: CGImage?,
         didCommit: Bool

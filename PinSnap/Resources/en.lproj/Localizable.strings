@@ -558,6 +558,7 @@ You can also download the zip in a browser and install manually.";
 "scroll.panel.save" = "Save";
 "scroll.panel.save.tooltip" = "Save…";
 "scroll.panel.title" = "Scrolling Capture";
+"scroll.status.allocationFailed" = "Unable to allocate scrolling capture memory; stream stopped";
 "scroll.status.budgetWarning" = "Approaching height limit (%d px remaining)";
 "scroll.status.copyCancelled" = "Copy cancelled; ready to export or continue";
 "scroll.status.displayChanged" = "Display configuration changed; export or cancel";

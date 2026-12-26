@@ -1,6 +1,6 @@
 # Scroll Capture Redesign (First Principles)
 
-Status: implemented (P0 and P1 core alignment/clean-plate; P2 deferred as specified). Real-device spike calibration and §11 manual verification items are not yet verified.
+Status: implemented (P0 and P1 core alignment/clean-plate; calibrated budget increase to 64M/32768 included; remaining P2 items deferred as specified). Real-device spike calibration and §11 manual verification items are not yet verified.
 
 ## 1. Scope and Goals
 
@@ -140,7 +140,7 @@ Replace polling with one long-lived `SCStream` per session behind a `ScrollFrame
 
 ### 6.4 Memory Budget and Overflow Policy
 
-- Keep a hard pixel-budget bound (current default: `32_000_000` pixels = ~128 MB BGRA). Note honestly that keeping 32M leaves the ~5333 px height cap at 6000 px width unchanged in this iteration; once the SCStream + `mmap` spike verifies that 2x-3x transient peaks are eliminated, raising the default budget (e.g., to 48M–64M) can be evaluated as a calibrated parameter change.
+- Keep a hard pixel-budget bound (current default: `64_000_000` pixels = ~256 MB BGRA) with a `maxHeightPixels` cap of `32768`; width-aware effective height is `min(32768, 64M / width)`. The height cap must stay high enough that narrow selections are bounded by the pixel budget rather than the height cap (the crossover width is `64M / 32768 = 1953 px`; at 2000 px wide the budget yields 32000 px tall). Anonymous `mmap` commits physical pages lazily on write, so actual memory tracks committed rows, not the reservation. Budget was raised from 32M after the SCStream + `mmap` pipeline eliminated the pre-redesign 2x-3x transient peaks; note that styled export still allocates one full-size destination buffer (shadow/corner radius/border) and PNG/clipboard encoding adds further transient allocations, so peak memory during export can exceed the canvas size.
 - **Pre-limit warning**: when committed height reaches **80%** of `effectiveMaxHeight`, update the preview panel status with a non-blocking width-aware budget warning (e.g., remaining height/percentage) before capture stops.
 - **At budget**: stop the stream deterministically and transition to `finished`, keeping the canvas sealed and fully exportable. Do not silently downscale mid-capture.
 - Optional degraded continuation (reduced capture scale from frame 1, or streaming rows to a sandboxed temp file) is deferred to P2 as a separate design (must specify uniform scale from frame 1, temp-file cleanup on cancel/failure/quit, disk-full handling, and non-`CGImage` export integration).
@@ -234,7 +234,7 @@ New counterexample tests required before implementation is considered complete:
 7. Overlap-region clean-plate backfill for pending scrollbar/narrow transient overlay rows with narrow-band median fallback.
 
 **P2 (optional)**
-8. Upward prepend with `anchorRow` semantics, optional long idle auto-finish in resumable `finished`, calibrated budget increase or disk-backed streaming as a separate design.
+8. Upward prepend with `anchorRow` semantics, optional long idle auto-finish in resumable `finished`, disk-backed streaming or reduced-scale fallback as a separate design. (Calibrated budget increase already applied: `maxTotalPixels = 64_000_000`, `maxHeightPixels = 32768`.)
 
 Verification commands after each milestone:
 
