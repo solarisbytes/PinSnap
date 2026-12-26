@@ -1,16 +1,76 @@
 # PinSnap
 
-[English](README.md) | 简体中文
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-基于原生 AppKit 与 ScreenCaptureKit 的轻量级 macOS 截图与贴图工具。
+[![CI](https://github.com/solarisbytes/PinSnap/actions/workflows/ci.yml/badge.svg)](https://github.com/solarisbytes/PinSnap/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/solarisbytes/PinSnap)](https://github.com/solarisbytes/PinSnap/releases)
+[![macOS 14+](https://img.shields.io/badge/macOS-14.0%2B-black)](https://github.com/solarisbytes/PinSnap)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+基于原生 AppKit 与 ScreenCaptureKit 的轻量级 macOS 截图与贴图工具。集截图、标注、贴图、文字识别与代码卡片美化于一体，原生流畅、沙盒安全、本地识别保护隐私。
+
+![PinSnap 预览](images/hero.jpg)
+
+## 功能亮点
+
+- **截图**：选区与多屏截图，支持放大镜像素级定位、延时截图、重复上次区域（复制或贴图）、滚动截图拼接与历史截图回溯。
+- **贴图**：将截图或剪贴板图片置顶悬浮显示，支持调整透明度、缩放与阴影、鼠标穿透模式、缩略图模式、旋转翻转，并可**直接在贴图上二次标注**。
+- **标注**：矩形、圆角矩形、椭圆、直线、箭头、铅笔、荧光笔、文字、步骤序号、放大镜标注、马赛克、高斯模糊与橡皮擦，支持透明度调节与撤销/重做。
+- **识别**：基于 Apple Vision 的本地离线 OCR 文字提取、二维码/条形码识别，支持复制富文本或纯文本。
+- **白板与代码卡片**：一键创建自定义尺寸的白板贴图随手涂鸦，或将代码片段美化为带语法高亮、主题和自定义背景的美观卡片。
+- **导出**：复制到剪贴板，或保存为 PNG、JPEG、HEIC、WebP 格式，支持自定义保存目录与吸取颜色值复制。
+- **原生与隐私**：纯菜单栏运行（无 Dock 图标）、开启 App Sandbox 沙盒、本地端侧识别、开机自启、全局快捷键自定义、按应用忽略快捷键，以及中英文双语界面。
+
+### 截图与标注
+
+框选区域、打马赛克或模糊处理敏感信息，添加图形、箭头和步骤序号标注——或者直接贴到屏幕上置顶显示。
+
+![截图与标注预览](images/annotation-demo.png)
+
+### 代码片段美化
+
+把代码片段变成漂亮的卡片，支持语法高亮、主题配色、渐变背景与 Retina 高清导出（下图由 PinSnap 内置 `CodeCardRenderer` 真实渲染生成）。
+
+![PinSnap 代码卡片效果](images/code-card.png)
+
+## 快速上手
+
+PinSnap 常驻菜单栏，点击菜单栏图标即可使用所有截图模式、白板、代码卡片、设置和更新检查。
+
+默认全局快捷键（均可在 **设置 → 快捷键** 中自定义）：
+
+| 操作 | 快捷键 |
+| --- | --- |
+| 区域截图 | `F1` |
+| 贴出剪贴板内容 | `F3` |
+| 确认截图（复制并完成） | `Enter` |
+| 贴图二次标注 | `Space`（或右键贴图 → **标注**） |
+| 取消截图 / 关闭 | `Esc` |
+
+截图过程中可使用选区下方的浮动工具栏绘制图形、箭头、马赛克或模糊，也可以一键 OCR 识别、开始滚动截图、保存或贴图。
+
+截图模式下的实用快捷键（未在输入文本时生效）：
+
+| 按键 | 作用 |
+| --- | --- |
+| `C` / `Shift + C` | 复制当前取色值 / 切换颜色格式（HEX、RGB、HSL、HSV） |
+| `W` `A` `S` `D` | 以 1 个物理像素微调取色点（尚未框选区域时） |
+| `,` / `.` | 在内存历史记录中切换上一张 / 下一张截图 |
+| `U` | 切换 `px` / `pt` 尺寸单位 |
+| 方向键 / `Shift + 方向键` | 微调选区位置 / 大步微调选区 |
+| `Option + 方向键` / `Option + Shift + 方向键` | 沿对应边缘扩大 / 缩小选区 |
+| `⌘Z` / `⌘⇧Z` / `⌘S` | 撤销 / 重做 / 保存 |
+
+首次截图时 macOS 会要求 **屏幕录制** 权限。请在 **系统设置 → 隐私与安全性 → 屏幕录制** 中授权，并按系统提示重启 PinSnap。
 
 ## 环境要求
 
-- macOS 14.0+
+- macOS 14.0 或更高版本
+- 屏幕录制权限
 
 ## 安装
 
-### Homebrew
+### Homebrew（推荐）
 
 ```bash
 brew trust solarisbytes/tap # 启用 Tap Trust 校验的 Homebrew 版本需要先信任该 tap
@@ -37,6 +97,8 @@ curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/inst
 
 安装前可审查脚本：[`Scripts/install-latest.sh`](Scripts/install-latest.sh)。一键安装会校验 Bundle ID、ad hoc 签名和官方 `update.json` 中的 SHA256；自定义下载地址不会自动移除 macOS 隔离属性，可通过 `PINSNAP_SHA256` 指定必须匹配的压缩包哈希。
 
+### 从源码编译安装
+
 或从源码编译安装（版本号取自 `project.yml` 的 `MARKETING_VERSION`，安装后会替换并启动应用）：
 
 ```bash
@@ -44,16 +106,23 @@ make install                            # 安装并启动到 /Applications/PinSn
 make install INSTALL_DIR=~/Applications # 安装并启动到用户目录
 ```
 
-> **提示：** 当前产物为 ad hoc 签名、未公证。
->
-> - **首次打开被 Gatekeeper 拦截（提示“无法验证开发者”或“已损坏，无法打开”）：** 通过浏览器下载的压缩包会被 macOS 附加 `com.apple.quarantine` 隔离属性。推荐使用上面的[一键脚本](#一键脚本)安装（会在校验官方 `update.json` 的 SHA256 后自动移除隔离属性）；若手动下载 zip 安装，请在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**（macOS 14 及更早版本也可右键 `PinSnap.app` 选择“打开”），或在终端执行以下命令移除隔离属性：
->
->   ```bash
->   xattr -dr com.apple.quarantine /Applications/PinSnap.app
->   ```
->
->   *（如安装到其他目录，请替换为实际路径，例如 `~/Applications/PinSnap.app`。）*
-> - **屏幕录制权限：** 由于采用 ad hoc 签名，每次更新的代码签名都会变化，macOS 会把它当作新应用。Homebrew Cask 和一键脚本会在升级且二进制变化时自动清除旧的屏幕录制权限条目，新版本启动时也会主动重新登记；随后在 **系统设置 → 隐私与安全性 → 屏幕录制** 中重新授权并重启 PinSnap 即可。手动替换 zip 或应用内更新时，请先移除旧的 PinSnap 条目，再点击 PinSnap 引导弹窗中的“打开系统设置”重新登记后授权。
+<details>
+<summary><strong>Gatekeeper 与屏幕录制权限说明（ad hoc 签名）</strong></summary>
+
+当前产物为 ad hoc 签名、未公证。
+
+- **首次打开被 Gatekeeper 拦截（提示“无法验证开发者”或“已损坏，无法打开”）：** 通过浏览器下载的压缩包会被 macOS 附加 `com.apple.quarantine` 隔离属性。推荐使用上面的[一键脚本](#一键脚本)安装（会在校验官方 `update.json` 的 SHA256 后自动移除隔离属性）；若手动下载 zip 安装，请在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**（macOS 14 及更早版本也可右键 `PinSnap.app` 选择“打开”），或在终端执行以下命令移除隔离属性：
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/PinSnap.app
+  ```
+
+  *（如安装到其他目录，请替换为实际路径，例如 `~/Applications/PinSnap.app`。）*
+- **屏幕录制权限：** 由于采用 ad hoc 签名，每次更新的代码签名都会变化，macOS 会把它当作新应用。Homebrew Cask 和一键脚本会在升级且二进制变化时自动清除旧的屏幕录制权限条目，新版本启动时也会主动重新登记；随后在 **系统设置 → 隐私与安全性 → 屏幕录制** 中重新授权并重启 PinSnap 即可。手动替换 zip 或应用内更新时，请先移除旧的 PinSnap 条目，再点击 PinSnap 引导弹窗中的“打开系统设置”重新登记后授权。
+
+</details>
+
+### 卸载
 
 卸载可删除 `PinSnap.app`，或运行：
 
@@ -63,6 +132,36 @@ make uninstall INSTALL_DIR=~/Applications # 移除自定义目录下的应用
 ```
 
 卸载脚本还会清理偏好设置，并在系统允许时删除应用容器目录 `~/Library/Containers/io.github.solarisbytes.PinSnap`。若没有完全磁盘访问权限，macOS 可能保护容器目录本身而留下空的壳目录，不影响使用，可在访达中手动删除。系统设置中的屏幕录制权限项由 macOS 管理，需要时可手动移除。
+
+## 命令行 / URL 控制
+
+在保持 App Sandbox 开启的前提下，PinSnap 提供严格白名单校验的 `pinsnap://` URL Scheme（拒绝任意写盘路径与脚本执行参数）。在仓库目录中可通过包装脚本触发（也可将 `Scripts/pinsnap-cli.sh` 软链接到 `PATH` 目录中作为全局命令使用）：
+
+```bash
+./Scripts/pinsnap-cli.sh capture
+./Scripts/pinsnap-cli.sh capture-ocr
+./Scripts/pinsnap-cli.sh delay 5
+./Scripts/pinsnap-cli.sh pin
+./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
+./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
+./Scripts/pinsnap-cli.sh code-card
+```
+
+该通道为单向触发：本地参数不合法时脚本退出码为 `2`；`open` 返回 `0` 仅表示 URL 已交给 LaunchServices，不代表 App 已执行完毕。App 侧拒绝的命令只记录日志；重复查询键、未知参数与任何写盘路径参数都会被拒绝。
+
+## 检查更新
+
+正式版（及官方发布包）会自动检查 `update.json` 并提示新版本，**不会后台静默安装**：点击「下载并自动安装」后，App 会下载 zip、校验官方清单 SHA256 与应用签名，在必要时请求授权应用所在文件夹后替换并重启（失败会自动恢复原版本或保留未改动的原应用），也可改用浏览器下载。Debug 构建仅支持在菜单栏手动检查。
+
+<details>
+<summary><strong>发布流水线细节（维护者用）</strong></summary>
+
+- **自动发布：** 推送 `v*` 标签（如 `v0.4.0`）或在 GitHub Actions 中手动触发 `Release` 工作流。
+- **Homebrew Tap：** 配置 `HOMEBREW_TAP_TOKEN` Secret 后，正式版发布会同步更新 [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap)。
+- **本地打包：** `./Scripts/package-release.sh v0.4.0`（输出到 `.build/ReleasePackage/`）。
+- **版本与构建：** `project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 是营销版本与构建号单一事实源；发布 tag 必须与之相同，CI 与本地打包都直接使用这两个值。Debug 构建使用 `PinSnapReleaseChannel=NO` 仅手动检查，`Release`（含 `make install`）与官方发布包使用 `YES` 自动检查更新。
+
+</details>
 
 ## 开发
 
@@ -78,30 +177,12 @@ make help                # 查看所有 Make 目标（make dev 使用独立的 D
 
 `project.yml` 是工程配置唯一事实源，生成的 `PinSnap.xcodeproj` 不入库。
 
-## 发布与更新
-
-- **自动发布：** 推送 `v*` 标签（如 `v0.4.0`）或在 GitHub Actions 中手动触发 `Release` 工作流。
-- **Homebrew Tap：** 配置 `HOMEBREW_TAP_TOKEN` Secret 后，正式版发布会同步更新 [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap)。
-- **本地打包：** `./Scripts/package-release.sh v0.4.0`（输出到 `.build/ReleasePackage/`）。
-- **版本与构建：** `project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 是营销版本与构建号单一事实源；发布 tag 必须与之相同，CI 与本地打包都直接使用这两个值。Debug 构建使用 `PinSnapReleaseChannel=NO` 仅手动检查，`Release`（含 `make install`）与官方发布包使用 `YES` 自动检查更新。
-- **检查更新：** Release 构建自动检查 `update.json`；Debug 本地开发构建仅在菜单栏手动检查。提示新版本时可点击「下载并自动安装」，App 会下载 zip、校验官方清单 SHA256 与应用签名，在必要时请求授权应用所在文件夹后替换并重启；失败会自动恢复原版本或保留未改动的原应用，也可改用浏览器下载。更新只在你确认点击后执行，不会在后台静默安装。
-
-## 命令行 / URL 控制
-
-在保持 App Sandbox 开启的前提下，PinSnap 提供严格白名单校验的 `pinsnap://` URL Scheme（拒绝任意写盘路径与脚本执行参数）。可直接通过包装脚本触发：
-
-```bash
-./Scripts/pinsnap-cli.sh capture
-./Scripts/pinsnap-cli.sh capture-ocr
-./Scripts/pinsnap-cli.sh delay 5
-./Scripts/pinsnap-cli.sh pin
-./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
-./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
-./Scripts/pinsnap-cli.sh code-card
-```
-
-该通道为单向触发（无同步结果回传或命令超时通道）：本地参数不合法时脚本退出码为 `2`；`open` 返回 `0` 仅表示 URL 已交给 LaunchServices，不代表 App 已执行完毕。App 侧拒绝的命令只记录日志；重复查询键、未知参数与任何写盘路径参数都会被拒绝。
-
 ## 文档
 
+- [贡献指南](CONTRIBUTING.md)
 - [协作指南（AGENTS.md）](AGENTS.md)
+- [待办清单（TODO.md）](TODO.md)
+
+## 开源许可
+
+[MIT](LICENSE) © solarisbytes

@@ -1,16 +1,76 @@
 # PinSnap
 
-English | [Simplified Chinese](README.zh-CN.md)
+[English](README.md) | [Simplified Chinese](README.zh-CN.md)
 
-Lightweight native macOS screenshot and pinning tool built with AppKit and ScreenCaptureKit.
+[![CI](https://github.com/solarisbytes/PinSnap/actions/workflows/ci.yml/badge.svg)](https://github.com/solarisbytes/PinSnap/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/solarisbytes/PinSnap)](https://github.com/solarisbytes/PinSnap/releases)
+[![macOS 14+](https://img.shields.io/badge/macOS-14.0%2B-black)](https://github.com/solarisbytes/PinSnap)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+A lightweight, native macOS screenshot and pinning tool built with AppKit and ScreenCaptureKit. Capture, annotate, pin, extract text, and turn code into beautiful cards — fast, sandboxed, and privacy-friendly.
+
+![PinSnap preview](images/hero.jpg)
+
+## Features
+
+- **Capture**: Region and multi-display capture with magnifier and pixel-level precision, delayed capture, repeat last region (copy or pin), scrolling capture stitching, and capture history.
+- **Pin**: Keep screenshots or clipboard images floating above your windows. Adjust opacity, zoom, and shadow, enable click-through mode, toggle thumbnail view, rotate or flip, and run annotation directly on a pinned image.
+- **Annotate**: Shapes, arrows, lines, pencil, highlighter, text, step counters, magnifier callouts, mosaic, Gaussian blur, and eraser, with opacity control and undo/redo.
+- **Recognize**: On-device OCR via Apple Vision, QR code and barcode scanning, and rich text / plain text copying.
+- **Whiteboard & Code Card**: Open a custom-sized whiteboard pin for quick sketches, or turn code snippets into styled cards with syntax highlighting, themes, and custom backgrounds.
+- **Export**: Copy to clipboard or save as PNG, JPEG, HEIC, or WebP, with configurable save locations and color value copying.
+- **Native & Private**: Menu bar app (no Dock icon), App Sandbox enabled, local on-device recognition, launch at login, customizable global hotkeys, per-app hotkey ignore list, and English / Simplified Chinese UI.
+
+### Capture & Annotation
+
+Select a region, blur or mosaic sensitive details, and add shapes, arrows, and step badges — or press `Pin` to keep it floating above your windows.
+
+![Capture and annotation preview](images/annotation-demo.png)
+
+### Code Snippet Beautifier
+
+Turn code snippets into clean cards with syntax highlighting, themes, gradient backgrounds, and Retina export. (Rendered directly by PinSnap's `CodeCardRenderer`.)
+
+![Code card rendered by PinSnap](images/code-card.png)
+
+## Quick Start
+
+PinSnap lives in the menu bar. Click its menu bar icon to access all capture modes, whiteboard, code card, settings, and update checks.
+
+Default global shortcuts (customizable in **Settings → Shortcuts**):
+
+| Action | Shortcut |
+| --- | --- |
+| Capture screen region | `F1` |
+| Pin clipboard content | `F3` |
+| Confirm capture (copy & done) | `Enter` |
+| Annotate a pinned image | `Space` (or right-click pin → **Annotate**) |
+| Cancel capture / close | `Esc` |
+
+During capture, use the floating toolbar below the selection to draw shapes, arrows, mosaics, or apply blur, trigger OCR, start scrolling capture, save, or pin the result.
+
+Handy in-capture shortcuts (only active while not typing in a text field):
+
+| Key | Action |
+| --- | --- |
+| `C` / `Shift + C` | Copy sampled color / cycle format (HEX, RGB, HSL, HSV) |
+| `W` `A` `S` `D` | Nudge color sampling point by 1 physical pixel (before making a selection) |
+| `,` / `.` | Step backward / forward through in-memory capture history |
+| `U` | Toggle `px` / `pt` size unit |
+| Arrow keys / `Shift + Arrow` | Nudge selection / nudge by a larger step |
+| `Option + Arrow` / `Option + Shift + Arrow` | Expand / shrink selection from that edge |
+| `⌘Z` / `⌘⇧Z` / `⌘S` | Undo / redo / save |
+
+PinSnap needs **Screen Recording** permission on first capture. Grant it in **System Settings → Privacy & Security → Screen Recording** when prompted, then restart PinSnap if macOS asks.
 
 ## Requirements
 
-- macOS 14.0+
+- macOS 14.0 or later
+- Screen Recording permission
 
 ## Install
 
-### Homebrew
+### Homebrew (Recommended)
 
 ```bash
 brew trust solarisbytes/tap # only needed on Homebrew versions enforcing Tap Trust
@@ -39,6 +99,8 @@ You can inspect the installer script before running it: [`Scripts/install-latest
 
 The one-line installer verifies the expected bundle ID, ad hoc signature, and official release `update.json` SHA256 before replacing an existing app. Custom download URLs retain macOS quarantine unless you approve them manually; set `PINSNAP_SHA256` to require a specific archive hash for custom URLs.
 
+### Build from Source
+
 Or build and install from source (uses `MARKETING_VERSION` from `project.yml`, then replaces and launches the app):
 
 ```bash
@@ -46,18 +108,25 @@ make install                            # install and launch /Applications/PinSn
 make install INSTALL_DIR=~/Applications # install and launch in a user directory
 ```
 
-> **Note:** Builds are currently ad hoc signed and not notarized.
->
-> - **Gatekeeper blocks first launch ("unidentified developer" or "damaged and can't be opened"):** Browser downloads attach the `com.apple.quarantine` attribute. The recommended [one-line script](#one-line-script) clears quarantine automatically after verifying the official release `update.json` SHA256. If you downloaded the zip manually, either click **Open Anyway** in **System Settings → Privacy & Security** (on macOS 14 and earlier, right-click `PinSnap.app` → **Open** also works), or clear the quarantine attribute in Terminal:
->
->   ```bash
->   xattr -dr com.apple.quarantine /Applications/PinSnap.app
->   ```
->
->   *(If installed elsewhere, replace the path, e.g., `~/Applications/PinSnap.app`.)*
-> - **Screen Recording permission:** Because builds are ad hoc signed, the code signature changes on every update and macOS treats the new version as a different app. Homebrew Cask and the one-line installer clear the stale Screen Recording entry when the binary changes during upgrades, and the new version registers itself again on launch; grant Screen Recording permission in **System Settings → Privacy & Security → Screen Recording** and relaunch PinSnap. For manual zip replacement or in-app updates, remove the old PinSnap entry first, then click **Open System Settings** in PinSnap so it re-registers before you grant permission.
+<details>
+<summary><strong>Gatekeeper and Screen Recording notes (ad hoc signing)</strong></summary>
 
-To uninstall, delete `PinSnap.app` or run:
+Builds are currently ad hoc signed and not notarized.
+
+- **Gatekeeper blocks first launch ("unidentified developer" or "damaged and can't be opened"):** Browser downloads attach the `com.apple.quarantine` attribute. The recommended [one-line script](#one-line-script) clears quarantine automatically after verifying the official release `update.json` SHA256. If you downloaded the zip manually, either click **Open Anyway** in **System Settings → Privacy & Security** (on macOS 14 and earlier, right-click `PinSnap.app` → **Open** also works), or clear the quarantine attribute in Terminal:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/PinSnap.app
+  ```
+
+  *(If installed elsewhere, replace the path, e.g., `~/Applications/PinSnap.app`.)*
+- **Screen Recording permission:** Because builds are ad hoc signed, the code signature changes on every update and macOS treats the new version as a different app. Homebrew Cask and the one-line installer clear the stale Screen Recording entry when the binary changes during upgrades, and the new version registers itself again on launch; grant Screen Recording permission in **System Settings → Privacy & Security → Screen Recording** and relaunch PinSnap. For manual zip replacement or in-app updates, remove the old PinSnap entry first, then click **Open System Settings** in PinSnap so it re-registers before you grant permission.
+
+</details>
+
+### Uninstall
+
+Delete `PinSnap.app`, or run:
 
 ```bash
 make uninstall                            # removes /Applications/PinSnap.app
@@ -65,6 +134,36 @@ make uninstall INSTALL_DIR=~/Applications # removes from a custom directory
 ```
 
 Uninstall also clears preferences and removes the app container `~/Library/Containers/io.github.solarisbytes.PinSnap` when permitted. macOS protects container folders in Terminal without Full Disk Access; in that case an empty container folder may remain harmlessly and can be deleted in Finder. Screen Recording permission entries in System Settings are managed by macOS and can be removed there if desired.
+
+## CLI / URL Control
+
+Under App Sandbox, PinSnap exposes an allowlisted `pinsnap://` URL scheme (no arbitrary output paths or script execution). From a checkout of this repository, you can trigger actions with the wrapper script (or symlink `Scripts/pinsnap-cli.sh` into your `PATH`):
+
+```bash
+./Scripts/pinsnap-cli.sh capture
+./Scripts/pinsnap-cli.sh capture-ocr
+./Scripts/pinsnap-cli.sh delay 5
+./Scripts/pinsnap-cli.sh pin
+./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
+./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
+./Scripts/pinsnap-cli.sh code-card
+```
+
+Delivery is one-way: the script exits with `2` for invalid local arguments, while `0` from `open` only confirms the URL was handed to LaunchServices. Rejected app-side commands are logged by PinSnap. Duplicate query keys, unknown parameters, and output/file paths are rejected.
+
+## Updates
+
+Release builds (and official packages) automatically check `update.json` and notify you of new versions. Updates are never installed silently: click **Download and Install** to download the zip, verify the manifest SHA256 and app signature, and replace and relaunch the app, or download in your browser instead. Debug builds only check manually from the menu bar.
+
+<details>
+<summary><strong>Release pipeline details (for maintainers)</strong></summary>
+
+- **Automated release:** Push a `v*` tag (e.g., `v0.4.0`) or manually trigger the `Release` workflow in GitHub Actions.
+- **Homebrew Tap:** Stable releases automatically update [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap) when the `HOMEBREW_TAP_TOKEN` secret is configured.
+- **Local package:** `./Scripts/package-release.sh v0.4.0` (outputs to `.build/ReleasePackage/`).
+- **Versioning:** `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` are the single source of truth; release tags must match, and CI does not override them with tag or run-number values. Debug builds keep `PinSnapReleaseChannel=NO` (manual check); Release builds (including `make install`) and official packages use `YES`.
+
+</details>
 
 ## Development
 
@@ -80,30 +179,12 @@ make help                # List all Make targets (make dev uses an isolated Deri
 
 `project.yml` is the source of truth; the generated `PinSnap.xcodeproj` is not tracked in Git.
 
-## Release & Updates
-
-- **Automated release:** Push a `v*` tag (e.g., `v0.4.0`) or manually trigger the `Release` workflow in GitHub Actions.
-- **Homebrew Tap:** Stable releases automatically update [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap) when the `HOMEBREW_TAP_TOKEN` secret is configured.
-- **Local package:** `./Scripts/package-release.sh v0.4.0` (outputs to `.build/ReleasePackage/`).
-- **Versioning:** `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` are the single source of truth; release tags must match, and CI does not override them with tag or run-number values. Debug builds keep `PinSnapReleaseChannel=NO` (manual check); Release builds (including `make install`) and official packages use `YES`.
-- **Update checks:** Release builds check `update.json` automatically; Debug builds only check manually via the menu bar. Click **Download and Install** in the prompt to let the app download the zip, verify the manifest SHA256 and app signature, request write access to the app's folder if needed, and replace and relaunch itself. Nothing is installed silently in the background; browser download remains available as a fallback.
-
-## CLI / URL Control
-
-Under App Sandbox, PinSnap exposes an allowlisted `pinsnap://` URL scheme (no arbitrary output paths or script execution). You can use the wrapper script:
-
-```bash
-./Scripts/pinsnap-cli.sh capture
-./Scripts/pinsnap-cli.sh capture-ocr
-./Scripts/pinsnap-cli.sh delay 5
-./Scripts/pinsnap-cli.sh pin
-./Scripts/pinsnap-cli.sh pins toggle   # show | hide | close-all | reopen | restore-mouse
-./Scripts/pinsnap-cli.sh whiteboard --color "#1F2937" --width 800 --height 500
-./Scripts/pinsnap-cli.sh code-card
-```
-
-Delivery is one-way (no synchronous result payload or timeout channel): the script exits with `2` for invalid local arguments, while `0` from `open` only confirms the URL was handed to LaunchServices. Rejected app-side commands are logged by PinSnap. Duplicate query keys, unknown parameters, and output/file paths are rejected.
-
 ## Documentation
 
+- [Contributing Guide](CONTRIBUTING.md)
 - [Agent & Contributor Guide](AGENTS.md)
+- [TODO / Open Requirements](TODO.md)
+
+## License
+
+[MIT](LICENSE) © solarisbytes
