@@ -1,6 +1,14 @@
 import AppKit
 
 extension AppDelegate {
+    func requestFreshScreenCaptureRegistrationIfNeeded() {
+        guard permissionPromptCoordinator.consumeFreshRegistrationRequest(),
+              !permissionService.isGranted else { return }
+        _ = permissionService.requestAccess()
+        permissionPromptCoordinator.recordLaunchRegistrationAttempt()
+        statusBarController?.refreshMenu()
+    }
+
     func handlePermissionDenied(isManualCheck: Bool = false) {
         switch permissionPromptCoordinator.decideOnPermissionDenied(isManualCheck: isManualCheck) {
         case .requestSystemPrompt:
@@ -81,11 +89,15 @@ extension AppDelegate {
     }
 
     func openPermissionSettings() {
+        if !permissionService.isGranted {
+            _ = permissionService.requestAccess()
+        }
         if !permissionService.openSystemSettings() {
             showAlert(
                 title: L10n.tr("alert.openSettingsFailed.title"),
                 message: L10n.tr("alert.openSettingsFailed.message")
             )
         }
+        statusBarController?.refreshMenu()
     }
 }

@@ -8,6 +8,17 @@ DEST_DIR="${1-/Applications}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-.build/DerivedData}"
 SOURCE_APP="$DERIVED_DATA_PATH/Build/Products/Release/PinSnap.app"
 TARGET_APP="$DEST_DIR/PinSnap.app"
+EXPECTED_BUNDLE_ID="io.github.solarisbytes.PinSnap"
+
+# Ad hoc signatures change on every build, so macOS keeps a stale Screen Recording TCC entry after upgrades. Clear it
+# outside the sandbox so the new binary can register a fresh entry when it requests access.
+app_cdhash() {
+    /usr/bin/codesign -dv --verbose=4 "$1" 2>&1 | /usr/bin/awk -F= '/^CDHash=/{print $2; exit}' || true
+}
+
+reset_screen_capture_permission() {
+    PATH="/usr/bin:/bin:/usr/sbin:/sbin" tccutil reset ScreenCapture "$EXPECTED_BUNDLE_ID" >/dev/null 2>&1 || true
+}
 
 if [[ -z "$DEST_DIR" || "$DEST_DIR" == "/" ]]; then
     echo "error: Invalid install directory: $DEST_DIR" >&2
@@ -46,6 +57,8 @@ STAGING_DIR=""
 BACKUP_DIR=""
 BACKUP_APP=""
 COMMITTED=0
+WAS_UPGRADE=0
+OLD_CDHASH=""
 
 cleanup() {
     if [[ -n "$STAGING_DIR" ]]; then
@@ -69,6 +82,8 @@ STAGE_APP="$STAGING_DIR/PinSnap.app"
 cp -R "$SOURCE_APP" "$STAGE_APP"
 
 if [[ -e "$TARGET_APP" || -L "$TARGET_APP" ]]; then
+    WAS_UPGRADE=1
+    OLD_CDHASH="$(app_cdhash "$TARGET_APP")"
     BACKUP_DIR="$(mktemp -d "$DEST_DIR/.PinSnap.app.backup.XXXXXX")"
     BACKUP_APP="$BACKUP_DIR/PinSnap.app"
     mv "$TARGET_APP" "$BACKUP_APP"
@@ -87,6 +102,13 @@ xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 if [[ -x "$LSREGISTER" ]]; then
     "$LSREGISTER" -f "$TARGET_APP" >/dev/null 2>&1 || true
+fi
+
+if [[ "$WAS_UPGRADE" == "1" ]]; then
+    NEW_CDHASH="$(app_cdhash "$TARGET_APP")"
+    if [[ -z "$OLD_CDHASH" || -z "$NEW_CDHASH" || "$OLD_CDHASH" != "$NEW_CDHASH" ]]; then
+        reset_screen_capture_permission
+    fi
 fi
 
 INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$TARGET_APP/Contents/Info.plist")"

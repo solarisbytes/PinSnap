@@ -70,6 +70,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupCaptureCallbacks()
         setupStatusBar()
         setupUpdateService()
+        if permissionPromptCoordinator.needsFreshRegistration {
+            DispatchQueue.main.async { [weak self] in
+                self?.requestFreshScreenCaptureRegistrationIfNeeded()
+            }
+        }
         delayedCaptureController.onStateChanged = { [weak self] _ in
             self?.statusBarController?.refreshMenu()
         }

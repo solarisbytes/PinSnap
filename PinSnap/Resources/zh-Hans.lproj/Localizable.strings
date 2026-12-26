@@ -249,7 +249,7 @@
 "alert.permission.tooltip" = "请在系统弹窗或系统设置中授予屏幕录制权限";
 "alert.permission.title" = "需要屏幕录制权限";
 "alert.permission.message" = "PinSnap 需要屏幕录制权限才能截取屏幕画面，不会上传任何图像内容。\n";
-"alert.permission.legacyHint" = "若已勾选或刚从旧版本升级，请先移除旧的 PinSnap 条目再重新勾选，然后点击“重启 PinSnap”。";
+"alert.permission.legacyHint" = "若已勾选或刚从旧版本升级：请先在系统设置中移除旧的 PinSnap 条目，再点击“打开系统设置”重新登记并授权，完成后点击“重启 PinSnap”。";
 "alert.openSystemSettings" = "打开系统设置";
 "alert.relaunch" = "重启 PinSnap";
 "alert.cancel" = "取消";

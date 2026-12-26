@@ -42,6 +42,19 @@ BACKUP_DIR=""
 STAGE_APP=""
 BACKUP_APP=""
 COMMITTED=0
+WAS_UPGRADE=0
+OLD_CDHASH=""
+PERMISSION_RESET=0
+
+# Ad hoc signatures change on every release, so macOS keeps a stale Screen Recording TCC entry after upgrades. Clear it
+# outside the sandbox so the new binary can register a fresh entry when it requests access.
+app_cdhash() {
+    /usr/bin/codesign -dv --verbose=4 "$1" 2>&1 | /usr/bin/awk -F= '/^CDHash=/{print $2; exit}' || true
+}
+
+reset_screen_capture_permission() {
+    PATH="/usr/bin:/bin:/usr/sbin:/sbin" tccutil reset ScreenCapture "$EXPECTED_BUNDLE_ID" >/dev/null 2>&1 || true
+}
 
 cleanup() {
     rm -rf "$WORK_DIR"
@@ -173,6 +186,8 @@ cp -R "$EXTRACTED_APP" "$STAGE_APP"
 verify_bundle "$STAGE_APP"
 
 if [[ -e "$TARGET_APP" || -L "$TARGET_APP" ]]; then
+    WAS_UPGRADE=1
+    OLD_CDHASH="$(app_cdhash "$TARGET_APP")"
     BACKUP_DIR="$(mktemp -d "$DEST_DIR/.PinSnap.app.backup.XXXXXX")"
     BACKUP_APP="$BACKUP_DIR/PinSnap.app"
 fi
@@ -199,10 +214,22 @@ if [[ -x "$LSREGISTER" ]]; then
     "$LSREGISTER" -f "$TARGET_APP" >/dev/null 2>&1 || true
 fi
 
+if [[ "$WAS_UPGRADE" == "1" ]]; then
+    NEW_CDHASH="$(app_cdhash "$TARGET_APP")"
+    if [[ -z "$OLD_CDHASH" || -z "$NEW_CDHASH" || "$OLD_CDHASH" != "$NEW_CDHASH" ]]; then
+        reset_screen_capture_permission
+        PERMISSION_RESET=1
+    fi
+fi
+
 echo "4/4 Installation complete: PinSnap $VERSION -> $TARGET_APP"
 if [[ "$NO_RESTART" != "1" ]]; then
     open "$TARGET_APP"
-    echo "Started the new version. If Screen Recording permission stopped working, remove the old entry in System Settings and grant it again."
+    if [[ "$PERMISSION_RESET" == "1" ]]; then
+        echo "Started the new version. Grant Screen Recording permission again in System Settings when prompted."
+    else
+        echo "Started the new version."
+    fi
 else
     echo "Launch command: open \"$TARGET_APP\""
 fi

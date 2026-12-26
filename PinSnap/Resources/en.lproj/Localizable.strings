@@ -249,7 +249,7 @@
 "alert.permission.tooltip" = "Grant Screen Recording permission in the system prompt or System Settings";
 "alert.permission.title" = "Screen Recording Permission Required";
 "alert.permission.message" = "PinSnap needs Screen Recording permission to capture the screen. No image content is uploaded.\n";
-"alert.permission.legacyHint" = "If it is already checked or you just upgraded, remove the old PinSnap entry, check it again, then click “Relaunch PinSnap”.";
+"alert.permission.legacyHint" = "If it is already checked or you just upgraded: remove the old PinSnap entry in System Settings, click “Open System Settings” to register and grant it again, then click “Relaunch PinSnap”.";
 "alert.openSystemSettings" = "Open System Settings";
 "alert.relaunch" = "Relaunch PinSnap";
 "alert.cancel" = "Cancel";

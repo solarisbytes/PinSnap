@@ -10,12 +10,32 @@ enum PermissionDeniedAction: Equatable {
 /// from rapid initial shortcut presses.
 final class PermissionPromptCoordinator {
     static let hasRequestedKey = "permission.hasRequestedScreenCaptureAccess"
+    static let lastBinaryIdentityKey = "permission.lastBinaryIdentity"
 
     private let defaults: UserDefaults
     private var hasRequestedThisLaunch = false
+    private(set) var needsFreshRegistration: Bool
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, binaryIdentity: String = AppBinaryIdentity.current()) {
         self.defaults = defaults
+        let previousIdentity = defaults.string(forKey: Self.lastBinaryIdentityKey)
+        let hadRequestedBefore = defaults.bool(forKey: Self.hasRequestedKey)
+        let binaryChanged = previousIdentity != binaryIdentity
+        if binaryChanged {
+            defaults.removeObject(forKey: Self.hasRequestedKey)
+        }
+        defaults.set(binaryIdentity, forKey: Self.lastBinaryIdentityKey)
+        needsFreshRegistration = binaryChanged && (previousIdentity != nil || hadRequestedBefore)
+    }
+
+    func consumeFreshRegistrationRequest() -> Bool {
+        guard needsFreshRegistration else { return false }
+        needsFreshRegistration = false
+        return true
+    }
+
+    func recordLaunchRegistrationAttempt() {
+        defaults.set(true, forKey: Self.hasRequestedKey)
     }
 
     var hasRequestedSystemAccess: Bool {

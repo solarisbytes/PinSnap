@@ -30,7 +30,10 @@ struct InstallLatestScriptTests {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = pipeScript ? ["-s", "--"] + arguments : [scriptURL.path] + arguments
-        var env = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        let defaultStub = ["BASH_FUNC_tccutil%%": "() { :; }"]
+        var env = ProcessInfo.processInfo.environment
+            .merging(defaultStub) { _, new in new }
+            .merging(environment) { _, new in new }
         if pipeScript { env["BASH_ENV"] = nil }
         process.environment = env
 

@@ -110,7 +110,7 @@ jobs:
             echo "- Clients with auto-install can click \"Download & Install\" after \"Check for Updates…\": the app verifies SHA256 and signature, requests app directory authorization if needed, then replaces and restarts."
             echo "- Upgrading from an older version to this version requires one manual install; you can also download the zip, extract it, and drag \`PinSnap.app\` into \`/Applications\`, or use the one-line script above."
             echo "- When opening the zip downloaded in a browser for the first time, if macOS says the developer cannot be verified, click \"Open Anyway\" in System Settings -> Privacy & Security."
-            echo "- If Screen Recording permission stops working, remove the old entry in System Settings -> Privacy & Security -> Screen Recording and grant it again."
+            echo "- Upgrades via Homebrew Cask or the one-line installer clear the stale Screen Recording permission entry when the ad hoc signature changes, and the new version registers again on launch; grant Screen Recording permission in System Settings -> Privacy & Security -> Screen Recording and relaunch PinSnap. For manual zip replacement or in-app updates, remove the old PinSnap entry first, then click Open System Settings in PinSnap before granting permission."
             echo
             echo "Stable clients periodically check \`releases/latest/download/update.json\` for new version notices."
           } > "$NOTES_PATH"

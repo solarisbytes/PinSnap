@@ -52,6 +52,7 @@ Conventions:
 
 - Regular scripts use `.build/DerivedData`; `dev.sh` uses `.build/DerivedData-Dev`; test results are written to `.build/TestResults.xcresult`; all are ignored by Git.
 - Local builds and tests use ad hoc signing by default (`CODE_SIGN_IDENTITY=-`, i.e. Sign to Run Locally) and do not require an Apple Developer account or certificates. Do not present Developer ID, notarization, or paid accounts as daily development prerequisites.
+- Ad hoc signatures change on every build, so macOS TCC keeps a stale Screen Recording entry after upgrades. `install.sh`, `install-latest.sh`, and the generated Homebrew Cask compare the old/new cdhash and clear the entry only when the binary changed (`tccutil reset ScreenCapture io.github.solarisbytes.PinSnap`); the app resets its local request flag when its binary identity changes and registers again on launch. The App Sandbox blocks `tccutil`, so in-app updates still fall back to the manual remove-and-re-grant guidance.
 - Use `xcrun xcresulttool` to inspect `.xcresult` summaries; on failure, diagnose from the full `xcodebuild` output and result bundle rather than only the last few error lines.
 
 ## Coding Conventions

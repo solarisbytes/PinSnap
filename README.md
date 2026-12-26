@@ -55,7 +55,7 @@ make install INSTALL_DIR=~/Applications # install and launch in a user directory
 >   ```
 >
 >   *(If installed elsewhere, replace the path, e.g., `~/Applications/PinSnap.app`.)*
-> - **Screen Recording permission:** If permission stops working after an update or rebuild, remove the old entry in **System Settings → Privacy & Security → Screen Recording** and re-grant it.
+> - **Screen Recording permission:** Because builds are ad hoc signed, the code signature changes on every update and macOS treats the new version as a different app. Homebrew Cask and the one-line installer clear the stale Screen Recording entry when the binary changes during upgrades, and the new version registers itself again on launch; grant Screen Recording permission in **System Settings → Privacy & Security → Screen Recording** and relaunch PinSnap. For manual zip replacement or in-app updates, remove the old PinSnap entry first, then click **Open System Settings** in PinSnap so it re-registers before you grant permission.
 
 To uninstall, delete `PinSnap.app` or run:
 

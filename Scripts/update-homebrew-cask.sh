@@ -6,6 +6,7 @@ set -euo pipefail
 MANIFEST_PATH="${1:-}"
 OUTPUT_PATH="${2:-}"
 REPOSITORY_SLUG="${3:-${REPOSITORY_SLUG:-solarisbytes/PinSnap}}"
+PLUTIL="/usr/bin/plutil"
 
 if [[ -z "$MANIFEST_PATH" || -z "$OUTPUT_PATH" ]]; then
     echo "error: Usage: Scripts/update-homebrew-cask.sh <update.json path> <output pinsnap.rb path> [owner/repo]" >&2
@@ -17,76 +18,113 @@ if [[ ! -f "$MANIFEST_PATH" ]]; then
     exit 1
 fi
 
-python3 - "$MANIFEST_PATH" "$OUTPUT_PATH" "$REPOSITORY_SLUG" <<'PY'
-import json
-import re
-import sys
-from pathlib import Path
+if [[ ! "$REPOSITORY_SLUG" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+    echo "error: Invalid repository slug: $REPOSITORY_SLUG" >&2
+    exit 1
+fi
 
-manifest_path = Path(sys.argv[1])
-output_path = Path(sys.argv[2])
-repository_slug = sys.argv[3]
-
-if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository_slug):
-    raise SystemExit(f"error: Invalid repository slug: {repository_slug}")
-
-data = json.loads(manifest_path.read_text(encoding="utf-8"))
-version = str(data.get("version", "")).strip()
-sha256 = str(data.get("sha256", "")).strip().lower()
-min_os = str(data.get("minimumSystemVersion", "14.0")).strip()
-download_url = str(data.get("downloadURL", "")).strip()
-
-if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-    raise SystemExit(f"error: Only stable semantic versions (X.Y.Z) are supported; current version: {version!r}")
-
-if not re.fullmatch(r"[0-9a-f]{64}", sha256):
-    raise SystemExit(f"error: Invalid sha256: {sha256!r}")
-
-expected_url = f"https://github.com/{repository_slug}/releases/download/v{version}/PinSnap-{version}.zip"
-if download_url != expected_url:
-    raise SystemExit(f"error: downloadURL ({download_url!r}) does not match expected ({expected_url!r})")
-
-macos_symbols = {
-    "13": ":ventura",
-    "14": ":sonoma",
-    "15": ":sequoia",
-    "26": ":tahoe",
+read_manifest_string() {
+    local key="$1"
+    "$PLUTIL" -extract "$key" raw -o - "$MANIFEST_PATH" 2>/dev/null || true
 }
-major_os = min_os.split(".", 1)[0]
-if major_os not in macos_symbols:
-    raise SystemExit(f"error: Unmapped minimumSystemVersion: {min_os!r}")
-macos_symbol = macos_symbols[major_os]
 
-cask_content = f'''cask "pinsnap" do
-  version "{version}"
-  sha256 "{sha256}"
+VERSION="$(read_manifest_string version)"
+SHA256="$(read_manifest_string sha256 | tr '[:upper:]' '[:lower:]')"
+MIN_OS="$(read_manifest_string minimumSystemVersion)"
+MIN_OS="${MIN_OS:-14.0}"
+DOWNLOAD_URL="$(read_manifest_string downloadURL)"
 
-  url "https://github.com/{repository_slug}/releases/download/v#{{version}}/PinSnap-#{{version}}.zip"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "error: Only stable semantic versions (X.Y.Z) are supported; current version: $VERSION" >&2
+    exit 1
+fi
+
+if [[ ! "$SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "error: Invalid sha256: $SHA256" >&2
+    exit 1
+fi
+
+EXPECTED_URL="https://github.com/$REPOSITORY_SLUG/releases/download/v$VERSION/PinSnap-$VERSION.zip"
+if [[ "$DOWNLOAD_URL" != "$EXPECTED_URL" ]]; then
+    echo "error: downloadURL ($DOWNLOAD_URL) does not match expected ($EXPECTED_URL)" >&2
+    exit 1
+fi
+
+case "${MIN_OS%%.*}" in
+    13) MACOS_SYMBOL=":ventura" ;;
+    14) MACOS_SYMBOL=":sonoma" ;;
+    15) MACOS_SYMBOL=":sequoia" ;;
+    26) MACOS_SYMBOL=":tahoe" ;;
+    *)
+        echo "error: Unmapped minimumSystemVersion: $MIN_OS" >&2
+        exit 1
+        ;;
+esac
+
+mkdir -p "$(dirname "$OUTPUT_PATH")"
+cat > "$OUTPUT_PATH" <<EOF
+cask "pinsnap" do
+  version "$VERSION"
+  sha256 "$SHA256"
+
+  url "https://github.com/$REPOSITORY_SLUG/releases/download/v#{version}/PinSnap-#{version}.zip"
   name "PinSnap"
   desc "Lightweight native macOS screenshot and pinning tool"
-  homepage "https://github.com/{repository_slug}"
+  homepage "https://github.com/$REPOSITORY_SLUG"
 
   livecheck do
     url :url
     strategy :github_latest
   end
 
-  depends_on macos: {macos_symbol}
+  depends_on macos: $MACOS_SYMBOL
 
   app "PinSnap.app"
 
   uninstall quit: "io.github.solarisbytes.PinSnap"
+
+  preflight do
+    installed = appdir/"PinSnap.app"
+    if installed.directory?
+      result = system_command("/usr/bin/codesign",
+                              args: ["-dv", "--verbose=4", installed],
+                              must_succeed: false, print_stderr: false)
+      cdhash = (result.stdout + result.stderr)[/^CDHash=(.+)$/, 1].to_s.strip
+      (staged_path/".pinsnap-old-cdhash").write(cdhash) unless cdhash.empty?
+    end
+  end
+
+  postflight do
+    old_hash_path = staged_path/".pinsnap-old-cdhash"
+    if old_hash_path.file?
+      old_hash = old_hash_path.read.strip
+      old_hash_path.delete
+      installed = appdir/"PinSnap.app"
+      result = system_command("/usr/bin/codesign",
+                              args: ["-dv", "--verbose=4", installed],
+                              must_succeed: false, print_stderr: false)
+      new_hash = (result.stdout + result.stderr)[/^CDHash=(.+)$/, 1].to_s.strip
+      if !new_hash.empty? && new_hash != old_hash
+        system_command("/usr/bin/tccutil",
+                       args: ["reset", "ScreenCapture", "io.github.solarisbytes.PinSnap"],
+                       must_succeed: false, print_stderr: false)
+      end
+    end
+  end
 
   caveats <<~EOS
     PinSnap is currently ad hoc signed and not notarized.
     If macOS blocks the first launch, run:
       xattr -dr com.apple.quarantine "/Applications/PinSnap.app"
     or right-click PinSnap.app and choose Open.
+    Because ad hoc signatures change on every release, upgrades clear the stale
+    Screen Recording permission entry. After launching the new version, PinSnap
+    registers again; grant Screen Recording permission in System Settings and
+    relaunch PinSnap. If it still fails, remove the old PinSnap entry in System
+    Settings -> Privacy & Security -> Screen Recording, then open System Settings
+    from PinSnap's permission alert and grant it again.
   EOS
 end
-'''
+EOF
 
-output_path.parent.mkdir(parents=True, exist_ok=True)
-output_path.write_text(cask_content, encoding="utf-8")
-print(f"Generated Homebrew Cask: {output_path} (version={version})")
-PY
+echo "Generated Homebrew Cask: $OUTPUT_PATH (version=$VERSION)"
