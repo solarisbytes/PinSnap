@@ -196,6 +196,7 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
     func cleanup() {
         commitPendingOpacityChangeIfNeeded()
         removeActiveTextField()
+        toolbarView.cleanup()
         detachColorPanelIfOwned()
         selectedAnnotationID = nil
         history.reset()

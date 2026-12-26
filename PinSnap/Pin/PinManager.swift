@@ -45,6 +45,7 @@ final class PinManager: PinWindowActionDelegate {
     @objc
     private func handleScreenParametersDidChange() {
         clampAllPinsToVisibleScreens()
+        activeAnnotationSession?.toolbarPanel.toolbarView.dismissTransientUI()
         activeAnnotationSession?.repositionToolbar()
     }
 

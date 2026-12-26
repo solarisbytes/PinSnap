@@ -10,7 +10,15 @@ enum ToolbarMode: Equatable, Sendable {
 @MainActor
 final class ToolbarView: NSView {
     let mode: ToolbarMode
-    var selectedTool: AnnotationTool = .select { didSet { updateControlStates() } }
+    var selectedTool: AnnotationTool = .select {
+        didSet {
+            if let group = ToolbarToolGroup.group(containing: selectedTool) {
+                lastToolByGroup[group] = selectedTool
+            }
+            updateControlStates()
+        }
+    }
+
     var inspectedAnnotationTool: AnnotationTool? { didSet { updateControlStates() } }
     var selectedColor: SRGBColor = .red { didSet { updateControlStates() } }
     var selectedLineWidth: CGFloat = 4 { didSet { updateControlStates() } }
@@ -28,7 +36,7 @@ final class ToolbarView: NSView {
     var selectedSizeUnit: SizeDisplayUnit = .px { didSet { updateControlStates() } }
     var canUndo = false { didSet { undoButton.isEnabled = canUndo } }
     var canRedo = false { didSet { redoButton.isEnabled = canRedo } }
-    var isExportStyleEnabled = false { didSet { updateExportStyleButton() } }
+    var isExportStyleEnabled = false { didSet { updateControlStates() } }
 
     var onSelectTool: ((AnnotationTool) -> Void)?
     var onSelectColor: ((SRGBColor) -> Void)?
@@ -43,7 +51,7 @@ final class ToolbarView: NSView {
     var onSelectMagnifierShape: ((MagnifierShape) -> Void)?
     var onSelectMagnifierFactor: ((CGFloat) -> Void)?
     var onToggleMagnifierConnector: (() -> Void)?
-    var onCycleAspectRatio: (() -> Void)?
+    var onSelectAspectRatio: ((SelectionAspectRatio) -> Void)?
     var onToggleSizeUnit: (() -> Void)?
     var onEditExactSize: (() -> Void)?
     var onUndo: (() -> Void)?
@@ -61,22 +69,28 @@ final class ToolbarView: NSView {
     weak static var activeColorPanelOwner: ToolbarView?
     static var savedColorPanelLevel: NSWindow.Level?
     static var savedColorPanelCollectionBehavior: NSWindow.CollectionBehavior?
+
     let stackView = NSStackView()
     let optionsStack = NSStackView()
     let paletteStack = NSStackView()
-    var toolButtons: [AnnotationTool: NSButton] = [:]
+    let tooltipController = ToolbarTooltipController()
+
+    var directToolButtons: [AnnotationTool: ToolbarIconButton] = [:]
+    var groupToolButtons: [ToolbarToolGroup: ToolbarIconButton] = [:]
+    var lastToolByGroup: [ToolbarToolGroup: AnnotationTool] = Dictionary(
+        uniqueKeysWithValues: ToolbarToolGroup.allCases.map { ($0, $0.defaultTool) }
+    )
+    var displayedGroupState: [ToolbarToolGroup: (tool: AnnotationTool, containsSelected: Bool)] = [:]
     var colorButtons: [(color: SRGBColor, button: NSButton)] = []
-    let undoButton = NSButton()
-    let redoButton = NSButton()
-    let exportStyleButton = NSButton()
-    let aspectRatioButton = NSButton()
-    let sizeUnitButton = NSButton()
-    let exactSizeButton = NSButton()
+
+    let undoButton = ToolbarIconButton()
+    let redoButton = ToolbarIconButton()
+    let moreButton = ToolbarIconButton()
     let widthSegment = NSSegmentedControl()
     let lineStyleSegment = NSSegmentedControl()
     let arrowStyleSegment = NSSegmentedControl()
     let fillModeSegment = NSSegmentedControl()
-    let resetStyleButton = NSButton()
+    let resetStyleButton = ToolbarIconButton()
     let fontSegment = NSSegmentedControl()
     let textBackgroundButton = NSButton()
     let textStrokeButton = NSButton()
@@ -84,7 +98,7 @@ final class ToolbarView: NSView {
     let magnifierFactorSegment = NSSegmentedControl()
     let magnifierConnectorButton = NSButton()
     let opacityLabel = NSTextField(labelWithString: "100%")
-    let customColorButton = NSButton()
+    let customColorButton = ToolbarIconButton()
 
     let basePalette: [SRGBColor] = [.red, .orange, .yellow, .green, .blue, .white, .black]
     var customPalette: [SRGBColor] = []
@@ -92,12 +106,13 @@ final class ToolbarView: NSView {
     let lineWidths: [CGFloat] = [2, 4, 7]
     let fontSizes: [CGFloat] = [14, 18, 26]
     let magnifierFactors: [CGFloat] = [2.0, 3.0, 4.0]
+    var trackedButtons: [ToolbarIconButton] = []
 
     init(frame frameRect: NSRect, mode: ToolbarMode = .capture) {
         self.mode = mode
         let initialSize = frameRect.width >= 1 && frameRect.height >= 1
             ? frameRect.size
-            : CGSize(width: 800, height: 60)
+            : CGSize(width: 560, height: 60)
         super.init(frame: CGRect(origin: frameRect.origin, size: initialSize))
         loadCustomPalette()
         setupUI()
@@ -113,18 +128,48 @@ final class ToolbarView: NSView {
         nil
     }
 
-    private struct ToolSpec {
-        let tool: AnnotationTool
-        let symbol: String
-        let tooltip: String
+    override func viewDidHide() {
+        super.viewDidHide()
+        dismissTransientUI()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            dismissTransientUI()
+        }
+    }
+
+    func cleanup() {
+        resetHoverStates()
+        tooltipController.cleanup()
+    }
+
+    func dismissTransientUI() {
+        tooltipController.hide()
+        resetHoverStates()
+    }
+
+    private func resetHoverStates() {
+        for button in trackedButtons {
+            button.resetHoverState()
+        }
+    }
+}
+
+extension ToolbarView {
+    private enum ToolSlot {
+        case direct(AnnotationTool)
+        case group(ToolbarToolGroup)
     }
 
     private func setupUI() {
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = 9
         layer?.backgroundColor = NSColor(white: 0.14, alpha: 0.94).cgColor
         layer?.borderWidth = 1
         layer?.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
+        layer?.masksToBounds = false
 
         let root = NSStackView()
         root.orientation = .vertical
@@ -146,44 +191,70 @@ final class ToolbarView: NSView {
     private func setupToolRow(in root: NSStackView) {
         stackView.orientation = .horizontal
         stackView.alignment = .centerY
-        stackView.spacing = 2
+        stackView.spacing = 3
         root.addArrangedSubview(stackView)
 
-        let toolSpecs: [ToolSpec] = [
-            .init(tool: .select, symbol: "cursorarrow", tooltip: L10n.tr("toolbar.tool.select")),
-            .init(tool: .rectangle, symbol: "rectangle", tooltip: L10n.tr("toolbar.tool.rectangle")),
-            .init(
-                tool: .roundedRectangle,
-                symbol: "rectangle.roundedtop",
-                tooltip: L10n.tr("toolbar.tool.roundedRectangle")
-            ),
-            .init(tool: .ellipse, symbol: "circle", tooltip: L10n.tr("toolbar.tool.ellipse")),
-            .init(tool: .line, symbol: "line.diagonal", tooltip: L10n.tr("toolbar.tool.line")),
-            .init(tool: .arrow, symbol: "arrow.up.right", tooltip: L10n.tr("toolbar.tool.arrow")),
-            .init(tool: .freehand, symbol: "pencil", tooltip: L10n.tr("toolbar.tool.freehand")),
-            .init(tool: .highlighter, symbol: "highlighter", tooltip: L10n.tr("toolbar.tool.highlighter")),
-            .init(tool: .text, symbol: "textformat", tooltip: L10n.tr("toolbar.tool.text")),
-            .init(tool: .stepCounter, symbol: "1.circle", tooltip: L10n.tr("toolbar.tool.stepCounter")),
-            .init(tool: .magnifier, symbol: "magnifyingglass.circle", tooltip: L10n.tr("toolbar.tool.magnifier")),
-            .init(tool: .mosaic, symbol: "checkerboard.rectangle", tooltip: L10n.tr("toolbar.tool.mosaic")),
-            .init(tool: .blur, symbol: "aqi.medium", tooltip: L10n.tr("toolbar.tool.blur")),
-            .init(tool: .eraser, symbol: "eraser", tooltip: L10n.tr("toolbar.tool.eraser"))
+        let slots: [ToolSlot] = [
+            .direct(.select),
+            .group(.shape),
+            .direct(.arrow),
+            .group(.brush),
+            .direct(.text),
+            .group(.privacy),
+            .group(.extras),
+            .direct(.eraser)
         ]
-        for spec in toolSpecs {
-            let button = makeIconButton(symbol: spec.symbol, tooltip: spec.tooltip)
-            button.tag = AnnotationTool.allCases.firstIndex(of: spec.tool) ?? 0
-            button.target = self
-            button.action = #selector(toolButtonClicked(_:))
-            toolButtons[spec.tool] = button
-            stackView.addArrangedSubview(button)
+
+        for slot in slots {
+            switch slot {
+            case let .direct(tool):
+                let button = makeIconButton(
+                    image: ToolbarIconLibrary.icon(
+                        for: tool,
+                        accessibilityDescription: ToolbarIconLibrary.tooltip(for: tool)
+                    ),
+                    tooltip: ToolbarIconLibrary.tooltip(for: tool)
+                )
+                button.tag = AnnotationTool.allCases.firstIndex(of: tool) ?? 0
+                button.target = self
+                button.action = #selector(toolButtonClicked(_:))
+                directToolButtons[tool] = button
+                stackView.addArrangedSubview(button)
+            case let .group(group):
+                let button = makeGroupButton(for: group)
+                groupToolButtons[group] = button
+                stackView.addArrangedSubview(button)
+            }
         }
+
         stackView.addArrangedSubview(makeSeparator())
-        addHistoryAndSizeButtons()
+        addHistoryButtons()
         stackView.addArrangedSubview(makeSeparator())
         addActionButtons()
     }
 
-    private func addHistoryAndSizeButtons() {
+    private func makeGroupButton(for group: ToolbarToolGroup) -> ToolbarIconButton {
+        let initialTool = lastToolByGroup[group] ?? group.defaultTool
+        let tooltip = ToolbarIconLibrary.groupTooltip(for: group, activeTool: initialTool)
+        let button = makeIconButton(
+            image: ToolbarIconLibrary.icon(for: initialTool, accessibilityDescription: tooltip),
+            tooltip: tooltip,
+            width: 30
+        )
+        button.showsDropdownIndicator = true
+        button.tag = ToolbarToolGroup.allCases.firstIndex(of: group) ?? 0
+        button.target = self
+        button.action = #selector(groupButtonClicked(_:))
+        button.onRightClick = { [weak self, group] anchor in
+            self?.showGroupMenu(for: group, relativeTo: anchor)
+        }
+        button.onDropdownBadgeClick = { [weak self, group] anchor in
+            self?.showGroupMenu(for: group, relativeTo: anchor)
+        }
+        return button
+    }
+
+    private func addHistoryButtons() {
         configureIconButton(undoButton, symbol: "arrow.uturn.backward", tooltip: L10n.tr("toolbar.undo"))
         undoButton.target = self
         undoButton.action = #selector(undoClicked)
@@ -195,28 +266,6 @@ final class ToolbarView: NSView {
         redoButton.action = #selector(redoClicked)
         redoButton.isEnabled = false
         stackView.addArrangedSubview(redoButton)
-
-        guard mode == .capture else { return }
-        stackView.addArrangedSubview(makeSeparator())
-
-        configureTextActionButton(
-            aspectRatioButton,
-            title: L10n.tr("toolbar.aspect.free"),
-            tooltip: L10n.tr("toolbar.aspect.tooltip")
-        )
-        aspectRatioButton.target = self
-        aspectRatioButton.action = #selector(aspectRatioClicked)
-        stackView.addArrangedSubview(aspectRatioButton)
-
-        configureTextActionButton(sizeUnitButton, title: "px", tooltip: L10n.tr("toolbar.sizeUnit.tooltip"))
-        sizeUnitButton.target = self
-        sizeUnitButton.action = #selector(sizeUnitClicked)
-        stackView.addArrangedSubview(sizeUnitButton)
-
-        configureIconButton(exactSizeButton, symbol: "ruler", tooltip: L10n.tr("toolbar.exactSize.tooltip"))
-        exactSizeButton.target = self
-        exactSizeButton.action = #selector(exactSizeClicked)
-        stackView.addArrangedSubview(exactSizeButton)
     }
 
     private func addActionButtons() {
@@ -227,23 +276,14 @@ final class ToolbarView: NSView {
                 action: #selector(ocrClicked)
             )
             addActionIcon(
-                symbol: "qrcode.viewfinder",
-                tooltip: L10n.tr("toolbar.barcode.tooltip"),
-                action: #selector(barcodeClicked)
-            )
-            configureIconButton(
-                exportStyleButton,
-                symbol: "square.on.square.dashed",
-                tooltip: L10n.tr("toolbar.exportStyle.tooltip")
-            )
-            exportStyleButton.target = self
-            exportStyleButton.action = #selector(exportStyleClicked)
-            stackView.addArrangedSubview(exportStyleButton)
-            addActionIcon(
-                symbol: "rectangle.expand.vertical",
+                symbol: "arrow.up.and.down.square",
                 tooltip: L10n.tr("toolbar.scrollCapture.tooltip"),
                 action: #selector(scrollCaptureClicked)
             )
+            configureIconButton(moreButton, symbol: "ellipsis", tooltip: L10n.tr("toolbar.more.tooltip"))
+            moreButton.target = self
+            moreButton.action = #selector(moreButtonClicked(_:))
+            stackView.addArrangedSubview(moreButton)
             addActionIcon(
                 symbol: "square.and.arrow.down",
                 tooltip: L10n.tr("toolbar.save.tooltip"),
@@ -251,60 +291,91 @@ final class ToolbarView: NSView {
             )
             addActionIcon(symbol: "pin.fill", tooltip: L10n.tr("toolbar.pin.tooltip"), action: #selector(pinClicked))
         }
-        let cancelTip = mode == .pinAnnotation
-            ? L10n.tr("toolbar.cancelAnnotation")
-            : L10n.tr("toolbar.cancel")
-        let doneTip = mode == .pinAnnotation
-            ? L10n.tr("toolbar.doneAnnotation")
-            : L10n.tr("toolbar.done")
+        let cancelTip = mode == .pinAnnotation ? L10n.tr("toolbar.cancelAnnotation") : L10n.tr("toolbar.cancel")
+        let doneTip = mode == .pinAnnotation ? L10n.tr("toolbar.doneAnnotation") : L10n.tr("toolbar.done")
         addActionIcon(symbol: "xmark", tooltip: cancelTip, action: #selector(cancelClicked))
-        let doneBtn = makeIconButton(symbol: "checkmark", tooltip: doneTip)
-        doneBtn.contentTintColor = .systemGreen
-        doneBtn.target = self
-        doneBtn.action = #selector(doneClicked)
-        stackView.addArrangedSubview(doneBtn)
+        let doneButton = makeIconButton(
+            image: ToolbarIconLibrary.symbolImage("checkmark", accessibilityDescription: doneTip),
+            tooltip: doneTip
+        )
+        doneButton.normalTintColor = .systemGreen
+        doneButton.target = self
+        doneButton.action = #selector(doneClicked)
+        stackView.addArrangedSubview(doneButton)
     }
 
     private func addActionIcon(symbol: String, tooltip: String, action: Selector) {
-        let btn = makeIconButton(symbol: symbol, tooltip: tooltip)
-        btn.target = self
-        btn.action = action
-        stackView.addArrangedSubview(btn)
+        let button = makeIconButton(
+            image: ToolbarIconLibrary.symbolImage(symbol, accessibilityDescription: tooltip),
+            tooltip: tooltip
+        )
+        button.target = self
+        button.action = action
+        stackView.addArrangedSubview(button)
     }
 
-    private func makeIconButton(symbol: String, tooltip: String) -> NSButton {
-        let button = NSButton()
-        configureIconButton(button, symbol: symbol, tooltip: tooltip)
+    func makeIconButton(
+        image: NSImage?,
+        tooltip: String,
+        width: CGFloat = 28,
+        height: CGFloat = 26
+    ) -> ToolbarIconButton {
+        let button = ToolbarIconButton()
+        configureIconButton(button, image: image, tooltip: tooltip, width: width, height: height)
         return button
     }
 
-    private func configureIconButton(_ button: NSButton, symbol: String, tooltip: String) {
-        button.bezelStyle = .regularSquare
-        button.isBordered = false
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 5
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip)
-        button.imagePosition = .imageOnly
-        button.contentTintColor = .white
-        button.toolTip = tooltip
-        button.setAccessibilityLabel(tooltip)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 28),
-            button.heightAnchor.constraint(equalToConstant: 26)
-        ])
+    func configureIconButton(
+        _ button: ToolbarIconButton,
+        symbol: String,
+        tooltip: String,
+        width: CGFloat = 28,
+        height: CGFloat = 26
+    ) {
+        configureIconButton(
+            button,
+            image: ToolbarIconLibrary.symbolImage(symbol, accessibilityDescription: tooltip),
+            tooltip: tooltip,
+            width: width,
+            height: height
+        )
     }
 
-    private func makeSeparator() -> NSView {
-        let view = NSView()
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor(white: 1, alpha: 0.22).cgColor
-        view.translatesAutoresizingMaskIntoConstraints = false
+    private var isOwnColorPanelVisible: Bool {
+        Self.activeColorPanelOwner === self
+            && NSColorPanel.sharedColorPanelExists
+            && NSColorPanel.shared.isVisible
+    }
+
+    private func configureIconButton(
+        _ button: ToolbarIconButton,
+        image: NSImage?,
+        tooltip: String,
+        width: CGFloat,
+        height: CGFloat
+    ) {
+        button.image = image
+        button.tooltipText = tooltip
+        button.normalTintColor = .white
+        button.onHoverChanged = { [weak self] hoveredButton, isHovered in
+            guard let self else { return }
+            if !isHovered {
+                tooltipController.hide(for: hoveredButton)
+            } else if isOwnColorPanelVisible {
+                tooltipController.hide()
+            } else {
+                tooltipController.scheduleShow(text: hoveredButton.tooltipText, for: hoveredButton)
+            }
+        }
+        button.onInteractionStart = { [weak self] in
+            self?.tooltipController.hide()
+        }
+        button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            view.widthAnchor.constraint(equalToConstant: 1),
-            view.heightAnchor.constraint(equalToConstant: 18)
+            button.widthAnchor.constraint(equalToConstant: width),
+            button.heightAnchor.constraint(equalToConstant: height)
         ])
-        return view
+        trackedButtons.append(button)
     }
 
     static func preferredFrame(

@@ -18,6 +18,7 @@ extension CaptureManager {
         barcodeTask?.cancel()
         barcodeTask = nil
         session.isSaveInProgress = true
+        session.selectionView.toolbarView.dismissTransientUI()
         for window in session.overlayWindows {
             window.level = .normal
             window.orderOut(nil)

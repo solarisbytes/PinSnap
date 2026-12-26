@@ -23,42 +23,29 @@ extension ToolbarView {
         opacityLabel.toolTip = L10n.tr("toolbar.opacity.tooltip")
         optionsStack.addArrangedSubview(opacityLabel)
 
-        resetStyleButton.bezelStyle = .regularSquare
-        resetStyleButton.isBordered = false
-        resetStyleButton.image = NSImage(
-            systemSymbolName: "arrow.counterclockwise",
-            accessibilityDescription: L10n.tr("toolbar.resetStyle.tooltip")
+        configureIconButton(
+            resetStyleButton,
+            symbol: "arrow.counterclockwise",
+            tooltip: L10n.tr("toolbar.resetStyle.tooltip"),
+            width: 22,
+            height: 22
         )
-        resetStyleButton.imagePosition = .imageOnly
-        resetStyleButton.contentTintColor = NSColor(white: 0.85, alpha: 1)
-        resetStyleButton.toolTip = L10n.tr("toolbar.resetStyle.tooltip")
+        resetStyleButton.normalTintColor = NSColor(white: 0.85, alpha: 1)
         resetStyleButton.target = self
         resetStyleButton.action = #selector(resetStylesClicked)
-        resetStyleButton.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            resetStyleButton.widthAnchor.constraint(equalToConstant: 20),
-            resetStyleButton.heightAnchor.constraint(equalToConstant: 20)
-        ])
         optionsStack.addArrangedSubview(resetStyleButton)
     }
 
     private func setupCustomColorButton() {
-        customColorButton.bezelStyle = .regularSquare
-        customColorButton.isBordered = false
-        customColorButton.image = NSImage(
-            systemSymbolName: "plus.circle",
-            accessibilityDescription: L10n.tr("toolbar.customColor.add")
+        configureIconButton(
+            customColorButton,
+            symbol: "plus.circle",
+            tooltip: L10n.tr("toolbar.customColor.addTooltip"),
+            width: 22,
+            height: 22
         )
-        customColorButton.imagePosition = .imageOnly
-        customColorButton.contentTintColor = .white
-        customColorButton.toolTip = L10n.tr("toolbar.customColor.addTooltip")
         customColorButton.target = self
         customColorButton.action = #selector(customColorClicked)
-        customColorButton.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            customColorButton.widthAnchor.constraint(equalToConstant: 20),
-            customColorButton.heightAnchor.constraint(equalToConstant: 20)
-        ])
         optionsStack.addArrangedSubview(customColorButton)
     }
 
@@ -191,13 +178,25 @@ extension ToolbarView {
     }
 
     func updateControlStates() {
-        for (tool, button) in toolButtons {
-            setToggleHighlight(button, active: tool == selectedTool)
+        for (tool, button) in directToolButtons {
+            button.isActiveHighlight = (tool == selectedTool)
         }
+        for (group, button) in groupToolButtons {
+            let containsSelected = group.contains(selectedTool)
+            let displayTool = containsSelected ? selectedTool : (lastToolByGroup[group] ?? group.defaultTool)
+            button.isActiveHighlight = containsSelected
+            let nextState = (tool: displayTool, containsSelected: containsSelected)
+            if let prev = displayedGroupState[group], prev == nextState { continue }
+            displayedGroupState[group] = nextState
+            let tooltip = ToolbarIconLibrary.groupTooltip(for: group, activeTool: displayTool)
+            button.image = ToolbarIconLibrary.icon(for: displayTool, accessibilityDescription: tooltip)
+            button.tooltipText = tooltip
+        }
+        moreButton.showsStatusDot = (selectedAspectRatio != .free || isExportStyleEnabled)
+
         let styleTool = (selectedTool == .select ? inspectedAnnotationTool : selectedTool) ?? selectedTool
         updateOptionVisibility(for: styleTool)
         syncOptionValues()
-        updateExportStyleButton()
         invalidateIntrinsicContentSize()
     }
 
@@ -249,9 +248,6 @@ extension ToolbarView {
         }
         setToggleHighlight(magnifierConnectorButton, active: isMagnifierConnectorEnabled)
         opacityLabel.stringValue = "\(Int((min(max(selectedOpacity, 0.1), 1.0) * 100).rounded()))%"
-        aspectRatioButton.title = selectedAspectRatio.displayTitle
-        setToggleHighlight(aspectRatioButton, active: selectedAspectRatio != .free)
-        sizeUnitButton.title = selectedSizeUnit.rawValue
     }
 
     func setToggleHighlight(_ button: NSButton, active: Bool) {
@@ -271,6 +267,18 @@ extension ToolbarView {
         UserDefaults.standard.set(customPalette.map(\.hexString), forKey: Self.customPaletteDefaultsKey)
     }
 
+    func makeSeparator() -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor(white: 1, alpha: 0.22).cgColor
+        view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            view.widthAnchor.constraint(equalToConstant: 1),
+            view.heightAnchor.constraint(equalToConstant: 18)
+        ])
+        return view
+    }
+
     func configureTextActionButton(_ button: NSButton, title: String, tooltip: String) {
         button.bezelStyle = .regularSquare
         button.isBordered = false
@@ -286,9 +294,5 @@ extension ToolbarView {
             button.heightAnchor.constraint(equalToConstant: 22),
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34)
         ])
-    }
-
-    func updateExportStyleButton() {
-        setToggleHighlight(exportStyleButton, active: isExportStyleEnabled)
     }
 }

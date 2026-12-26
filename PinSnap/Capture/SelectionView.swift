@@ -260,6 +260,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         selectedAnnotationID = nil
         history.reset()
         hoveredSnapRect = nil
+        toolbarView.cleanup()
         detachColorPanelIfOwned()
     }
 

@@ -105,7 +105,7 @@ extension SelectionView {
         toolbarView.onSelectMagnifierShape = { [weak self] shape in self?.applyMagnifierShapeChange(shape) }
         toolbarView.onSelectMagnifierFactor = { [weak self] factor in self?.applyMagnifierFactorChange(factor) }
         toolbarView.onToggleMagnifierConnector = { [weak self] in self?.toggleMagnifierConnector() }
-        toolbarView.onCycleAspectRatio = { [weak self] in self?.cycleAspectRatio() }
+        toolbarView.onSelectAspectRatio = { [weak self] ratio in self?.setAspectRatio(ratio) }
         toolbarView.onToggleSizeUnit = { [weak self] in self?.toggleSizeUnit() }
         toolbarView.onEditExactSize = { [weak self] in self?.beginExactSizeInput() }
         toolbarView.onUndo = { [weak self] in self?.performUndo() }
@@ -242,10 +242,8 @@ extension SelectionView {
         }
     }
 
-    func cycleAspectRatio() {
-        let all = SelectionAspectRatio.allCases
-        let currentIndex = all.firstIndex(of: aspectRatio) ?? 0
-        aspectRatio = all[(currentIndex + 1) % all.count]
+    func setAspectRatio(_ newRatio: SelectionAspectRatio) {
+        aspectRatio = newRatio
         toolbarView.selectedAspectRatio = aspectRatio
         showHint(L10n.format("selection.hint.aspectRatio", aspectRatio.displayTitle), duration: 1.0)
     }

@@ -53,6 +53,7 @@ final class PinAnnotationSession {
     }
 
     func repositionToolbar() {
+        toolbarPanel.toolbarView.tooltipController.hide()
         let visibleFrame = item.window.screen?.visibleFrame
             ?? NSScreen.main?.visibleFrame
             ?? CGRect(x: 0, y: 0, width: 1440, height: 900)

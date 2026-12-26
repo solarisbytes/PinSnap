@@ -10,6 +10,137 @@ extension ToolbarView {
     }
 
     @objc
+    func groupButtonClicked(_ sender: ToolbarIconButton) {
+        let allGroups = ToolbarToolGroup.allCases
+        guard sender.tag >= 0, sender.tag < allGroups.count else { return }
+        let group = allGroups[sender.tag]
+        if group.alwaysOpensMenuOnClick || group.contains(selectedTool) {
+            showGroupMenu(for: group, relativeTo: sender)
+            return
+        }
+        let targetTool = lastToolByGroup[group] ?? group.defaultTool
+        selectedTool = targetTool
+        onSelectTool?(targetTool)
+    }
+
+    func showGroupMenu(for group: ToolbarToolGroup, relativeTo anchor: ToolbarIconButton) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for tool in group.tools {
+            let item = NSMenuItem(
+                title: ToolbarIconLibrary.menuTitle(for: tool),
+                action: #selector(groupMenuItemClicked(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.tag = AnnotationTool.allCases.firstIndex(of: tool) ?? 0
+            item.image = ToolbarIconLibrary.icon(for: tool)
+            item.state = (tool == selectedTool) ? .on : .off
+            menu.addItem(item)
+        }
+        presentMenu(menu, relativeTo: anchor)
+    }
+
+    @objc
+    private func groupMenuItemClicked(_ sender: NSMenuItem) {
+        let all = AnnotationTool.allCases
+        guard sender.tag >= 0, sender.tag < all.count else { return }
+        let tool = all[sender.tag]
+        if let group = ToolbarToolGroup.group(containing: tool) {
+            lastToolByGroup[group] = tool
+        }
+        selectedTool = tool
+        onSelectTool?(tool)
+    }
+
+    @objc
+    func moreButtonClicked(_ sender: ToolbarIconButton) {
+        presentMenu(makeMoreMenu(), relativeTo: sender)
+    }
+
+    private func presentMenu(_ menu: NSMenu, relativeTo anchor: ToolbarIconButton) {
+        tooltipController.hide()
+        anchor.resetHoverState()
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
+    }
+
+    private func makeMenuItem(
+        title: String,
+        symbol: String,
+        action: Selector?,
+        isChecked: Bool = false
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = action == nil ? nil : self
+        item.image = ToolbarIconLibrary.symbolImage(symbol)
+        item.state = isChecked ? .on : .off
+        return item
+    }
+
+    private func makeMoreMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(makeMenuItem(
+            title: L10n.tr("toolbar.menu.barcode"),
+            symbol: "qrcode.viewfinder",
+            action: #selector(barcodeClicked)
+        ))
+        menu.addItem(makeMenuItem(
+            title: L10n.tr("toolbar.menu.exportStyle"),
+            symbol: "sparkles.rectangle.stack",
+            action: #selector(exportStyleClicked),
+            isChecked: isExportStyleEnabled
+        ))
+        menu.addItem(.separator())
+
+        let ratioHeader = makeMenuItem(
+            title: L10n.tr("toolbar.menu.aspectRatio"),
+            symbol: "aspectratio",
+            action: nil
+        )
+        ratioHeader.submenu = makeAspectRatioSubmenu()
+        menu.addItem(ratioHeader)
+
+        menu.addItem(makeMenuItem(
+            title: "\(L10n.tr("toolbar.menu.sizeUnit")): \(selectedSizeUnit.rawValue) (U)",
+            symbol: "arrow.left.and.right",
+            action: #selector(sizeUnitClicked)
+        ))
+        menu.addItem(makeMenuItem(
+            title: L10n.tr("toolbar.menu.exactSize"),
+            symbol: "ruler",
+            action: #selector(exactSizeClicked)
+        ))
+        return menu
+    }
+
+    private func makeAspectRatioSubmenu() -> NSMenu {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for (index, ratio) in SelectionAspectRatio.allCases.enumerated() {
+            let item = NSMenuItem(
+                title: ratio.displayTitle,
+                action: #selector(aspectRatioItemClicked(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.tag = index
+            item.state = (ratio == selectedAspectRatio) ? .on : .off
+            submenu.addItem(item)
+        }
+        return submenu
+    }
+
+    @objc
+    func aspectRatioItemClicked(_ sender: NSMenuItem) {
+        let all = SelectionAspectRatio.allCases
+        guard sender.tag >= 0, sender.tag < all.count else { return }
+        let ratio = all[sender.tag]
+        selectedAspectRatio = ratio
+        onSelectAspectRatio?(ratio)
+    }
+
+    @objc
     func colorButtonClicked(_ sender: NSButton) {
         let allColors = basePalette + customPalette
         guard sender.tag >= 0, sender.tag < allColors.count else { return }
@@ -127,8 +258,6 @@ extension ToolbarView {
         onToggleMagnifierConnector?()
     }
 
-    @objc
-    func aspectRatioClicked() { onCycleAspectRatio?() }
     @objc
     func sizeUnitClicked() { onToggleSizeUnit?() }
     @objc
