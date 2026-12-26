@@ -7,60 +7,24 @@ extension SelectionView {
     }
 
     func applyPreferences(_ prefs: CapturePreferences) {
+        annotationState.apply(stylePreferences: prefs)
         activeColorFormat = prefs.colorFormat
-        activeColor = prefs.annotationColor
-        activeLineWidth = prefs.lineWidth
-        activeFontSize = prefs.fontSize
-        activeOpacity = prefs.opacity
-        activeHighlighterOpacity = prefs.highlighterOpacity
-        activeLineStyle = prefs.lineStyle
-        activeArrowStyle = prefs.arrowStyle
-        activeShapeFilled = prefs.shapeFilled
-        activeTextBackgroundEnabled = prefs.textBackgroundEnabled
-        activeTextStrokeEnabled = prefs.textStrokeEnabled
-        activeMagnifierShape = prefs.magnifierShape
-        activeMagnifierFactor = prefs.magnifierFactor
-        activeMagnifierConnectorEnabled = prefs.magnifierConnectorEnabled
         activeExportStyle = prefs.exportStyleEnabled ? .cardPreset : .none
         sizeUnit = prefs.sizeUnit
 
         magnifierView.colorFormat = activeColorFormat
-        toolbarView.selectedColor = activeColor
-        toolbarView.selectedLineWidth = activeLineWidth
-        toolbarView.selectedFontSize = activeFontSize
-        toolbarView.selectedOpacity = activeTool == .highlighter ? activeHighlighterOpacity : activeOpacity
-        toolbarView.selectedLineStyle = activeLineStyle
-        toolbarView.selectedArrowStyle = activeArrowStyle
-        toolbarView.isShapeFilled = activeShapeFilled
-        toolbarView.isTextBackgroundEnabled = activeTextBackgroundEnabled
-        toolbarView.isTextStrokeEnabled = activeTextStrokeEnabled
-        toolbarView.selectedMagnifierShape = activeMagnifierShape
-        toolbarView.selectedMagnifierFactor = activeMagnifierFactor
-        toolbarView.isMagnifierConnectorEnabled = activeMagnifierConnectorEnabled
+        syncSessionToolbarFromActiveState()
         toolbarView.isExportStyleEnabled = prefs.exportStyleEnabled
         toolbarView.selectedSizeUnit = sizeUnit
     }
 
     func currentPreferences() -> CapturePreferences {
         let exportStyle = replayState?.liveDraft.exportStyle ?? activeExportStyle
-        return CapturePreferences(
-            colorFormat: activeColorFormat,
-            annotationColor: activeColor,
-            lineWidth: activeLineWidth,
-            fontSize: activeFontSize,
-            opacity: activeOpacity,
-            highlighterOpacity: activeHighlighterOpacity,
-            lineStyle: activeLineStyle,
-            arrowStyle: activeArrowStyle,
-            shapeFilled: activeShapeFilled,
-            textBackgroundEnabled: activeTextBackgroundEnabled,
-            textStrokeEnabled: activeTextStrokeEnabled,
-            magnifierShape: activeMagnifierShape,
-            magnifierFactor: activeMagnifierFactor,
-            magnifierConnectorEnabled: activeMagnifierConnectorEnabled,
-            exportStyleEnabled: !exportStyle.isDefault,
-            sizeUnit: sizeUnit
-        )
+        var prefs = annotationState.merged(stylePreferences: CapturePreferences())
+        prefs.colorFormat = activeColorFormat
+        prefs.exportStyleEnabled = !exportStyle.isDefault
+        prefs.sizeUnit = sizeUnit
+        return prefs
     }
 
     func persistCurrentPreferences() {
@@ -157,71 +121,7 @@ extension SelectionView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard activeTextField == nil else {
-            super.scrollWheel(with: event)
-            return
-        }
-        let targetTool = selectedAnnotation.map { AnnotationEditing.tool(for: $0) } ?? activeTool
-        guard targetTool.usesOpacity else {
-            super.scrollWheel(with: event)
-            return
-        }
-        let rawDelta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.008 : event.scrollingDeltaY * 0.05
-        let hasDelta = abs(rawDelta) > 0.001
-        guard let selected = selectedAnnotation else {
-            guard hasDelta else { return }
-            adjustDefaultOpacity(delta: rawDelta, for: targetTool)
-            return
-        }
-        guard hasDelta || event.phase == .ended || event.phase == .cancelled else { return }
-        if opacityScrollBaseline == nil {
-            opacityScrollBaseline = history.annotations
-        }
-        if hasDelta {
-            let nextOpacity = clampedOpacity(selected.opacity + rawDelta)
-            toolbarView.selectedOpacity = nextOpacity
-            history.previewReplace(
-                id: selected.id,
-                with: AnnotationEditing.updatedStyle(selected, opacity: nextOpacity)
-            )
-            showOpacityHint(nextOpacity)
-            needsDisplay = true
-        }
-        scheduleOpacityScrollCommit(for: event)
-    }
-
-    private func adjustDefaultOpacity(delta: CGFloat, for targetTool: AnnotationTool) {
-        if targetTool == .highlighter {
-            activeHighlighterOpacity = AnnotationEditing.clampedOpacity(activeHighlighterOpacity + delta)
-            toolbarView.selectedOpacity = activeHighlighterOpacity
-            showOpacityHint(activeHighlighterOpacity)
-        } else {
-            activeOpacity = AnnotationEditing.clampedOpacity(activeOpacity + delta)
-            toolbarView.selectedOpacity = activeOpacity
-            showOpacityHint(activeOpacity)
-        }
-        persistCurrentPreferences()
-    }
-
-    private func clampedOpacity(_ value: CGFloat) -> CGFloat {
-        AnnotationEditing.clampedOpacity(value)
-    }
-
-    private func showOpacityHint(_ opacity: CGFloat) {
-        showHint(L10n.format("selection.hint.opacity", Int((opacity * 100).rounded())), duration: 0.9)
-    }
-
-    private func scheduleOpacityScrollCommit(for event: NSEvent) {
-        opacityScrollCommitWorkItem?.cancel()
-        opacityScrollCommitWorkItem = nil
-        if event.phase == .ended || event.phase == .cancelled {
-            commitPendingOpacityChangeIfNeeded()
-            return
-        }
-        let workItem = DispatchWorkItem { [weak self] in
-            self?.commitPendingOpacityChangeIfNeeded()
-        }
-        opacityScrollCommitWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: workItem)
+        if sessionHandleOpacityScrollWheel(with: event) { return }
+        super.scrollWheel(with: event)
     }
 }

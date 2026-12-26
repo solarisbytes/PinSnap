@@ -30,6 +30,40 @@ struct AnnotationToolState: Equatable, Sendable {
             baseColor: baseColor ?? color
         )
     }
+
+    mutating func apply(stylePreferences prefs: CapturePreferences) {
+        color = prefs.annotationColor
+        lineWidth = prefs.lineWidth
+        fontSize = prefs.fontSize
+        opacity = prefs.opacity
+        highlighterOpacity = prefs.highlighterOpacity
+        lineStyle = prefs.lineStyle
+        arrowStyle = prefs.arrowStyle
+        shapeFilled = prefs.shapeFilled
+        textBackgroundEnabled = prefs.textBackgroundEnabled
+        textStrokeEnabled = prefs.textStrokeEnabled
+        magnifierShape = prefs.magnifierShape
+        magnifierFactor = prefs.magnifierFactor
+        magnifierConnectorEnabled = prefs.magnifierConnectorEnabled
+    }
+
+    func merged(stylePreferences prefs: CapturePreferences) -> CapturePreferences {
+        var result = prefs
+        result.annotationColor = color
+        result.lineWidth = lineWidth
+        result.fontSize = fontSize
+        result.opacity = opacity
+        result.highlighterOpacity = highlighterOpacity
+        result.lineStyle = lineStyle
+        result.arrowStyle = arrowStyle
+        result.shapeFilled = shapeFilled
+        result.textBackgroundEnabled = textBackgroundEnabled
+        result.textStrokeEnabled = textStrokeEnabled
+        result.magnifierShape = magnifierShape
+        result.magnifierFactor = magnifierFactor
+        result.magnifierConnectorEnabled = magnifierConnectorEnabled
+        return result
+    }
 }
 
 struct AnnotationDraftInput: Sendable {

@@ -12,9 +12,6 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     private let dirNote = NSTextField(
         wrappingLabelWithString: L10n.tr("settings.save.quickSaveNote")
     )
-    private let tokenNote = NSTextField(
-        wrappingLabelWithString: L10n.tr("settings.save.templateNote")
-    )
     private let autoSaveCheckbox = NSButton(
         checkboxWithTitle: L10n.tr("settings.save.autoSaveNote"),
         target: nil,
@@ -75,36 +72,23 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     }
 
     private func buildUI() {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        let stack = SettingsFormSupport.makeFormStack(in: self)
 
         stack.addArrangedSubview(buildDirectoryRow())
         dirNote.font = .systemFont(ofSize: 11)
         dirNote.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(dirNote)
+        SettingsFormSupport.addFullWidth(dirNote, to: stack)
 
         stack.addArrangedSubview(buildFormatRow())
         stack.addArrangedSubview(buildQualityRow())
-        stack.addArrangedSubview(buildTemplateSection())
+        let templateSection = buildTemplateSection()
+        stack.addArrangedSubview(templateSection)
+        templateField.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         stack.addArrangedSubview(autoSaveCheckbox)
-
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 18),
-            dirNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            templateField.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            tokenNote.widthAnchor.constraint(equalTo: stack.widthAnchor)
-        ])
     }
 
     private func buildDirectoryRow() -> NSStackView {
-        let label = NSTextField(labelWithString: L10n.tr("settings.save.defaultDirectory"))
-        label.font = .systemFont(ofSize: 12, weight: .medium)
+        let label = UIComponentFactory.label(L10n.tr("settings.save.defaultDirectory"))
 
         directoryLabel.lineBreakMode = .byTruncatingMiddle
         directoryLabel.textColor = .secondaryLabelColor
@@ -129,22 +113,16 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     }
 
     private func buildFormatRow() -> NSStackView {
-        let label = NSTextField(labelWithString: L10n.tr("settings.save.defaultFormat"))
-        label.font = .systemFont(ofSize: 12, weight: .medium)
         for format in supportedFormats {
             formatPopUp.addItem(withTitle: format.displayTitle)
         }
         formatPopUp.target = self
         formatPopUp.action = #selector(formatChanged)
-        let row = NSStackView(views: [label, formatPopUp])
-        row.orientation = .horizontal
-        row.spacing = 8
-        return row
+        return SettingsFormSupport.popUpRow(L10n.tr("settings.save.defaultFormat"), popUp: formatPopUp)
     }
 
     private func buildQualityRow() -> NSStackView {
-        let label = NSTextField(labelWithString: L10n.tr("settings.save.quality"))
-        label.font = .systemFont(ofSize: 12, weight: .medium)
+        let label = UIComponentFactory.label(L10n.tr("settings.save.quality"))
         qualitySlider.target = self
         qualitySlider.action = #selector(qualityChanged)
         qualitySlider.translatesAutoresizingMaskIntoConstraints = false
@@ -162,9 +140,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         section.alignment = .leading
         section.spacing = 6
 
-        let label = NSTextField(labelWithString: L10n.tr("settings.save.fileNameTemplate"))
-        label.font = .systemFont(ofSize: 12, weight: .medium)
-        section.addArrangedSubview(label)
+        section.addArrangedSubview(UIComponentFactory.label(L10n.tr("settings.save.fileNameTemplate")))
 
         templateField.delegate = self
         templateField.translatesAutoresizingMaskIntoConstraints = false
@@ -174,9 +150,10 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         previewLabel.textColor = .secondaryLabelColor
         section.addArrangedSubview(previewLabel)
 
-        tokenNote.font = .systemFont(ofSize: 11)
-        tokenNote.textColor = .secondaryLabelColor
-        section.addArrangedSubview(tokenNote)
+        SettingsFormSupport.addFullWidth(
+            UIComponentFactory.noteLabel(L10n.tr("settings.save.templateNote")),
+            to: section
+        )
         return section
     }
 

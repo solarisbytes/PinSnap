@@ -86,10 +86,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var didDragSinceMouseDown = false
 
     var annotations: [AnnotationItem] { history.annotations }
-    var selectedAnnotation: AnnotationItem? {
-        guard let selectedAnnotationID else { return nil }
-        return history.annotations.first { $0.id == selectedAnnotationID }
-    }
 
     var onCancel: (() -> Void)?
     var onConfirmCopy: (() -> Void)?
@@ -153,8 +149,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         return size.width >= 2 && size.height >= 2
     }
 
-    var isEditingText: Bool { activeTextField != nil }
-
     private func setupSubviews() {
         setupToolbarBindings()
     }
@@ -172,36 +166,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         }
     }
 
-    func performUndo() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, history.undo() else { return }
-        if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
-            selectedAnnotationID = nil
-        }
-        syncToolbarHistoryState()
-        needsDisplay = true
-    }
-
-    func performRedo() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, history.redo() else { return }
-        if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
-            selectedAnnotationID = nil
-        }
-        syncToolbarHistoryState()
-        needsDisplay = true
-    }
-
-    func deleteSelectedAnnotation() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, let id = selectedAnnotationID else { return }
-        if history.remove(id: id) {
-            selectedAnnotationID = nil
-            syncToolbarHistoryState()
-            needsDisplay = true
-        }
-    }
-
     func beginNewSelection(at point: CGPoint) {
         if isReplayingHistory, !interactionBounds.contains(point) {
             showHint(L10n.tr("selection.hint.replayBounds"), duration: 1.2)
@@ -214,41 +178,8 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         needsDisplay = true
     }
 
-    func cancelActiveText() {
-        if let savedColor = savedTextEditColor {
-            activeColor = savedColor
-        }
-        if let savedSize = savedTextEditFontSize {
-            activeFontSize = savedSize
-        }
-        removeActiveTextField()
-        window?.makeFirstResponder(self)
-        needsDisplay = true
-    }
-
-    func commitPendingOpacityChangeIfNeeded() {
-        opacityScrollCommitWorkItem?.cancel()
-        opacityScrollCommitWorkItem = nil
-        guard let baseline = opacityScrollBaseline else { return }
-        opacityScrollBaseline = nil
-        history.commitChange(previousAnnotations: baseline)
-        syncToolbarHistoryState()
-    }
-
     func detachColorPanelIfOwned() {
-        guard ToolbarView.activeColorPanelOwner === toolbarView else { return }
-        ToolbarView.activeColorPanelOwner = nil
-        let savedLevel = ToolbarView.savedColorPanelLevel
-        let savedBehavior = ToolbarView.savedColorPanelCollectionBehavior
-        ToolbarView.savedColorPanelLevel = nil
-        ToolbarView.savedColorPanelCollectionBehavior = nil
-        guard NSColorPanel.sharedColorPanelExists else { return }
-        let panel = NSColorPanel.shared
-        panel.setTarget(nil)
-        panel.setAction(nil)
-        if let savedLevel { panel.level = savedLevel }
-        if let savedBehavior { panel.collectionBehavior = savedBehavior }
-        panel.orderOut(nil)
+        SharedColorPanelCoordinator.shared.dismissIfOwned(by: toolbarView)
     }
 
     func cleanup() {
@@ -277,16 +208,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
             hoveredSnapRect = candidate
             needsDisplay = true
         }
-    }
-
-    func removeActiveTextField() {
-        activeTextField?.delegate = nil
-        activeTextField?.removeFromSuperview()
-        activeTextField = nil
-        activeTextOrigin = nil
-        editingAnnotationID = nil
-        savedTextEditColor = nil
-        savedTextEditFontSize = nil
     }
 
     override func draw(_ dirtyRect: NSRect) {

@@ -80,7 +80,7 @@ extension SelectionView {
                 lineWidth: activeLineWidth,
                 opacity: activeOpacity
             ))
-            syncToolbarHistoryState()
+            syncSessionHistoryState()
             needsDisplay = true
             return true
         }
@@ -98,32 +98,36 @@ extension SelectionView {
     }
 
     private func handleSelectAnnotationMouseDown(at point: CGPoint, clickCount: Int) -> Bool {
-        if let selected = selectedAnnotation {
-            if let handle = AnnotationEditing.hitTestHandle(at: point, for: selected) {
-                beginDragInteraction(.resizeAnnotation(
-                    id: selected.id,
-                    handle: handle,
-                    original: selected,
-                    baseline: history.annotations
-                ))
-                return true
-            }
-        }
-        guard let hitID = AnnotationEditing.hitTest(point: point, in: history.annotations),
-              let hitItem = history.annotations.first(where: { $0.id == hitID })
-        else { return false }
-
-        selectedAnnotationID = hitID
-        if clickCount >= 2, case .text = hitItem.kind {
-            dragMode = nil
-            beginTextInput(at: point, editing: hitItem)
-            return true
-        }
-        beginDragInteraction(
-            .moveAnnotation(id: hitID, startMouse: point, original: hitItem, baseline: history.annotations),
-            cursorPoint: point
+        let action = AnnotationSessionLogic.selectAction(
+            at: point,
+            clickCount: clickCount,
+            selected: selectedAnnotation,
+            items: history.annotations
         )
-        return true
+        switch action {
+        case let .resize(id, handle, original):
+            beginDragInteraction(.resizeAnnotation(
+                id: id,
+                handle: handle,
+                original: original,
+                baseline: history.annotations
+            ))
+            return true
+        case let .editText(item):
+            selectedAnnotationID = item.id
+            dragMode = nil
+            beginTextInput(at: point, editing: item)
+            return true
+        case let .move(id, original):
+            selectedAnnotationID = id
+            beginDragInteraction(
+                .moveAnnotation(id: id, startMouse: point, original: original, baseline: history.annotations),
+                cursorPoint: point
+            )
+            return true
+        case .none:
+            return false
+        }
     }
 
     private func handleSelectionRectMouseDown(at point: CGPoint, current: CGRect, clickCount: Int) {
@@ -198,8 +202,7 @@ extension SelectionView {
         if applySelectionDrag(mode, at: point, in: activeBounds) { return }
         switch mode {
         case let .drawAnnotation(tool, start, _, points, _):
-            var updated = points
-            if tool == .freehand || tool == .highlighter { updated.append(point) }
+            let updated = AnnotationSessionLogic.drawPoints(tool: tool, existing: points, next: point)
             dragMode = .drawAnnotation(
                 tool: tool,
                 start: start,
@@ -254,15 +257,7 @@ extension SelectionView {
     }
 
     private func eraseAlongSegment(from start: CGPoint, to end: CGPoint) {
-        let distance = hypot(end.x - start.x, end.y - start.y)
-        let steps = max(1, Int(ceil(distance / 4)))
-        for step in 0 ... steps {
-            let ratio = CGFloat(step) / CGFloat(steps)
-            let sample = CGPoint(x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio)
-            if let hitID = AnnotationEditing.hitTest(point: sample, in: history.annotations) {
-                history.previewRemove(id: hitID)
-            }
-        }
+        AnnotationSessionLogic.eraseAlongSegment(from: start, to: end, history: &history)
     }
 
     func minSelectionPointSize() -> CGSize {
@@ -311,13 +306,13 @@ extension SelectionView {
                 isShiftPressed: isShiftPressed
             ) {
                 history.append(item)
-                syncToolbarHistoryState()
+                syncSessionHistoryState()
             }
         case let .eraseAnnotations(baseline, _),
              let .moveAnnotation(_, _, _, baseline),
              let .resizeAnnotation(_, _, _, baseline):
             history.commitChange(previousAnnotations: baseline)
-            syncToolbarHistoryState()
+            syncSessionHistoryState()
         default:
             return false
         }

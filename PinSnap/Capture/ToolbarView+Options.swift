@@ -268,15 +268,7 @@ extension ToolbarView {
     }
 
     func makeSeparator() -> NSView {
-        let view = NSView()
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor(white: 1, alpha: 0.22).cgColor
-        view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            view.widthAnchor.constraint(equalToConstant: 1),
-            view.heightAnchor.constraint(equalToConstant: 18)
-        ])
-        return view
+        UIComponentFactory.verticalSeparator()
     }
 
     func configureTextActionButton(_ button: NSButton, title: String, tooltip: String) {

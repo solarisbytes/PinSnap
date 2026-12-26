@@ -24,19 +24,16 @@ extension ToolbarView {
     }
 
     func showGroupMenu(for group: ToolbarToolGroup, relativeTo anchor: ToolbarIconButton) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
+        let menu = UIComponentFactory.autoMenu()
         for tool in group.tools {
-            let item = NSMenuItem(
+            menu.addItem(UIComponentFactory.menuItem(
                 title: ToolbarIconLibrary.menuTitle(for: tool),
-                action: #selector(groupMenuItemClicked(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.tag = AnnotationTool.allCases.firstIndex(of: tool) ?? 0
-            item.image = ToolbarIconLibrary.icon(for: tool)
-            item.state = (tool == selectedTool) ? .on : .off
-            menu.addItem(item)
+                image: ToolbarIconLibrary.icon(for: tool),
+                state: (tool == selectedTool) ? .on : .off,
+                tag: AnnotationTool.allCases.firstIndex(of: tool) ?? 0,
+                target: self,
+                action: #selector(groupMenuItemClicked(_:))
+            ))
         }
         presentMenu(menu, relativeTo: anchor)
     }
@@ -70,16 +67,17 @@ extension ToolbarView {
         action: Selector?,
         isChecked: Bool = false
     ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = action == nil ? nil : self
-        item.image = ToolbarIconLibrary.symbolImage(symbol)
-        item.state = isChecked ? .on : .off
-        return item
+        UIComponentFactory.menuItem(
+            title: title,
+            image: ToolbarIconLibrary.symbolImage(symbol),
+            state: isChecked ? .on : .off,
+            target: action == nil ? nil : self,
+            action: action
+        )
     }
 
     private func makeMoreMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
+        let menu = UIComponentFactory.autoMenu()
         menu.addItem(makeMenuItem(
             title: L10n.tr("toolbar.menu.barcode"),
             symbol: "qrcode.viewfinder",
@@ -150,19 +148,12 @@ extension ToolbarView {
 
     @objc
     func customColorClicked() {
-        let panel = NSColorPanel.shared
-        if Self.savedColorPanelLevel == nil {
-            Self.savedColorPanelLevel = panel.level
-            Self.savedColorPanelCollectionBehavior = panel.collectionBehavior
-        }
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
-        panel.collectionBehavior.formUnion([.canJoinAllSpaces, .fullScreenAuxiliary])
-        panel.showsAlpha = false
-        panel.setTarget(self)
-        panel.setAction(#selector(customColorPanelChanged(_:)))
-        Self.activeColorPanelOwner = self
-        panel.color = selectedColor.nsColor
-        panel.orderFront(nil)
+        SharedColorPanelCoordinator.shared.present(
+            owner: self,
+            target: self,
+            action: #selector(customColorPanelChanged(_:)),
+            color: selectedColor.nsColor
+        )
     }
 
     @objc

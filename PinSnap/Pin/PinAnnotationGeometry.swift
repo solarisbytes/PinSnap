@@ -32,22 +32,16 @@ enum PinAnnotationGeometry {
         spacing: CGFloat = 8,
         margin: CGFloat = 6
     ) -> CGRect {
-        let clampedSize = CGSize(
-            width: min(toolbarSize.width, max(1, visibleFrame.width - margin * 2)),
-            height: min(toolbarSize.height, max(1, visibleFrame.height - margin * 2))
+        FloatingPlacement.frameBelowOrAbove(
+            size: toolbarSize,
+            anchor: pinFrame,
+            in: visibleFrame,
+            gap: spacing,
+            margin: margin,
+            alignment: .center,
+            preferBelow: true,
+            clampsSize: true
         )
-        var originY = pinFrame.minY - spacing - clampedSize.height
-        if originY < visibleFrame.minY + margin {
-            originY = pinFrame.maxY + spacing
-        }
-        if originY + clampedSize.height > visibleFrame.maxY - margin {
-            originY = max(visibleFrame.minY + margin, visibleFrame.maxY - clampedSize.height - margin)
-        }
-        let preferredX = pinFrame.midX - clampedSize.width / 2
-        let minX = visibleFrame.minX + margin
-        let maxX = max(minX, visibleFrame.maxX - clampedSize.width - margin)
-        let originX = min(max(preferredX, minX), maxX)
-        return CGRect(origin: CGPoint(x: originX, y: originY), size: clampedSize)
     }
 
     /// Bakes vector annotations into the base image already oriented to the current visual direction, using pin logical

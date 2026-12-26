@@ -108,9 +108,7 @@ final class DelayedCaptureController {
     private func showOverlay(remaining: Int) {
         updateOverlay(remaining: remaining)
         guard ordersPanelFront else { return }
-        let mouseLocation = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
-            ?? NSScreen.main ?? NSScreen.screens.first
+        let screen = ScreenLocator.screenAtMouse()
         if let visible = screen?.visibleFrame {
             let size = overlayPanel.frame.size
             let origin = CGPoint(x: visible.midX - size.width / 2, y: visible.maxY - size.height - 64)
@@ -138,13 +136,7 @@ private final class DelayedCaptureOverlayPanel: NSPanel {
             backing: .buffered,
             defer: false
         )
-        level = .floating
-        isReleasedWhenClosed = false
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        ignoresMouseEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        FloatingWindowSupport.applyOverlayChrome(to: self, hasShadow: true, ignoresMouseEvents: true)
         contentView = badgeView
     }
 

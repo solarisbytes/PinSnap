@@ -67,9 +67,7 @@ extension AppDelegate {
     }
 
     func activeMouseScreen() -> NSScreen? {
-        let mouseLocation = NSEvent.mouseLocation
-        return NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
-            ?? NSScreen.main ?? NSScreen.screens.first
+        ScreenLocator.screenAtMouse()
     }
 
     func checkPermission() {

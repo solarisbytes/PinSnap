@@ -1,74 +1,56 @@
+import AppKit
 import CoreGraphics
 
-@MainActor
-extension SelectionView {
-    var activeTool: AnnotationTool {
-        get { annotationState.tool }
-        set { annotationState.tool = newValue }
+extension SelectionView: AnnotationSessionHost {
+    var sessionInteractionBounds: CGRect { interactionBounds }
+
+    var sessionTextViewScale: CGFloat {
+        bounds.width > 0 && screenSize.width > 0 ? bounds.width / screenSize.width : 1
     }
 
-    var activeColor: SRGBColor {
-        get { annotationState.color }
-        set { annotationState.color = newValue }
+    func sessionPersistStylePreferences() {
+        persistCurrentPreferences()
     }
 
-    var activeLineWidth: CGFloat {
-        get { annotationState.lineWidth }
-        set { annotationState.lineWidth = newValue }
+    func sessionNotifyAnnotationsChanged() {
+        notifySceneSync()
     }
 
-    var activeFontSize: CGFloat {
-        get { annotationState.fontSize }
-        set { annotationState.fontSize = newValue }
+    func sessionLayoutToolbarAfterToolChange() {
+        layoutToolbar()
+        needsDisplay = true
     }
 
-    var activeOpacity: CGFloat {
-        get { annotationState.opacity }
-        set { annotationState.opacity = newValue }
+    func sessionResetStylePreferences() {
+        resetStylePreferences()
     }
 
-    var activeHighlighterOpacity: CGFloat {
-        get { annotationState.highlighterOpacity }
-        set { annotationState.highlighterOpacity = newValue }
+    func sessionShowOpacityHint(_ opacity: CGFloat) {
+        showHint(L10n.format("selection.hint.opacity", Int((opacity * 100).rounded())), duration: 0.9)
     }
 
-    var activeLineStyle: AnnotationLineStyle {
-        get { annotationState.lineStyle }
-        set { annotationState.lineStyle = newValue }
+    func sessionPrepareForTextInput(at point: CGPoint) {
+        magnifierView.isHidden = true
+        _ = onMultiScreenMagnifierSync?(point)
     }
 
-    var activeArrowStyle: AnnotationArrowStyle {
-        get { annotationState.arrowStyle }
-        set { annotationState.arrowStyle = newValue }
+    func sessionFocusCanvasAfterText() {
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(self)
     }
 
-    var activeShapeFilled: Bool {
-        get { annotationState.shapeFilled }
-        set { annotationState.shapeFilled = newValue }
-    }
-
-    var activeTextBackgroundEnabled: Bool {
-        get { annotationState.textBackgroundEnabled }
-        set { annotationState.textBackgroundEnabled = newValue }
-    }
-
-    var activeTextStrokeEnabled: Bool {
-        get { annotationState.textStrokeEnabled }
-        set { annotationState.textStrokeEnabled = newValue }
-    }
-
-    var activeMagnifierShape: MagnifierShape {
-        get { annotationState.magnifierShape }
-        set { annotationState.magnifierShape = newValue }
-    }
-
-    var activeMagnifierFactor: CGFloat {
-        get { annotationState.magnifierFactor }
-        set { annotationState.magnifierFactor = newValue }
-    }
-
-    var activeMagnifierConnectorEnabled: Bool {
-        get { annotationState.magnifierConnectorEnabled }
-        set { annotationState.magnifierConnectorEnabled = newValue }
+    func makeSessionTextFieldFrame(
+        origin: CGPoint,
+        displayFontSize: CGFloat
+    ) -> (view: NSView, frame: CGRect) {
+        let host = overlayHost(forPrimaryLocalPoint: origin)
+        let hostOrigin = CGPoint(
+            x: origin.x - host.originInPrimaryLocal.x,
+            y: origin.y - host.originInPrimaryLocal.y
+        )
+        let fieldWidth = min(max(host.bounds.maxX - hostOrigin.x - 16, 120), 320)
+        let fieldHeight = max(displayFontSize + 12, 28)
+        let rect = CGRect(x: hostOrigin.x, y: hostOrigin.y - 4, width: fieldWidth, height: fieldHeight)
+        return (host.view, rect)
     }
 }

@@ -102,14 +102,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     }
 
     private func buildUI() {
-        material = .hudWindow
-        blendingMode = .withinWindow
-        state = .active
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.masksToBounds = false
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.14).cgColor
+        HUDCardStyle.apply(to: self)
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.22
         layer?.shadowRadius = 16
@@ -171,15 +164,13 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     }
 
     private func configureThemePopup() -> NSPopUpButton {
-        themePopup.controlSize = .small
-        themePopup.target = self
-        themePopup.action = #selector(themeChanged)
-        themePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 108).isActive = true
-        for id in CodeCardThemeID.allCases {
-            themePopup.addItem(withTitle: id.displayName)
-            themePopup.lastItem?.representedObject = id.rawValue
-        }
-        return themePopup
+        UIComponentFactory.configurePopup(
+            themePopup,
+            options: CodeCardThemeID.allCases.map { ($0.displayName, $0.rawValue) },
+            target: self,
+            action: #selector(themeChanged),
+            maxWidth: 108
+        )
     }
 
     private func configurePaddingControl() -> NSSegmentedControl {
@@ -192,15 +183,13 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     }
 
     private func configureLanguagePopup() -> NSPopUpButton {
-        languagePopup.controlSize = .small
-        languagePopup.target = self
-        languagePopup.action = #selector(languageChanged)
-        languagePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 106).isActive = true
-        for lang in CodeLanguage.allCases {
-            languagePopup.addItem(withTitle: lang.displayName)
-            languagePopup.lastItem?.representedObject = lang.rawValue
-        }
-        return languagePopup
+        UIComponentFactory.configurePopup(
+            languagePopup,
+            options: CodeLanguage.allCases.map { ($0.displayName, $0.rawValue) },
+            target: self,
+            action: #selector(languageChanged),
+            maxWidth: 106
+        )
     }
 
     private func configureMoreButton() -> NSButton {
@@ -218,12 +207,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     }
 
     private func makeDivider() -> NSView {
-        let line = NSView()
-        line.wantsLayer = true
-        line.layer?.backgroundColor = NSColor.separatorColor.cgColor
-        line.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        line.heightAnchor.constraint(equalToConstant: 28).isActive = true
-        return line
+        UIComponentFactory.verticalSeparator(color: .separatorColor, length: 28)
     }
 
     private func configurePinButton() -> NSButton {

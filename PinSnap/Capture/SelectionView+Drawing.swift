@@ -170,26 +170,6 @@ extension SelectionView {
         return NSCursor(image: image, hotSpot: NSPoint(x: 10, y: 10))
     }
 
-    func makeAnnotationItem(
-        tool: AnnotationTool,
-        start: CGPoint,
-        end: CGPoint,
-        points: [CGPoint],
-        isShiftPressed: Bool = false
-    ) -> AnnotationItem? {
-        AnnotationEditing.makeAnnotationItem(
-            AnnotationDraftInput(
-                tool: tool,
-                start: start,
-                end: end,
-                points: points,
-                isShiftPressed: isShiftPressed
-            ),
-            state: annotationState,
-            in: interactionBounds
-        )
-    }
-
     func handleColorPickKey() {
         let point = resolvedMagnifierCursorPoint()
         let override = activeMagnifierSourceOverride()

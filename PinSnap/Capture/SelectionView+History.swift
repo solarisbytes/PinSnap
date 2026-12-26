@@ -123,7 +123,7 @@ extension SelectionView {
         toolbarView.isExportStyleEnabled = !exportStyle.isDefault
         magnifierPixelOffsetX = 0
         magnifierPixelOffsetY = 0
-        syncToolbarHistoryState()
+        syncSessionHistoryState()
         layoutToolbar()
         refreshVisibleMagnifierAfterContextChange()
         needsDisplay = true

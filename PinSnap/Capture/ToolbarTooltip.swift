@@ -151,21 +151,13 @@ enum ToolbarTooltipPolicy {
         gap: CGFloat = 6,
         margin: CGFloat = 6
     ) -> CGRect {
-        let maxWidth = max(1, visibleFrame.width - margin * 2)
-        let maxHeight = max(1, visibleFrame.height - margin * 2)
-        let clampedSize = CGSize(width: min(tooltipSize.width, maxWidth), height: min(tooltipSize.height, maxHeight))
-        var originY = anchorRect.maxY + gap
-        if originY + clampedSize.height > visibleFrame.maxY - margin {
-            originY = anchorRect.minY - gap - clampedSize.height
-        }
-        originY = min(
-            max(originY, visibleFrame.minY + margin),
-            max(visibleFrame.minY + margin, visibleFrame.maxY - clampedSize.height - margin)
+        FloatingPlacement.frameAboveOrBelow(
+            size: tooltipSize,
+            anchor: anchorRect,
+            in: visibleFrame,
+            gap: gap,
+            margin: margin
         )
-        let idealX = anchorRect.midX - clampedSize.width / 2
-        let maxX = max(visibleFrame.minX + margin, visibleFrame.maxX - clampedSize.width - margin)
-        let originX = min(max(idealX, visibleFrame.minX + margin), maxX)
-        return CGRect(origin: CGPoint(x: originX, y: originY), size: clampedSize)
     }
 }
 
@@ -252,13 +244,12 @@ final class ToolbarTooltipController {
             backing: .buffered,
             defer: false
         )
-        tooltipPanel.isOpaque = false
-        tooltipPanel.backgroundColor = .clear
-        tooltipPanel.hasShadow = true
+        FloatingWindowSupport.configureTransparentBorderlessPanel(
+            tooltipPanel,
+            contentView: content,
+            hasShadow: true
+        )
         tooltipPanel.ignoresMouseEvents = true
-        tooltipPanel.isReleasedWhenClosed = false
-        tooltipPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        tooltipPanel.contentView = content
         panel = tooltipPanel
         return tooltipPanel
     }

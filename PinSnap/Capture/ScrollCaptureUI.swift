@@ -18,13 +18,11 @@ final class ScrollCaptureBorderWindow: NSWindow {
             backing: .buffered,
             defer: false
         )
-        level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        isReleasedWhenClosed = false
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = false
-        ignoresMouseEvents = true
+        FloatingWindowSupport.applyOverlayChrome(
+            to: self,
+            hasShadow: false,
+            ignoresMouseEvents: true
+        )
         animationBehavior = .none
         contentView = borderView
     }
@@ -89,12 +87,7 @@ final class ScrollPreviewPanel: NSPanel {
             backing: .buffered,
             defer: false
         )
-        level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        isReleasedWhenClosed = false
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = true
+        FloatingWindowSupport.applyOverlayChrome(to: self, hasShadow: true)
         animationBehavior = .none
         isMovableByWindowBackground = true
         setupContent()
@@ -107,20 +100,13 @@ final class ScrollPreviewPanel: NSPanel {
         spacing: CGFloat = 12,
         margin: CGFloat = 8
     ) -> CGRect {
-        var originX = anchorRect.maxX + spacing
-        if originX + panelSize.width > visibleFrame.maxX - margin {
-            originX = anchorRect.minX - spacing - panelSize.width
-        }
-        originX = min(
-            max(originX, visibleFrame.minX + margin),
-            max(visibleFrame.minX + margin, visibleFrame.maxX - panelSize.width - margin)
+        FloatingPlacement.frameBesideRightOrLeft(
+            size: panelSize,
+            anchor: anchorRect,
+            in: visibleFrame,
+            gap: spacing,
+            margin: margin
         )
-        let rawY = anchorRect.maxY - panelSize.height
-        let originY = min(
-            max(rawY, visibleFrame.minY + margin),
-            max(visibleFrame.minY + margin, visibleFrame.maxY - panelSize.height - margin)
-        )
-        return CGRect(origin: CGPoint(x: originX, y: originY), size: panelSize)
     }
 
     func updatePreview(
@@ -161,13 +147,12 @@ final class ScrollPreviewPanel: NSPanel {
 
     private func setupContent() {
         let container = NSVisualEffectView()
-        container.material = .hudWindow
-        container.blendingMode = .behindWindow
-        container.state = .active
-        container.wantsLayer = true
-        container.layer?.cornerRadius = 10
-        container.layer?.borderWidth = 1
-        container.layer?.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
+        HUDCardStyle.apply(
+            to: container,
+            blendingMode: .behindWindow,
+            cornerRadius: 10,
+            borderColor: NSColor(white: 1, alpha: 0.18)
+        )
         contentView = container
 
         let root = NSStackView()

@@ -66,9 +66,6 @@ final class ToolbarView: NSView {
     var onConfirmCopy: (() -> Void)?
 
     static let customPaletteDefaultsKey = "annotation.customPaletteHex"
-    weak static var activeColorPanelOwner: ToolbarView?
-    static var savedColorPanelLevel: NSWindow.Level?
-    static var savedColorPanelCollectionBehavior: NSWindow.CollectionBehavior?
 
     let stackView = NSStackView()
     let optionsStack = NSStackView()
@@ -342,7 +339,7 @@ extension ToolbarView {
     }
 
     private var isOwnColorPanelVisible: Bool {
-        Self.activeColorPanelOwner === self
+        SharedColorPanelCoordinator.shared.owner === self
             && NSColorPanel.sharedColorPanelExists
             && NSColorPanel.shared.isVisible
     }
@@ -385,13 +382,13 @@ extension ToolbarView {
         spacing: CGFloat = 8,
         margin: CGFloat = 6
     ) -> CGRect {
-        var originY = selection.minY - spacing - toolbarSize.height
-        if originY < bounds.minY + margin { originY = selection.maxY + spacing }
-        if originY + toolbarSize.height > bounds.maxY - margin { originY = bounds.minY + margin }
-        let originX = min(
-            max(selection.maxX - toolbarSize.width, bounds.minX + margin),
-            max(bounds.minX + margin, bounds.maxX - toolbarSize.width - margin)
+        FloatingPlacement.frameBelowOrAbove(
+            size: toolbarSize,
+            anchor: selection,
+            in: bounds,
+            gap: spacing,
+            margin: margin,
+            alignment: .end
         )
-        return CGRect(origin: CGPoint(x: originX, y: originY), size: toolbarSize)
     }
 }

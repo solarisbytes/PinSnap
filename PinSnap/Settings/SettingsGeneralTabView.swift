@@ -93,11 +93,7 @@ final class SettingsGeneralTabView: NSView {
     }
 
     private func buildUI() {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        let stack = SettingsFormSupport.makeFormStack(in: self)
 
         launchAtLoginCheckbox.target = self
         launchAtLoginCheckbox.action = #selector(launchAtLoginToggled(_:))
@@ -113,42 +109,21 @@ final class SettingsGeneralTabView: NSView {
         statusRow.spacing = 8
         stack.addArrangedSubview(statusRow)
 
-        let divider = NSBox()
-        divider.boxType = .separator
-        divider.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(divider)
+        SettingsFormSupport.addFullWidth(UIComponentFactory.horizontalBoxSeparator(), to: stack)
 
         stack.addArrangedSubview(magnifierCheckbox)
         stack.addArrangedSubview(windowSnappingCheckbox)
         stack.addArrangedSubview(copyAsFileCheckbox)
 
-        let cacheNote = NSTextField(
-            wrappingLabelWithString: L10n.tr("settings.general.copyAsFileNote")
-        )
-        cacheNote.font = .systemFont(ofSize: 11)
-        cacheNote.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(cacheNote)
+        let cacheNote = UIComponentFactory.noteLabel(L10n.tr("settings.general.copyAsFileNote"))
+        SettingsFormSupport.addFullWidth(cacheNote, to: stack)
 
         stack.addArrangedSubview(autoCheckUpdatesCheckbox)
 
-        let languageLabel = NSTextField(labelWithString: L10n.tr("settings.language.label"))
-        languageLabel.font = .systemFont(ofSize: 12, weight: .medium)
         for lang in AppLanguage.allCases {
             languagePopUp.addItem(withTitle: lang.displayTitle)
         }
-        let langRow = NSStackView(views: [languageLabel, languagePopUp])
-        langRow.orientation = .horizontal
-        langRow.spacing = 8
-        stack.addArrangedSubview(langRow)
-
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 18),
-            divider.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            cacheNote.widthAnchor.constraint(equalTo: stack.widthAnchor)
-        ])
+        stack.addArrangedSubview(SettingsFormSupport.popUpRow(L10n.tr("settings.language.label"), popUp: languagePopUp))
     }
 
     @objc

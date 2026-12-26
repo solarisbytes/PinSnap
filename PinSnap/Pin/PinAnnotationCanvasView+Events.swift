@@ -3,130 +3,11 @@ import Carbon.HIToolbox
 
 extension PinAnnotationCanvasView {
     func bindToolbar() {
-        toolbarView.onSelectTool = { [weak self] tool in
-            guard let self else { return }
-            commitActiveTextIfNeeded()
-            activeTool = tool
-            if tool != .select { selectedAnnotationID = nil }
-            toolbarView.selectedOpacity = tool == .highlighter ? activeHighlighterOpacity : activeOpacity
-            onToolbarSizeDidChange?()
-        }
-        toolbarView.onSelectColor = { [weak self] color in
-            guard let self else { return }
-            activeColor = color
-            activeTextField?.textColor = color.nsColor
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedStyle($0, color: color) }
-        }
-        toolbarView.onSelectLineWidth = { [weak self] width in
-            guard let self else { return }
-            activeLineWidth = width
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedStyle($0, lineWidth: width) }
-        }
-        toolbarView.onSelectFontSize = { [weak self] fontSize in
-            guard let self else { return }
-            activeFontSize = fontSize
-            updateActiveTextFieldFont(fontSize)
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedStyle($0, fontSize: fontSize) }
-        }
-        toolbarView.onSelectLineStyle = { [weak self] style in
-            guard let self else { return }
-            activeLineStyle = style
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedStyle($0, lineStyle: style) }
-        }
-        toolbarView.onSelectArrowStyle = { [weak self] style in
-            guard let self else { return }
-            activeArrowStyle = style
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedStyle($0, arrowStyle: style) }
-        }
-        toolbarView.onToggleShapeFilled = { [weak self] filled in
-            guard let self else { return }
-            activeShapeFilled = filled
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedStyle($0, isFilled: filled) }
-        }
-        bindToolbarSecondaryCallbacks()
-    }
-
-    private func bindToolbarSecondaryCallbacks() {
-        toolbarView.onToggleTextBackground = { [weak self] in
-            self?.updateTextStyle(isBackground: true, enabled: self?.toolbarView.isTextBackgroundEnabled ?? false)
-        }
-        toolbarView.onToggleTextStroke = { [weak self] in
-            self?.updateTextStyle(isBackground: false, enabled: self?.toolbarView.isTextStrokeEnabled ?? false)
-        }
-        toolbarView.onSelectMagnifierShape = { [weak self] shape in
-            guard let self else { return }
-            activeMagnifierShape = shape
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedMagnifier($0, shape: shape, in: self.logicalBounds) }
-        }
-        toolbarView.onSelectMagnifierFactor = { [weak self] factor in
-            guard let self else { return }
-            activeMagnifierFactor = factor
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedMagnifier($0, magnification: factor, in: self.logicalBounds) }
-        }
-        toolbarView.onToggleMagnifierConnector = { [weak self] in
-            guard let self else { return }
-            let show = toolbarView.isMagnifierConnectorEnabled
-            activeMagnifierConnectorEnabled = show
-            persistPreferences()
-            applyStyle { AnnotationEditing.updatedMagnifier($0, showConnector: show, in: self.logicalBounds) }
-        }
-        toolbarView.onResetStyles = { [weak self] in
-            self?.resetStyles()
-        }
-        toolbarView.onUndo = { [weak self] in self?.performUndo() }
-        toolbarView.onRedo = { [weak self] in self?.performRedo() }
+        sessionBindSharedToolbar()
         toolbarView.onCancel = { [weak self] in self?.onCancel?() }
         toolbarView.onConfirmCopy = { [weak self] in
             self?.commitActiveTextIfNeeded()
             self?.onConfirm?()
-        }
-    }
-
-    private func resetStyles() {
-        if let prefs = preferencesStore?.resetAnnotationDefaults() {
-            activeColor = prefs.annotationColor
-            activeLineWidth = prefs.lineWidth
-            activeFontSize = prefs.fontSize
-            activeOpacity = prefs.opacity
-            activeHighlighterOpacity = prefs.highlighterOpacity
-            activeLineStyle = prefs.lineStyle
-            activeArrowStyle = prefs.arrowStyle
-            activeShapeFilled = prefs.shapeFilled
-            activeTextBackgroundEnabled = prefs.textBackgroundEnabled
-            activeTextStrokeEnabled = prefs.textStrokeEnabled
-            activeMagnifierShape = prefs.magnifierShape
-            activeMagnifierFactor = prefs.magnifierFactor
-            activeMagnifierConnectorEnabled = prefs.magnifierConnectorEnabled
-        }
-        syncToolbarFromActiveState()
-        onToolbarSizeDidChange?()
-    }
-
-    private func updateTextStyle(isBackground: Bool, enabled: Bool) {
-        guard let item = selectedAnnotation, case .text = item.kind else {
-            if isBackground { activeTextBackgroundEnabled = enabled } else { activeTextStrokeEnabled = enabled }
-            persistPreferences()
-            return
-        }
-        let bgOn = isBackground ? enabled : (item.textStyle.backgroundColor != nil)
-        let strokeOn = isBackground ? (item.textStyle.strokeWidth > 0) : enabled
-        let style = currentTextStyle(backgroundEnabled: bgOn, strokeEnabled: strokeOn, baseColor: item.color)
-        applyStyle { AnnotationEditing.updatedStyle($0, textStyle: style) }
-    }
-
-    private func applyStyle(_ transform: (AnnotationItem) -> AnnotationItem) {
-        guard let item = selectedAnnotation else { return }
-        if history.replace(id: item.id, with: transform(item)) {
-            syncHistoryState()
-            needsDisplay = true
         }
     }
 
@@ -173,7 +54,7 @@ extension PinAnnotationCanvasView {
                 lineWidth: activeLineWidth,
                 opacity: activeOpacity
             ))
-            syncHistoryState()
+            syncSessionHistoryState()
             needsDisplay = true
             return
         }
@@ -189,30 +70,32 @@ extension PinAnnotationCanvasView {
     }
 
     private func handleSelectDown(at point: CGPoint, clickCount: Int) {
-        if let selected = selectedAnnotation, let handle = AnnotationEditing.hitTestHandle(at: point, for: selected) {
+        let action = AnnotationSessionLogic.selectAction(
+            at: point,
+            clickCount: clickCount,
+            selected: selectedAnnotation,
+            items: history.annotations
+        )
+        switch action {
+        case let .resize(id, handle, original):
             dragMode = .resizeAnnotation(
-                id: selected.id,
+                id: id,
                 handle: handle,
-                original: selected,
+                original: original,
                 baseline: history.annotations
             )
-            return
-        }
-        guard let hitID = AnnotationEditing.hitTest(point: point, in: history.annotations),
-              let hitItem = history.annotations.first(where: { $0.id == hitID })
-        else {
+        case let .editText(item):
+            selectedAnnotationID = item.id
+            dragMode = nil
+            beginTextInput(at: point, editing: item)
+        case let .move(id, original):
+            selectedAnnotationID = id
+            dragMode = .moveAnnotation(id: id, startPoint: point, original: original, baseline: history.annotations)
+            needsDisplay = true
+        case .none:
             selectedAnnotationID = nil
             needsDisplay = true
-            return
         }
-        selectedAnnotationID = hitID
-        if clickCount >= 2, case .text = hitItem.kind {
-            dragMode = nil
-            beginTextInput(at: point, editing: hitItem)
-            return
-        }
-        dragMode = .moveAnnotation(id: hitID, startPoint: point, original: hitItem, baseline: history.annotations)
-        needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -221,8 +104,7 @@ extension PinAnnotationCanvasView {
         let isShift = event.modifierFlags.contains(.shift)
         switch mode {
         case let .drawAnnotation(tool, start, _, points, _):
-            var updated = points
-            if tool == .freehand || tool == .highlighter { updated.append(point) }
+            let updated = AnnotationSessionLogic.drawPoints(tool: tool, existing: points, next: point)
             dragMode = .drawAnnotation(
                 tool: tool,
                 start: start,
@@ -231,7 +113,7 @@ extension PinAnnotationCanvasView {
                 isShiftPressed: isShift
             )
         case let .eraseAnnotations(baseline, lastPoint):
-            eraseSegment(from: lastPoint, to: point)
+            AnnotationSessionLogic.eraseAlongSegment(from: lastPoint, to: point, history: &history)
             dragMode = .eraseAnnotations(baseline: baseline, lastPoint: point)
         case let .moveAnnotation(id, startPoint, original, _):
             let delta = CGPoint(x: point.x - startPoint.x, y: point.y - startPoint.y)
@@ -245,21 +127,6 @@ extension PinAnnotationCanvasView {
         needsDisplay = true
     }
 
-    private func eraseSegment(from start: CGPoint, to end: CGPoint) {
-        let distance = hypot(end.x - start.x, end.y - start.y)
-        let steps = max(1, Int(ceil(distance / 4)))
-        for step in 0 ... steps {
-            let ratio = CGFloat(step) / CGFloat(steps)
-            let sample = CGPoint(
-                x: start.x + (end.x - start.x) * ratio,
-                y: start.y + (end.y - start.y) * ratio
-            )
-            if let hitID = AnnotationEditing.hitTest(point: sample, in: history.annotations) {
-                history.previewRemove(id: hitID)
-            }
-        }
-    }
-
     override func mouseUp(with _: NSEvent) {
         switch dragMode {
         case let .drawAnnotation(tool, start, current, points, isShift):
@@ -271,13 +138,13 @@ extension PinAnnotationCanvasView {
                 isShiftPressed: isShift
             ) {
                 history.append(item)
-                syncHistoryState()
+                syncSessionHistoryState()
             }
         case let .eraseAnnotations(baseline, _),
              let .moveAnnotation(_, _, _, baseline),
              let .resizeAnnotation(_, _, _, baseline):
             history.commitChange(previousAnnotations: baseline)
-            syncHistoryState()
+            syncSessionHistoryState()
         case nil:
             break
         }
@@ -286,49 +153,8 @@ extension PinAnnotationCanvasView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard activeTextField == nil else {
-            super.scrollWheel(with: event)
-            return
-        }
-        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.008 : event.scrollingDeltaY * 0.05
-        let hasDelta = abs(delta) > 0.001
-        if let selected = selectedAnnotation, AnnotationEditing.tool(for: selected).usesOpacity {
-            guard hasDelta || event.phase == .ended || event.phase == .cancelled else { return }
-            if opacityScrollBaseline == nil { opacityScrollBaseline = history.annotations }
-            if hasDelta {
-                let next = AnnotationEditing.clampedOpacity(selected.opacity + delta)
-                history.previewReplace(id: selected.id, with: AnnotationEditing.updatedStyle(selected, opacity: next))
-                toolbarView.selectedOpacity = next
-                needsDisplay = true
-            }
-            scheduleOpacityCommit(for: event)
-        } else if activeTool == .highlighter {
-            guard hasDelta else { return }
-            activeHighlighterOpacity = AnnotationEditing.clampedOpacity(activeHighlighterOpacity + delta)
-            toolbarView.selectedOpacity = activeHighlighterOpacity
-            persistPreferences()
-        } else if activeTool.usesOpacity {
-            guard hasDelta else { return }
-            activeOpacity = AnnotationEditing.clampedOpacity(activeOpacity + delta)
-            toolbarView.selectedOpacity = activeOpacity
-            persistPreferences()
-        } else {
-            super.scrollWheel(with: event)
-        }
-    }
-
-    private func scheduleOpacityCommit(for event: NSEvent) {
-        opacityScrollCommitWorkItem?.cancel()
-        opacityScrollCommitWorkItem = nil
-        if event.phase == .ended || event.phase == .cancelled {
-            commitPendingOpacityChangeIfNeeded()
-            return
-        }
-        let item = DispatchWorkItem { [weak self] in
-            self?.commitPendingOpacityChangeIfNeeded()
-        }
-        opacityScrollCommitWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+        if sessionHandleOpacityScrollWheel(with: event) { return }
+        super.scrollWheel(with: event)
     }
 
     override func flagsChanged(with event: NSEvent) {

@@ -17,14 +17,11 @@ final class PinAnnotationToolbarPanel: NSPanel {
             backing: .buffered,
             defer: false
         )
-        level = .floating
-        isReleasedWhenClosed = false
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        acceptsMouseMovedEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        contentView = toolbarView
+        FloatingWindowSupport.configureTransparentBorderlessPanel(
+            self,
+            contentView: toolbarView,
+            hasShadow: true
+        )
     }
 
     func reposition(aroundPinFrame pinFrame: CGRect, in visibleFrame: CGRect) {

@@ -31,76 +31,6 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
     var dragMode: DragMode?
     var annotationState = AnnotationToolState(tool: .arrow)
 
-    var activeTool: AnnotationTool {
-        get { annotationState.tool }
-        set { annotationState.tool = newValue }
-    }
-
-    var activeColor: SRGBColor {
-        get { annotationState.color }
-        set { annotationState.color = newValue }
-    }
-
-    var activeLineWidth: CGFloat {
-        get { annotationState.lineWidth }
-        set { annotationState.lineWidth = newValue }
-    }
-
-    var activeFontSize: CGFloat {
-        get { annotationState.fontSize }
-        set { annotationState.fontSize = newValue }
-    }
-
-    var activeOpacity: CGFloat {
-        get { annotationState.opacity }
-        set { annotationState.opacity = newValue }
-    }
-
-    var activeHighlighterOpacity: CGFloat {
-        get { annotationState.highlighterOpacity }
-        set { annotationState.highlighterOpacity = newValue }
-    }
-
-    var activeLineStyle: AnnotationLineStyle {
-        get { annotationState.lineStyle }
-        set { annotationState.lineStyle = newValue }
-    }
-
-    var activeArrowStyle: AnnotationArrowStyle {
-        get { annotationState.arrowStyle }
-        set { annotationState.arrowStyle = newValue }
-    }
-
-    var activeShapeFilled: Bool {
-        get { annotationState.shapeFilled }
-        set { annotationState.shapeFilled = newValue }
-    }
-
-    var activeTextBackgroundEnabled: Bool {
-        get { annotationState.textBackgroundEnabled }
-        set { annotationState.textBackgroundEnabled = newValue }
-    }
-
-    var activeTextStrokeEnabled: Bool {
-        get { annotationState.textStrokeEnabled }
-        set { annotationState.textStrokeEnabled = newValue }
-    }
-
-    var activeMagnifierShape: MagnifierShape {
-        get { annotationState.magnifierShape }
-        set { annotationState.magnifierShape = newValue }
-    }
-
-    var activeMagnifierFactor: CGFloat {
-        get { annotationState.magnifierFactor }
-        set { annotationState.magnifierFactor = newValue }
-    }
-
-    var activeMagnifierConnectorEnabled: Bool {
-        get { annotationState.magnifierConnectorEnabled }
-        set { annotationState.magnifierConnectorEnabled = newValue }
-    }
-
     var selectedAnnotationID: UUID? {
         didSet { syncToolbarSelectionState() }
     }
@@ -119,11 +49,6 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
 
     var annotations: [AnnotationItem] { history.annotations }
     var logicalBounds: CGRect { CGRect(origin: .zero, size: logicalSize) }
-    var isEditingText: Bool { activeTextField != nil }
-    var selectedAnnotation: AnnotationItem? {
-        guard let selectedAnnotationID else { return nil }
-        return history.annotations.first { $0.id == selectedAnnotationID }
-    }
 
     init(
         baseImage: CGImage,
@@ -153,36 +78,6 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
         return PinAnnotationGeometry.viewToLogical(viewPoint, viewSize: bounds.size, logicalSize: logicalSize)
     }
 
-    func performUndo() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, history.undo() else { return }
-        if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
-            selectedAnnotationID = nil
-        }
-        syncHistoryState()
-        needsDisplay = true
-    }
-
-    func performRedo() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, history.redo() else { return }
-        if let id = selectedAnnotationID, !history.annotations.contains(where: { $0.id == id }) {
-            selectedAnnotationID = nil
-        }
-        syncHistoryState()
-        needsDisplay = true
-    }
-
-    func deleteSelectedAnnotation() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, let id = selectedAnnotationID else { return }
-        if history.remove(id: id) {
-            selectedAnnotationID = nil
-            syncHistoryState()
-            needsDisplay = true
-        }
-    }
-
     func bakedImage() -> CGImage? {
         commitActiveTextIfNeeded()
         commitPendingOpacityChangeIfNeeded()
@@ -203,19 +98,7 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
     }
 
     func detachColorPanelIfOwned() {
-        guard ToolbarView.activeColorPanelOwner === toolbarView else { return }
-        ToolbarView.activeColorPanelOwner = nil
-        let savedLevel = ToolbarView.savedColorPanelLevel
-        let savedBehavior = ToolbarView.savedColorPanelCollectionBehavior
-        ToolbarView.savedColorPanelLevel = nil
-        ToolbarView.savedColorPanelCollectionBehavior = nil
-        guard NSColorPanel.sharedColorPanelExists else { return }
-        let panel = NSColorPanel.shared
-        panel.setTarget(nil)
-        panel.setAction(nil)
-        if let savedLevel { panel.level = savedLevel }
-        if let savedBehavior { panel.collectionBehavior = savedBehavior }
-        panel.orderOut(nil)
+        SharedColorPanelCoordinator.shared.dismissIfOwned(by: toolbarView)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -250,63 +133,20 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
             patchCache: effectPatchCache
         )
         if let selected = selectedAnnotation, dragMode == nil {
-            drawSelectionOverlay(for: selected)
+            AnnotationEditing.drawSelectionOverlay(for: selected)
         }
-    }
-
-    private func drawSelectionOverlay(for item: AnnotationItem) {
-        AnnotationEditing.drawSelectionOverlay(for: item)
-    }
-
-    func syncHistoryState() {
-        toolbarView.canUndo = history.canUndo
-        toolbarView.canRedo = history.canRedo
     }
 
     func syncToolbarSelectionState() {
         guard let item = selectedAnnotation else {
             toolbarView.inspectedAnnotationTool = nil
-            syncToolbarFromActiveState()
+            syncSessionToolbarFromActiveState()
             onToolbarSizeDidChange?()
             return
         }
         let tool = AnnotationEditing.tool(for: item)
         toolbarView.inspectedAnnotationTool = tool
-        if tool.usesColor { toolbarView.selectedColor = item.color }
-        if tool.usesLineWidth { toolbarView.selectedLineWidth = item.lineWidth }
-        if tool.usesLineStyle { toolbarView.selectedLineStyle = item.lineStyle }
-        if tool.usesArrowStyle { toolbarView.selectedArrowStyle = item.arrowStyle }
-        if tool.usesFillMode { toolbarView.isShapeFilled = item.isFilled }
-        if tool.usesOpacity { toolbarView.selectedOpacity = item.opacity }
-        if tool.usesTextStyle {
-            toolbarView.isTextBackgroundEnabled = item.textStyle.backgroundColor != nil
-            toolbarView.isTextStrokeEnabled = item.textStyle.strokeWidth > 0
-        }
-        if case let .text(_, _, fontSize) = item.kind { toolbarView.selectedFontSize = fontSize }
-        if case let .magnifier(_, _, factor, shape, _, connector) = item.kind {
-            toolbarView.selectedMagnifierFactor = factor
-            toolbarView.selectedMagnifierShape = shape
-            toolbarView.isMagnifierConnectorEnabled = connector
-        }
+        sessionApplyItemStyleToToolbar(item, tool: tool)
         onToolbarSizeDidChange?()
-    }
-
-    func commitPendingOpacityChangeIfNeeded() {
-        opacityScrollCommitWorkItem?.cancel()
-        opacityScrollCommitWorkItem = nil
-        guard let baseline = opacityScrollBaseline else { return }
-        opacityScrollBaseline = nil
-        history.commitChange(previousAnnotations: baseline)
-        syncHistoryState()
-    }
-
-    func removeActiveTextField() {
-        activeTextField?.delegate = nil
-        activeTextField?.removeFromSuperview()
-        activeTextField = nil
-        activeTextOrigin = nil
-        editingAnnotationID = nil
-        savedTextEditColor = nil
-        savedTextEditFontSize = nil
     }
 }

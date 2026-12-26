@@ -1,70 +1,54 @@
-import CoreGraphics
-import Foundation
+import AppKit
 
-extension PinAnnotationCanvasView {
-    func loadPreferences() {
-        let prefs = preferencesStore?.load() ?? .default
-        activeColor = prefs.annotationColor
-        activeLineWidth = prefs.lineWidth
-        activeFontSize = prefs.fontSize
-        activeOpacity = prefs.opacity
-        activeHighlighterOpacity = prefs.highlighterOpacity
-        activeLineStyle = prefs.lineStyle
-        activeArrowStyle = prefs.arrowStyle
-        activeShapeFilled = prefs.shapeFilled
-        activeTextBackgroundEnabled = prefs.textBackgroundEnabled
-        activeTextStrokeEnabled = prefs.textStrokeEnabled
-        activeMagnifierShape = prefs.magnifierShape
-        activeMagnifierFactor = prefs.magnifierFactor
-        activeMagnifierConnectorEnabled = prefs.magnifierConnectorEnabled
-        syncToolbarFromActiveState()
+extension PinAnnotationCanvasView: AnnotationSessionHost {
+    var sessionInteractionBounds: CGRect { logicalBounds }
+
+    var sessionTextViewScale: CGFloat {
+        bounds.width > 0 && logicalSize.width > 0 ? bounds.width / logicalSize.width : 1
     }
 
-    func syncToolbarFromActiveState() {
-        toolbarView.selectedTool = activeTool
-        toolbarView.selectedColor = activeColor
-        toolbarView.selectedLineWidth = activeLineWidth
-        toolbarView.selectedFontSize = activeFontSize
-        toolbarView.selectedOpacity = activeTool == .highlighter ? activeHighlighterOpacity : activeOpacity
-        toolbarView.selectedLineStyle = activeLineStyle
-        toolbarView.selectedArrowStyle = activeArrowStyle
-        toolbarView.isShapeFilled = activeShapeFilled
-        toolbarView.isTextBackgroundEnabled = activeTextBackgroundEnabled
-        toolbarView.isTextStrokeEnabled = activeTextStrokeEnabled
-        toolbarView.selectedMagnifierShape = activeMagnifierShape
-        toolbarView.selectedMagnifierFactor = activeMagnifierFactor
-        toolbarView.isMagnifierConnectorEnabled = activeMagnifierConnectorEnabled
-        syncHistoryState()
-    }
-
-    func persistPreferences() {
+    func sessionPersistStylePreferences() {
         guard let preferencesStore else { return }
-        var prefs = preferencesStore.load()
-        prefs.annotationColor = activeColor
-        prefs.lineWidth = activeLineWidth
-        prefs.fontSize = activeFontSize
-        prefs.opacity = activeOpacity
-        prefs.highlighterOpacity = activeHighlighterOpacity
-        prefs.lineStyle = activeLineStyle
-        prefs.arrowStyle = activeArrowStyle
-        prefs.shapeFilled = activeShapeFilled
-        prefs.textBackgroundEnabled = activeTextBackgroundEnabled
-        prefs.textStrokeEnabled = activeTextStrokeEnabled
-        prefs.magnifierShape = activeMagnifierShape
-        prefs.magnifierFactor = activeMagnifierFactor
-        prefs.magnifierConnectorEnabled = activeMagnifierConnectorEnabled
-        preferencesStore.save(prefs)
+        preferencesStore.save(annotationState.merged(stylePreferences: preferencesStore.load()))
     }
 
-    func currentTextStyle(
-        backgroundEnabled: Bool? = nil,
-        strokeEnabled: Bool? = nil,
-        baseColor: SRGBColor? = nil
-    ) -> AnnotationTextStyle {
-        annotationState.currentTextStyle(
-            backgroundEnabled: backgroundEnabled,
-            strokeEnabled: strokeEnabled,
-            baseColor: baseColor
-        )
+    func sessionNotifyAnnotationsChanged() {
+        needsDisplay = true
+    }
+
+    func sessionLayoutToolbarAfterToolChange() {
+        onToolbarSizeDidChange?()
+    }
+
+    func sessionResetStylePreferences() {
+        if let prefs = preferencesStore?.resetAnnotationDefaults() {
+            annotationState.apply(stylePreferences: prefs)
+        }
+        syncSessionToolbarFromActiveState()
+        onToolbarSizeDidChange?()
+    }
+
+    func sessionNewTextOrigin(at point: CGPoint, fontSize: CGFloat) -> CGPoint {
+        CGPoint(x: point.x, y: max(0, point.y - fontSize / 2))
+    }
+
+    func makeSessionTextFieldFrame(
+        origin: CGPoint,
+        displayFontSize: CGFloat
+    ) -> (view: NSView, frame: CGRect) {
+        let viewOrigin = PinAnnotationGeometry.logicalToView(origin, viewSize: bounds.size, logicalSize: logicalSize)
+        let fieldWidth = min(max(bounds.maxX - viewOrigin.x - 8, 90), 280)
+        let fieldHeight = max(displayFontSize + 10, 26)
+        let rect = CGRect(x: viewOrigin.x, y: max(0, viewOrigin.y - 4), width: fieldWidth, height: fieldHeight)
+        return (self, rect)
+    }
+
+    func loadPreferences() {
+        annotationState.apply(stylePreferences: preferencesStore?.load() ?? .default)
+        syncSessionToolbarFromActiveState()
+    }
+
+    func control(_: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        sessionHandleTextCommand(textView: textView, commandSelector: commandSelector)
     }
 }

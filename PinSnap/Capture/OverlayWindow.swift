@@ -11,12 +11,12 @@ final class OverlayWindow: NSWindow {
             backing: .buffered,
             defer: false
         )
-        level = .screenSaver
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        isReleasedWhenClosed = false
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = false
+        FloatingWindowSupport.applyOverlayChrome(
+            to: self,
+            level: .screenSaver,
+            hasShadow: false,
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary]
+        )
         acceptsMouseMovedEvents = true
         animationBehavior = .none
         self.contentView = contentView

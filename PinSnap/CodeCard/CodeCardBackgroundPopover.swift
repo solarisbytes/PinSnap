@@ -85,9 +85,7 @@ final class CodeCardBackgroundPopoverController: NSViewController {
 
     func cleanup() {
         solidColorWell.deactivate()
-        if NSColorPanel.shared.isVisible {
-            NSColorPanel.shared.orderOut(nil)
-        }
+        SharedColorPanelCoordinator.shared.closeUnownedPanel()
     }
 
     private func buildGradientGrid() {

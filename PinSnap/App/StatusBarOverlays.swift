@@ -123,13 +123,7 @@ final class StatusToastController {
             backing: .buffered,
             defer: false
         )
-        panel.level = .floating
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        FloatingWindowSupport.applyOverlayChrome(to: panel, hasShadow: true, ignoresMouseEvents: true)
         panel.contentView = toastView
     }
 
@@ -164,9 +158,6 @@ final class StatusToastController {
     }
 
     private func currentScreen() -> NSScreen? {
-        let mouseLocation = NSEvent.mouseLocation
-        return NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
-            ?? NSScreen.main
-            ?? NSScreen.screens.first
+        ScreenLocator.screenAtMouse()
     }
 }

@@ -184,10 +184,7 @@ final class CaptureManager {
             }
             return snapshot
         }
-        let mouseLocation = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
-            ?? NSScreen.main ?? NSScreen.screens.first
-        else {
+        guard let screen = ScreenLocator.screenAtMouse() else {
             onCaptureError?(L10n.tr("capture.error.noScreen"))
             return nil
         }

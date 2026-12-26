@@ -100,104 +100,85 @@ final class CodeCardMorePopoverController: NSViewController {
     }
 
     private func makeSectionTitle(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = .secondaryLabelColor
-        return label
+        UIComponentFactory.label(text, fontSize: 11, weight: .semibold, color: .secondaryLabelColor)
     }
 
     private func makeHintLabel(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 10.5)
-        label.textColor = .tertiaryLabelColor
-        return label
+        UIComponentFactory.noteLabel(text, fontSize: 10.5, color: .tertiaryLabelColor, wrapping: false)
     }
 
     private func makeSeparator() -> NSBox {
-        let box = NSBox()
-        box.boxType = .separator
-        return box
+        UIComponentFactory.horizontalBoxSeparator()
     }
 
     private func makeLabeledRow(_ title: String, control: NSView) -> NSStackView {
-        let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 12)
-        label.textColor = .labelColor
-        let row = NSStackView(views: [label, NSView(), control])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 8
-        return row
+        UIComponentFactory.labeledRow(title, control: control)
     }
 
     private func configureFontPopup() -> NSPopUpButton {
-        fontFamilyPopup.controlSize = .small
-        fontFamilyPopup.target = self
-        fontFamilyPopup.action = #selector(fontChanged)
-        fontFamilyPopup.widthAnchor.constraint(lessThanOrEqualToConstant: 165).isActive = true
-        for name in CodeCardFontCatalog.availableMonospaceFontNames() {
-            fontFamilyPopup.addItem(withTitle: name)
-            fontFamilyPopup.lastItem?.representedObject = name
-        }
-        return fontFamilyPopup
+        let names = CodeCardFontCatalog.availableMonospaceFontNames()
+        return UIComponentFactory.configurePopup(
+            fontFamilyPopup,
+            options: names.map { ($0, $0) },
+            target: self,
+            action: #selector(fontChanged),
+            maxWidth: 165
+        )
     }
 
     private func configureFontSizePopup() -> NSPopUpButton {
-        fontSizePopup.controlSize = .small
-        fontSizePopup.target = self
-        fontSizePopup.action = #selector(fontSizeChanged)
-        for size in Int(CodeCardStyle.minFontSize) ... Int(CodeCardStyle.maxFontSize) {
-            fontSizePopup.addItem(withTitle: "\(size)pt")
-            fontSizePopup.lastItem?.representedObject = "\(size)"
-        }
-        return fontSizePopup
+        let options = (Int(CodeCardStyle.minFontSize) ... Int(CodeCardStyle.maxFontSize)).map { ("\($0)pt", "\($0)") }
+        return UIComponentFactory.configurePopup(
+            fontSizePopup,
+            options: options,
+            target: self,
+            action: #selector(fontSizeChanged)
+        )
     }
 
     private func configurePaddingPopup() -> NSPopUpButton {
-        paddingPopup.controlSize = .small
-        paddingPopup.target = self
-        paddingPopup.action = #selector(paddingChanged)
-        for value in CodeCardStyle.paddingPresets {
+        let options = CodeCardStyle.paddingPresets.map { value -> (String, String) in
             let intVal = Int(value)
-            paddingPopup.addItem(withTitle: "\(intVal)pt")
-            paddingPopup.lastItem?.representedObject = "\(intVal)"
+            return ("\(intVal)pt", "\(intVal)")
         }
-        return paddingPopup
+        return UIComponentFactory.configurePopup(
+            paddingPopup,
+            options: options,
+            target: self,
+            action: #selector(paddingChanged)
+        )
     }
 
     private func configureCornerRadiusPopup() -> NSPopUpButton {
-        cornerRadiusPopup.controlSize = .small
-        cornerRadiusPopup.target = self
-        cornerRadiusPopup.action = #selector(cornerRadiusChanged)
-        for value in CodeCardStyle.cornerRadiusPresets {
+        let options = CodeCardStyle.cornerRadiusPresets.map { value -> (String, String) in
             let intVal = Int(value)
             let title = intVal == 0 ? L10n.tr("codeCard.cornerRadius.none") : "\(intVal)pt"
-            cornerRadiusPopup.addItem(withTitle: title)
-            cornerRadiusPopup.lastItem?.representedObject = "\(intVal)"
+            return (title, "\(intVal)")
         }
-        return cornerRadiusPopup
+        return UIComponentFactory.configurePopup(
+            cornerRadiusPopup,
+            options: options,
+            target: self,
+            action: #selector(cornerRadiusChanged)
+        )
     }
 
     private func configureWidthPopup() -> NSPopUpButton {
-        widthModePopup.controlSize = .small
-        widthModePopup.target = self
-        widthModePopup.action = #selector(widthChanged)
-        for mode in CodeCardWidthMode.allCases {
-            widthModePopup.addItem(withTitle: mode.displayTitle)
-            widthModePopup.lastItem?.representedObject = mode.rawValue
-        }
-        return widthModePopup
+        UIComponentFactory.configurePopup(
+            widthModePopup,
+            options: CodeCardWidthMode.allCases.map { ($0.displayTitle, $0.rawValue) },
+            target: self,
+            action: #selector(widthChanged)
+        )
     }
 
     private func configureTabPopup() -> NSPopUpButton {
-        tabWidthPopup.controlSize = .small
-        tabWidthPopup.target = self
-        tabWidthPopup.action = #selector(tabWidthChanged)
-        for width in [2, 4] {
-            tabWidthPopup.addItem(withTitle: "\(width)")
-            tabWidthPopup.lastItem?.representedObject = "\(width)"
-        }
-        return tabWidthPopup
+        UIComponentFactory.configurePopup(
+            tabWidthPopup,
+            options: [2, 4].map { ("\($0)", "\($0)") },
+            target: self,
+            action: #selector(tabWidthChanged)
+        )
     }
 
     private func configureScaleControl() -> NSSegmentedControl {
@@ -277,18 +258,11 @@ final class CodeCardMorePopoverController: NSViewController {
     }
 
     private func makeActionButton(_ title: String, _ action: Selector) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        button.bezelStyle = .rounded
-        button.controlSize = .small
-        return button
+        UIComponentFactory.roundedSmallButton(title: title, target: self, action: action)
     }
 
     private func selectItem(in popup: NSPopUpButton, rawValue: String, fallbackFirst: Bool = false) {
-        if let item = popup.itemArray.first(where: { ($0.representedObject as? String) == rawValue }) {
-            popup.select(item)
-        } else if fallbackFirst, popup.numberOfItems > 0 {
-            popup.selectItem(at: 0)
-        }
+        UIComponentFactory.selectPopupItem(popup, rawValue: rawValue, fallbackFirst: fallbackFirst)
     }
 
     private func emitStyle() {

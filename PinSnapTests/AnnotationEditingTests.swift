@@ -238,14 +238,13 @@ struct AnnotationEditingTests {
         #expect(view.history.annotations.first?.opacity == 1.0)
 
         let panel = NSColorPanel.shared
-        panel.setTarget(view.toolbarView)
-        panel.setAction(#selector(ToolbarView.customColorPanelChanged(_:)))
-        ToolbarView.activeColorPanelOwner = view.toolbarView
+        view.toolbarView.customColorClicked()
+        #expect(SharedColorPanelCoordinator.shared.owner === view.toolbarView)
         let otherView = SelectionView(image: img, screenSize: CGSize(width: 200, height: 200))
         otherView.cleanup()
-        #expect(ToolbarView.activeColorPanelOwner === view.toolbarView)
+        #expect(SharedColorPanelCoordinator.shared.owner === view.toolbarView)
         view.cleanup()
-        #expect(ToolbarView.activeColorPanelOwner == nil)
+        #expect(SharedColorPanelCoordinator.shared.owner == nil)
         #expect(!panel.isVisible)
     }
 

@@ -2,15 +2,34 @@ import Cocoa
 
 @MainActor
 final class SettingsCapturePinTabView: NSView {
-    private let delayField = NSTextField(string: "3")
-    private let delayStepper = NSStepper()
+    private let delayInput = StepperPresetField(
+        labelText: L10n.tr("settings.capturePin.delayedSeconds"),
+        minValue: 1,
+        maxValue: 15,
+        initialValue: 3,
+        presets: [3, 5],
+        fallbackValue: 3,
+        presetTitles: [
+            L10n.tr("settings.capturePin.delayedSeconds.3"),
+            L10n.tr("settings.capturePin.delayedSeconds.5")
+        ],
+        trailingNote: L10n.tr("settings.capturePin.delayedSeconds.custom")
+    )
     private let defaultShadowCheckbox = NSButton(
         checkboxWithTitle: L10n.tr("settings.capturePin.defaultShadow"),
         target: nil,
         action: nil
     )
-    private let cornerRadiusField = NSTextField(string: "\(Int(PinGeometry.defaultCornerRadius))")
-    private let cornerRadiusStepper = NSStepper()
+    private let cornerRadiusInput = StepperPresetField(
+        labelText: L10n.tr("settings.capturePin.defaultCornerRadius"),
+        minValue: Double(PinGeometry.minCornerRadius),
+        maxValue: Double(PinGeometry.maxCornerRadius),
+        initialValue: Double(PinGeometry.defaultCornerRadius),
+        presets: [0, 8, 12],
+        fallbackValue: Double(PinGeometry.defaultCornerRadius),
+        accessibilityIdentifier: "settings.defaultPinCornerRadius",
+        normalize: { Double(PinGeometry.clampedCornerRadius(CGFloat($0))).rounded() }
+    )
     private let whiteboardBgPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
     private let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
@@ -43,15 +62,8 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     var delayedCaptureSeconds: Int {
-        get {
-            let value = Int(delayField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 3
-            return min(max(value, 1), 15)
-        }
-        set {
-            let clamped = min(max(newValue, 1), 15)
-            delayField.stringValue = "\(clamped)"
-            delayStepper.integerValue = clamped
-        }
+        get { Int(delayInput.value) }
+        set { delayInput.value = Double(newValue) }
     }
 
     var defaultPinShadowEnabled: Bool {
@@ -60,17 +72,8 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     var defaultPinCornerRadius: CGFloat {
-        get {
-            let raw = Double(cornerRadiusField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
-                ?? Double(PinGeometry.defaultCornerRadius)
-            return PinGeometry.clampedCornerRadius(CGFloat(raw)).rounded()
-        }
-        set {
-            let clamped = PinGeometry.clampedCornerRadius(newValue).rounded()
-            let intValue = Int(clamped)
-            cornerRadiusField.stringValue = "\(intValue)"
-            cornerRadiusStepper.integerValue = intValue
-        }
+        get { CGFloat(cornerRadiusInput.value) }
+        set { cornerRadiusInput.value = Double(newValue) }
     }
 
     var ignoredBundleIDs: [String] {
@@ -94,33 +97,23 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     private func buildUI() {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        let stack = SettingsFormSupport.makeFormStack(in: self)
 
-        stack.addArrangedSubview(buildDelayRow())
-        let delayNote = NSTextField(
-            wrappingLabelWithString: L10n.tr("settings.capturePin.delayedNote")
+        stack.addArrangedSubview(delayInput)
+        SettingsFormSupport.addFullWidth(
+            UIComponentFactory.noteLabel(L10n.tr("settings.capturePin.delayedNote")),
+            to: stack
         )
-        delayNote.font = .systemFont(ofSize: 11)
-        delayNote.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(delayNote)
 
         stack.addArrangedSubview(defaultShadowCheckbox)
-        stack.addArrangedSubview(buildCornerRadiusRow())
-        let radiusNote = NSTextField(
-            wrappingLabelWithString: L10n.tr("settings.capturePin.defaultCornerRadius.unit")
+        stack.addArrangedSubview(cornerRadiusInput)
+        SettingsFormSupport.addFullWidth(
+            UIComponentFactory.noteLabel(L10n.tr("settings.capturePin.defaultCornerRadius.unit")),
+            to: stack
         )
-        radiusNote.font = .systemFont(ofSize: 11)
-        radiusNote.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(radiusNote)
         stack.addArrangedSubview(buildWhiteboardRow())
 
-        let ignoreTitle = NSTextField(labelWithString: L10n.tr("settings.capturePin.ignoredBundleIDs"))
-        ignoreTitle.font = .systemFont(ofSize: 12, weight: .medium)
-        stack.addArrangedSubview(ignoreTitle)
+        stack.addArrangedSubview(UIComponentFactory.label(L10n.tr("settings.capturePin.ignoredBundleIDs")))
 
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
@@ -135,29 +128,15 @@ final class SettingsCapturePinTabView: NSView {
         scrollView.documentView = ignoredTextView
         stack.addArrangedSubview(scrollView)
         NSLayoutConstraint.activate([
-            scrollView.heightAnchor.constraint(equalToConstant: 110)
-        ])
-
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 18),
-            delayNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            radiusNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            scrollView.heightAnchor.constraint(equalToConstant: 110),
             scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
     }
 
     private func buildWhiteboardRow() -> NSStackView {
-        let bgLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.preset"))
-        bgLabel.font = .systemFont(ofSize: 12, weight: .medium)
         for preset in WhiteboardBackgroundPreset.allCases {
             whiteboardBgPopUp.addItem(withTitle: preset.displayTitle)
         }
-        let sizeLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.size"))
-        sizeLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        let timesLabel = NSTextField(labelWithString: "×")
         whiteboardWidthField.alignment = .center
         whiteboardHeightField.alignment = .center
         whiteboardWidthField.translatesAutoresizingMaskIntoConstraints = false
@@ -167,120 +146,15 @@ final class SettingsCapturePinTabView: NSView {
             whiteboardHeightField.widthAnchor.constraint(equalToConstant: 56)
         ])
         let row = NSStackView(views: [
-            bgLabel, whiteboardBgPopUp, sizeLabel, whiteboardWidthField, timesLabel, whiteboardHeightField
+            UIComponentFactory.label(L10n.tr("whiteboard.label.preset")),
+            whiteboardBgPopUp,
+            UIComponentFactory.label(L10n.tr("whiteboard.label.size")),
+            whiteboardWidthField,
+            NSTextField(labelWithString: "×"),
+            whiteboardHeightField
         ])
         row.orientation = .horizontal
         row.spacing = 6
         return row
-    }
-
-    private func buildDelayRow() -> NSStackView {
-        let label = NSTextField(labelWithString: L10n.tr("settings.capturePin.delayedSeconds"))
-        label.font = .systemFont(ofSize: 12, weight: .medium)
-
-        delayField.alignment = .center
-        delayField.translatesAutoresizingMaskIntoConstraints = false
-        delayField.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        delayField.target = self
-        delayField.action = #selector(delayFieldChanged)
-
-        delayStepper.minValue = 1
-        delayStepper.maxValue = 15
-        delayStepper.increment = 1
-        delayStepper.integerValue = 3
-        delayStepper.target = self
-        delayStepper.action = #selector(delayStepperChanged)
-
-        let preset3 = makePresetButton(title: L10n.tr("settings.capturePin.delayedSeconds.3"), tag: 3)
-        let preset5 = makePresetButton(title: L10n.tr("settings.capturePin.delayedSeconds.5"), tag: 5)
-        let unitLabel = NSTextField(labelWithString: L10n.tr("settings.capturePin.delayedSeconds.custom"))
-        unitLabel.font = .systemFont(ofSize: 11)
-        unitLabel.textColor = .secondaryLabelColor
-
-        let row = NSStackView(views: [label, delayField, delayStepper, preset3, preset5, unitLabel])
-        row.orientation = .horizontal
-        row.spacing = 8
-        return row
-    }
-
-    private func buildCornerRadiusRow() -> NSStackView {
-        let label = NSTextField(labelWithString: L10n.tr("settings.capturePin.defaultCornerRadius"))
-        label.font = .systemFont(ofSize: 12, weight: .medium)
-
-        cornerRadiusField.alignment = .center
-        cornerRadiusField.setAccessibilityIdentifier("settings.defaultPinCornerRadius")
-        cornerRadiusField.translatesAutoresizingMaskIntoConstraints = false
-        cornerRadiusField.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        cornerRadiusField.target = self
-        cornerRadiusField.action = #selector(cornerRadiusFieldChanged)
-
-        cornerRadiusStepper.minValue = Double(PinGeometry.minCornerRadius)
-        cornerRadiusStepper.maxValue = Double(PinGeometry.maxCornerRadius)
-        cornerRadiusStepper.increment = 1
-        cornerRadiusStepper.integerValue = Int(PinGeometry.defaultCornerRadius)
-        cornerRadiusStepper.target = self
-        cornerRadiusStepper.action = #selector(cornerRadiusStepperChanged)
-
-        let preset0 = makeCornerRadiusPresetButton(title: "0", tag: 0)
-        let preset8 = makeCornerRadiusPresetButton(title: "8", tag: 8)
-        let preset12 = makeCornerRadiusPresetButton(title: "12", tag: 12)
-
-        let row = NSStackView(views: [
-            label,
-            cornerRadiusField,
-            cornerRadiusStepper,
-            preset0,
-            preset8,
-            preset12
-        ])
-        row.orientation = .horizontal
-        row.spacing = 8
-        return row
-    }
-
-    private func makeCornerRadiusPresetButton(title: String, tag: Int) -> NSButton {
-        let button = NSButton(title: title, target: self, action: #selector(cornerRadiusPresetClicked(_:)))
-        button.bezelStyle = .rounded
-        button.controlSize = .small
-        button.tag = tag
-        return button
-    }
-
-    @objc
-    private func cornerRadiusFieldChanged() {
-        defaultPinCornerRadius = defaultPinCornerRadius
-    }
-
-    @objc
-    private func cornerRadiusStepperChanged() {
-        defaultPinCornerRadius = CGFloat(cornerRadiusStepper.integerValue)
-    }
-
-    @objc
-    private func cornerRadiusPresetClicked(_ sender: NSButton) {
-        defaultPinCornerRadius = CGFloat(sender.tag)
-    }
-
-    private func makePresetButton(title: String, tag: Int) -> NSButton {
-        let button = NSButton(title: title, target: self, action: #selector(delayPresetClicked(_:)))
-        button.bezelStyle = .rounded
-        button.controlSize = .small
-        button.tag = tag
-        return button
-    }
-
-    @objc
-    private func delayFieldChanged() {
-        delayedCaptureSeconds = delayedCaptureSeconds
-    }
-
-    @objc
-    private func delayStepperChanged() {
-        delayedCaptureSeconds = delayStepper.integerValue
-    }
-
-    @objc
-    private func delayPresetClicked(_ sender: NSButton) {
-        delayedCaptureSeconds = sender.tag
     }
 }

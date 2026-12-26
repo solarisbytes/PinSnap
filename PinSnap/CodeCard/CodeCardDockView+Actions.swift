@@ -102,9 +102,7 @@ extension CodeCardDockView {
     }
 
     func selectItem(in popup: NSPopUpButton, rawValue: String) {
-        if let item = popup.itemArray.first(where: { ($0.representedObject as? String) == rawValue }) {
-            popup.select(item)
-        }
+        UIComponentFactory.selectPopupItem(popup, rawValue: rawValue)
     }
 
     func emitStyle() {
