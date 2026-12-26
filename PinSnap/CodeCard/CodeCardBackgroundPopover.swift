@@ -18,7 +18,7 @@ final class CodeCardBackgroundPopoverController: NSViewController {
     private var swatchButtons: [CodeCardGradientPreset: CodeCardSwatchButton] = [:]
 
     private var currentStyle: CodeCardStyle = .default
-    private var lastGradientPreset: CodeCardGradientPreset = .hyper
+    var lastGradientPreset: CodeCardGradientPreset = .hyper
     private var isSyncing = false
 
     var onStyleChanged: ((CodeCardStyle) -> Void)?

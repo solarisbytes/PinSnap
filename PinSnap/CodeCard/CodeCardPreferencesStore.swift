@@ -7,6 +7,7 @@ final class CodeCardPreferencesStore {
     private enum Key {
         static let themeID = "codeCard.themeID"
         static let bgMode = "codeCard.backgroundMode"
+        static let lastNonTransparentBgMode = "codeCard.lastNonTransparentBackgroundMode"
         static let gradientPreset = "codeCard.gradientPreset"
         static let solidHex = "codeCard.solidHex"
         static let chromeStyle = "codeCard.windowChromeStyle"
@@ -17,6 +18,7 @@ final class CodeCardPreferencesStore {
         static let fontName = "codeCard.fontName"
         static let showLineNumbers = "codeCard.showLineNumbers"
         static let widthMode = "codeCard.widthMode"
+        static let customCardWidth = "codeCard.customCardWidth"
         static let tabWidth = "codeCard.tabWidth"
         static let exportScale = "codeCard.exportScale"
         static let lastManualLanguage = "codeCard.lastManualLanguage"
@@ -52,6 +54,7 @@ final class CodeCardPreferencesStore {
             : true
         let widthMode = defaults.string(forKey: Key.widthMode)
             .flatMap(CodeCardWidthMode.init(rawValue:)) ?? .auto
+        let customCardWidth = loadCustomCardWidth()
         let tabWidth = defaults.object(forKey: Key.tabWidth) != nil ? defaults.integer(forKey: Key.tabWidth) : 4
         let exportScale = defaults.object(forKey: Key.exportScale) != nil
             ? (CodeCardExportScale(rawValue: defaults.integer(forKey: Key.exportScale)) ?? .twoX)
@@ -70,6 +73,7 @@ final class CodeCardPreferencesStore {
             fontName: fontName,
             showLineNumbers: showLineNumbers,
             widthMode: widthMode,
+            customCardWidth: customCardWidth,
             tabWidth: tabWidth,
             exportScale: exportScale,
             lastManualLanguage: lastLanguage
@@ -88,6 +92,7 @@ final class CodeCardPreferencesStore {
             fontName: style.fontName,
             showLineNumbers: style.showLineNumbers,
             widthMode: style.widthMode,
+            customCardWidth: style.customCardWidth,
             tabWidth: style.tabWidth,
             exportScale: style.exportScale,
             lastManualLanguage: style.lastManualLanguage
@@ -102,33 +107,55 @@ final class CodeCardPreferencesStore {
         defaults.set(normalized.fontName, forKey: Key.fontName)
         defaults.set(normalized.showLineNumbers, forKey: Key.showLineNumbers)
         defaults.set(normalized.widthMode.rawValue, forKey: Key.widthMode)
+        if let customCardWidth = normalized.customCardWidth {
+            defaults.set(Double(customCardWidth), forKey: Key.customCardWidth)
+        } else {
+            defaults.removeObject(forKey: Key.customCardWidth)
+        }
         defaults.set(normalized.tabWidth, forKey: Key.tabWidth)
         defaults.set(normalized.exportScale.rawValue, forKey: Key.exportScale)
         defaults.set(normalized.lastManualLanguage.rawValue, forKey: Key.lastManualLanguage)
     }
 
+    func loadLastNonTransparentBackgroundStyle() -> CodeCardBackgroundStyle {
+        let mode = defaults.string(forKey: Key.lastNonTransparentBgMode) ?? defaults.string(forKey: Key.bgMode)
+        return decodeNonTransparentBackground(mode: mode)
+    }
+
+    private func loadCustomCardWidth() -> CGFloat? {
+        guard let number = defaults.object(forKey: Key.customCardWidth) as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID()
+        else { return nil }
+        return CodeCardStyle.sanitizedCustomCardWidth(CGFloat(number.doubleValue))
+    }
+
     private func loadBackgroundStyle() -> CodeCardBackgroundStyle {
         let mode = defaults.string(forKey: Key.bgMode) ?? "gradient"
-        switch mode {
-        case "solid":
-            let hex = defaults.string(forKey: Key.solidHex) ?? CodeCardBackgroundStyle.defaultSolidHex
-            return .solid(hex: hex)
-        case "transparent":
+        if mode == "transparent" {
             return .transparent
-        default:
-            let preset = defaults.string(forKey: Key.gradientPreset)
-                .flatMap(CodeCardGradientPreset.init(rawValue:)) ?? .hyper
-            return .gradient(preset)
         }
+        return decodeNonTransparentBackground(mode: mode)
+    }
+
+    private func decodeNonTransparentBackground(mode: String?) -> CodeCardBackgroundStyle {
+        if mode == "solid" {
+            let hex = defaults.string(forKey: Key.solidHex) ?? CodeCardBackgroundStyle.defaultSolidHex
+            return .solid(hex: ColorConversion.parseHex(hex)?.hex ?? CodeCardBackgroundStyle.defaultSolidHex)
+        }
+        let preset = defaults.string(forKey: Key.gradientPreset)
+            .flatMap(CodeCardGradientPreset.init(rawValue:)) ?? .hyper
+        return .gradient(preset)
     }
 
     private func saveBackgroundStyle(_ style: CodeCardBackgroundStyle) {
         switch style {
         case let .gradient(preset):
             defaults.set("gradient", forKey: Key.bgMode)
+            defaults.set("gradient", forKey: Key.lastNonTransparentBgMode)
             defaults.set(preset.rawValue, forKey: Key.gradientPreset)
         case let .solid(hex):
             defaults.set("solid", forKey: Key.bgMode)
+            defaults.set("solid", forKey: Key.lastNonTransparentBgMode)
             defaults.set(hex, forKey: Key.solidHex)
         case .transparent:
             defaults.set("transparent", forKey: Key.bgMode)

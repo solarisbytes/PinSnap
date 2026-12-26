@@ -132,6 +132,7 @@
 "codeCard.width.compact" = "Compact (520)";
 "codeCard.width.medium" = "Medium (680)";
 "codeCard.width.wide" = "Wide (880)";
+"codeCard.width.custom" = "Custom (%d)";
 "codeCard.style.padding" = "Padding";
 "codeCard.style.cornerRadius" = "Corner Radius";
 "codeCard.cornerRadius.none" = "None (0pt)";
@@ -155,7 +156,11 @@
 "codeCard.action.copyShort" = "Copy";
 "codeCard.action.moreExports" = "More export options";
 "codeCard.dock.background" = "Background";
+"codeCard.dock.theme" = "Theme";
+"codeCard.dock.darkMode" = "Dark mode";
+"codeCard.dock.language" = "Language";
 "codeCard.dock.more" = "More settings";
+"codeCard.resize.tooltip" = "Drag to resize card width";
 "codeCard.more.appearance" = "Appearance & Typography";
 "codeCard.more.annotations" = "Line Marks";
 "codeCard.more.annotationsHint" = "Right-click any code line to mark quickly";

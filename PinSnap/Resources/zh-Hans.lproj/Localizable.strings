@@ -132,6 +132,7 @@
 "codeCard.width.compact" = "紧凑 (520)";
 "codeCard.width.medium" = "中等 (680)";
 "codeCard.width.wide" = "宽幅 (880)";
+"codeCard.width.custom" = "自定义 (%d)";
 "codeCard.style.padding" = "边距";
 "codeCard.style.cornerRadius" = "圆角";
 "codeCard.cornerRadius.none" = "无圆角 (0pt)";
@@ -155,7 +156,11 @@
 "codeCard.action.copyShort" = "复制";
 "codeCard.action.moreExports" = "更多导出选项";
 "codeCard.dock.background" = "背景";
+"codeCard.dock.theme" = "主题";
+"codeCard.dock.darkMode" = "深色";
+"codeCard.dock.language" = "语言";
 "codeCard.dock.more" = "更多设置";
+"codeCard.resize.tooltip" = "拖拽调整卡片宽度";
 "codeCard.more.appearance" = "外观与排版";
 "codeCard.more.annotations" = "行标记";
 "codeCard.more.annotationsHint" = "右键点击代码行也可快速标记";

@@ -175,6 +175,9 @@ enum CodeCardLayout {
         codeInsetX: CGFloat,
         font: CTFont
     ) -> CGFloat {
+        if let customWidth = style.customCardWidth {
+            return ceil(CodeCardStyle.clampedCustomCardWidth(customWidth))
+        }
         if let fixedWidth = style.widthMode.fixedCardWidth {
             return ceil(fixedWidth)
         }

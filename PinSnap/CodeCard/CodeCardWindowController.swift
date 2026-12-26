@@ -44,13 +44,13 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
         )
 
         let window = CodeCardWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 860, height: 580),
+            contentRect: NSRect(x: 0, y: 0, width: 920, height: 600),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = L10n.tr("codeCard.window.title")
-        window.minSize = NSSize(width: 660, height: 440)
+        window.minSize = NSSize(width: 820, height: 460)
         window.autorecalculatesKeyViewLoop = true
         window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -58,6 +58,11 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
 
         bindWindowShortcuts(window)
         buildContent(in: window)
+        let lastNonTransparent = preferencesStore.loadLastNonTransparentBackgroundStyle()
+        dockView.lastNonTransparentBackgroundStyle = lastNonTransparent
+        if case let .gradient(preset) = lastNonTransparent {
+            dockView.backgroundPopoverController.lastGradientPreset = preset
+        }
         bindCallbacks()
         syncAllViews()
         window.center()
@@ -104,6 +109,7 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
         exportTask = nil
         isRenderRunning = false
         hasPendingRender = false
+        canvasView.resetResizeHandles()
         dockView.cleanup()
         onClose?()
     }
@@ -172,6 +178,13 @@ extension CodeCardWindowController {
             hasUserEdits = true
             syncDockState()
             scheduleRender(debounceMilliseconds: isCodeEdit ? 40 : 0)
+        }
+        canvasView.onStyleCommitted = { [weak self] updatedStyle in
+            guard let self else { return }
+            cardDocument.style = updatedStyle
+            preferencesStore.save(updatedStyle)
+            syncDockState()
+            scheduleRender(debounceMilliseconds: 0)
         }
         canvasView.onDiffBannerVisibilityChanged = { [weak self] isBannerVisible in
             self?.statusLabel.isHidden = isBannerVisible

@@ -2,11 +2,13 @@ import AppKit
 
 @MainActor
 final class CodeCardMorePopoverController: NSViewController {
+    static let customWidthItemTag = -100
+
     let fontFamilyPopup = NSPopUpButton()
     private let fontSizePopup = NSPopUpButton()
     let paddingPopup = NSPopUpButton()
     let cornerRadiusPopup = NSPopUpButton()
-    private let widthModePopup = NSPopUpButton()
+    let widthModePopup = NSPopUpButton()
     private let tabWidthPopup = NSPopUpButton()
     private let scaleControl = NSSegmentedControl(
         labels: ["2x", "3x"],
@@ -14,8 +16,7 @@ final class CodeCardMorePopoverController: NSViewController {
         target: nil,
         action: nil
     )
-    private let lineNumbersCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let trafficLightsCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    let trafficLightsSwitch = NSSwitch()
     let dimCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     let hideDiffCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let clearAllButton = NSButton()
@@ -41,7 +42,7 @@ final class CodeCardMorePopoverController: NSViewController {
             makeLabeledRow(L10n.tr("codeCard.more.width"), control: configureWidthPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.tab"), control: configureTabPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.scale"), control: configureScaleControl()),
-            makeToggleRow(),
+            makeLabeledRow(L10n.tr("codeCard.style.dots"), control: configureTrafficLightsSwitch()),
             makeSeparator(),
             makeSectionTitle(L10n.tr("codeCard.more.annotations")),
             makeAnnotationButtonsRow(),
@@ -83,11 +84,10 @@ final class CodeCardMorePopoverController: NSViewController {
             .min { abs($0 - style.cornerRadius) < abs($1 - style.cornerRadius) }
             ?? CodeCardStyle.defaultCornerRadius
         selectItem(in: cornerRadiusPopup, rawValue: "\(Int(nearestRadius.rounded()))")
-        selectItem(in: widthModePopup, rawValue: style.widthMode.rawValue)
+        syncWidthPopup(widthMode: style.widthMode, customCardWidth: style.customCardWidth)
         selectItem(in: tabWidthPopup, rawValue: "\(style.tabWidth)")
         scaleControl.selectedSegment = style.exportScale == .threeX ? 1 : 0
-        lineNumbersCheckbox.state = style.showLineNumbers ? .on : .off
-        trafficLightsCheckbox.state = style.showTrafficLights ? .on : .off
+        trafficLightsSwitch.state = style.showTrafficLights ? .on : .off
 
         dimCheckbox.state = annotations.dimUnfocusedLines ? .on : .off
         hideDiffCheckbox.state = annotations.hideDiffMarkers ? .on : .off
@@ -207,22 +207,28 @@ final class CodeCardMorePopoverController: NSViewController {
         return scaleControl
     }
 
-    private func makeToggleRow() -> NSStackView {
-        lineNumbersCheckbox.title = L10n.tr("codeCard.style.lineNumbers")
-        lineNumbersCheckbox.controlSize = .small
-        lineNumbersCheckbox.target = self
-        lineNumbersCheckbox.action = #selector(lineNumbersChanged)
+    private func configureTrafficLightsSwitch() -> NSSwitch {
+        trafficLightsSwitch.controlSize = .mini
+        trafficLightsSwitch.target = self
+        trafficLightsSwitch.action = #selector(trafficLightsChanged)
+        trafficLightsSwitch.setAccessibilityLabel(L10n.tr("codeCard.style.dots"))
+        return trafficLightsSwitch
+    }
 
-        trafficLightsCheckbox.title = L10n.tr("codeCard.style.dots")
-        trafficLightsCheckbox.controlSize = .small
-        trafficLightsCheckbox.target = self
-        trafficLightsCheckbox.action = #selector(trafficLightsChanged)
-
-        let row = NSStackView(views: [lineNumbersCheckbox, trafficLightsCheckbox, NSView()])
-        row.orientation = .horizontal
-        row.spacing = 14
-        row.alignment = .centerY
-        return row
+    private func syncWidthPopup(widthMode: CodeCardWidthMode, customCardWidth: CGFloat?) {
+        if let existing = widthModePopup.itemArray.first(where: { $0.tag == Self.customWidthItemTag }) {
+            widthModePopup.menu?.removeItem(existing)
+        }
+        if let customCardWidth {
+            let title = L10n.format("codeCard.width.custom", Int(customCardWidth.rounded()))
+            widthModePopup.addItem(withTitle: title)
+            if let item = widthModePopup.lastItem {
+                item.tag = Self.customWidthItemTag
+                widthModePopup.select(item)
+            }
+        } else {
+            selectItem(in: widthModePopup, rawValue: widthMode.rawValue)
+        }
     }
 
     private func makeAnnotationButtonsRow() -> NSStackView {
@@ -328,6 +334,8 @@ extension CodeCardMorePopoverController {
         guard let raw = widthModePopup.selectedItem?.representedObject as? String,
               let mode = CodeCardWidthMode(rawValue: raw) else { return }
         currentStyle.widthMode = mode
+        currentStyle.customCardWidth = nil
+        syncWidthPopup(widthMode: mode, customCardWidth: nil)
         emitStyle()
     }
 
@@ -346,14 +354,8 @@ extension CodeCardMorePopoverController {
     }
 
     @objc
-    private func lineNumbersChanged() {
-        currentStyle.showLineNumbers = lineNumbersCheckbox.state == .on
-        emitStyle()
-    }
-
-    @objc
     private func trafficLightsChanged() {
-        currentStyle.showTrafficLights = trafficLightsCheckbox.state == .on
+        currentStyle.showTrafficLights = trafficLightsSwitch.state == .on
         emitStyle()
     }
 

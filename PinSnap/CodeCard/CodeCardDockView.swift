@@ -1,12 +1,14 @@
 import AppKit
 
-/// Floating Ray.so-style bottom pill dock containing high-frequency controls plus
+/// Floating Ray.so-style bottom pill dock with top-labeled controls plus
 /// a Pin icon button and primary Copy split button (Copy | chevron).
 @MainActor
 final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     let themePopup = NSPopUpButton()
+    let backgroundSwitch = NSSwitch()
     let bgSwatchButton = CodeCardMiniBackgroundButton()
-    let chromeButton = NSButton()
+    let darkModeSwitch = NSSwitch()
+    let lineNumbersSwitch = NSSwitch()
     let paddingControl = NSSegmentedControl(
         labels: ["16", "32", "48", "64"],
         trackingMode: .selectOne,
@@ -25,6 +27,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     let morePopoverController = CodeCardMorePopoverController()
 
     var currentStyle: CodeCardStyle = .default
+    var lastNonTransparentBackgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper)
     var currentAnnotations = CodeLineAnnotations()
     var selectedLanguage: CodeLanguage = .auto
     var isSyncing = false
@@ -67,8 +70,9 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         selectedLanguage = language
 
         selectItem(in: themePopup, rawValue: style.themeID.rawValue)
-        bgSwatchButton.backgroundStyle = style.backgroundStyle
-        updateChromeButtonIcon(style.windowChromeStyle)
+        syncBackgroundControls(style.backgroundStyle)
+        darkModeSwitch.state = style.windowChromeStyle.resolvedIsDark(for: style.theme) ? .on : .off
+        lineNumbersSwitch.state = style.showLineNumbers ? .on : .off
         syncPaddingSegment(style.padding)
         updateLanguagePopup(resolved: resolvedLanguage)
 
@@ -112,11 +116,12 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         layer?.shadowOffset = CGSize(width: 0, height: -4)
 
         let row = NSStackView(views: [
-            configureThemePopup(),
-            configureBackgroundButton(),
-            configureChromeButton(),
-            configurePaddingControl(),
-            configureLanguagePopup(),
+            makeLabeledControl(L10n.tr("codeCard.dock.theme"), control: configureThemePopup()),
+            makeLabeledControl(L10n.tr("codeCard.dock.background"), control: configureBackgroundControls()),
+            makeLabeledControl(L10n.tr("codeCard.dock.darkMode"), control: configureDarkModeSwitch()),
+            makeLabeledControl(L10n.tr("codeCard.style.lineNumbers"), control: configureLineNumbersSwitch()),
+            makeLabeledControl(L10n.tr("codeCard.style.padding"), control: configurePaddingControl()),
+            makeLabeledControl(L10n.tr("codeCard.dock.language"), control: configureLanguagePopup()),
             configureMoreButton(),
             makeDivider(),
             configurePinButton(),
@@ -124,16 +129,16 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         ])
         row.orientation = .horizontal
         row.alignment = .centerY
-        row.spacing = 7
+        row.spacing = 10
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
 
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             row.topAnchor.constraint(equalTo: topAnchor, constant: 7),
             row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
-            heightAnchor.constraint(equalToConstant: 42)
+            heightAnchor.constraint(equalToConstant: 56)
         ])
     }
 
@@ -145,7 +150,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         backgroundPopoverController.onStyleChanged = { [weak self] updated in
             guard let self else { return }
             currentStyle = updated
-            bgSwatchButton.backgroundStyle = updated.backgroundStyle
+            syncBackgroundControls(updated.backgroundStyle)
             morePopoverController.apply(style: updated, annotations: currentAnnotations)
             onStyleChanged?(updated)
         }
@@ -169,29 +174,12 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         themePopup.controlSize = .small
         themePopup.target = self
         themePopup.action = #selector(themeChanged)
-        themePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 118).isActive = true
+        themePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 108).isActive = true
         for id in CodeCardThemeID.allCases {
             themePopup.addItem(withTitle: id.displayName)
             themePopup.lastItem?.representedObject = id.rawValue
         }
         return themePopup
-    }
-
-    private func configureBackgroundButton() -> NSButton {
-        bgSwatchButton.target = self
-        bgSwatchButton.action = #selector(toggleBackgroundPopover)
-        bgSwatchButton.toolTip = L10n.tr("codeCard.dock.background")
-        bgSwatchButton.setAccessibilityLabel(L10n.tr("codeCard.dock.background"))
-        return bgSwatchButton
-    }
-
-    private func configureChromeButton() -> NSButton {
-        chromeButton.isBordered = false
-        chromeButton.target = self
-        chromeButton.action = #selector(cycleChromeStyle)
-        chromeButton.widthAnchor.constraint(equalToConstant: 26).isActive = true
-        chromeButton.heightAnchor.constraint(equalToConstant: 26).isActive = true
-        return chromeButton
     }
 
     private func configurePaddingControl() -> NSSegmentedControl {
@@ -207,7 +195,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         languagePopup.controlSize = .small
         languagePopup.target = self
         languagePopup.action = #selector(languageChanged)
-        languagePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 116).isActive = true
+        languagePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 106).isActive = true
         for lang in CodeLanguage.allCases {
             languagePopup.addItem(withTitle: lang.displayName)
             languagePopup.lastItem?.representedObject = lang.rawValue
@@ -234,7 +222,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         line.wantsLayer = true
         line.layer?.backgroundColor = NSColor.separatorColor.cgColor
         line.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        line.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        line.heightAnchor.constraint(equalToConstant: 28).isActive = true
         return line
     }
 

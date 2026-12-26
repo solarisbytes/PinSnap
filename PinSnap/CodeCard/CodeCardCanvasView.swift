@@ -5,6 +5,8 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     let scrollView = NSScrollView()
     let stageView = CodeCardStageView()
     let backgroundFrame = CodeCardBackgroundFrameView()
+    let leftResizeHandle = CodeCardResizeHandleView(side: .left)
+    let rightResizeHandle = CodeCardResizeHandleView(side: .right)
     let shellView = CodeCardShellView()
     let trafficLightsView = CodeCardTrafficLightsView()
     let titleField = NSTextField()
@@ -23,6 +25,7 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     var menuTargetLines: Set<Int> = []
 
     var onDocumentChanged: ((CodeCardDocument, _ isCodeEdit: Bool) -> Void)?
+    var onStyleCommitted: ((CodeCardStyle) -> Void)?
     var onDiffBannerVisibilityChanged: ((Bool) -> Void)?
     var onDropFileURLs: (([URL]) -> Void)? {
         didSet { textView.onDropFileURLs = onDropFileURLs }
@@ -187,12 +190,27 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
-        scrollView.contentInsets = NSEdgeInsets(top: 12, left: 0, bottom: 72, right: 0)
+        scrollView.contentInsets = NSEdgeInsets(top: 12, left: 0, bottom: 86, right: 0)
         scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentView.postsBoundsChangedNotifications = true
         scrollView.documentView = stageView
 
         stageView.addSubview(backgroundFrame)
+        stageView.addSubview(leftResizeHandle)
+        stageView.addSubview(rightResizeHandle)
         backgroundFrame.addSubview(shellView)
+
+        for handle in [leftResizeHandle, rightResizeHandle] {
+            handle.onDragBegan = { [weak self] in
+                self?.backgroundFrame.cardRect.width ?? CodeCardLayout.minAutoCardWidth
+            }
+            handle.onResize = { [weak self] width, isFinal in
+                self?.resizeCardWidth(to: width, commit: isFinal)
+            }
+            handle.onResetWidth = { [weak self] in
+                self?.resetCustomCardWidth()
+            }
+        }
     }
 
     private func configureCardShell() {
@@ -291,6 +309,12 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
 
     private func registerObservers() {
         let center = NotificationCenter.default
+        center.addObserver(
+            self,
+            selector: #selector(handleClipViewBoundsChanged),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
         if let storage = textView.textStorage {
             center.addObserver(
                 self,

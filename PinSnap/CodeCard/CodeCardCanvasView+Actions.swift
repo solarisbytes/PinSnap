@@ -39,30 +39,13 @@ extension CodeCardCanvasView {
         isUpdatingGeometry = true
         defer { isUpdatingGeometry = false }
 
-        let style = currentDocument.style
         let metrics = CodeCardLayout.compute(document: currentDocument)
-        let margin = CodeCardLayout.canvasOuterMargin(for: style)
-        let cardWidth = metrics.cardRect.width
-        let titleBarHeight = CodeCardLayout.titleBarHeight(for: currentDocument)
-        let codeInsetX = metrics.codeInsetX
-        let textWidth = max(120, cardWidth - codeInsetX - CodeCardLayout.cardHorizontalPadding)
-
-        if let container = textView.textContainer, abs(container.containerSize.width - textWidth) > 0.5 {
-            container.containerSize = NSSize(width: textWidth, height: CGFloat.greatestFiniteMagnitude)
-        }
-        let codeHeight = max(metrics.lineHeight, measureEditorHeight(lineHeight: metrics.lineHeight))
-        let cardHeight = ceil(
-            titleBarHeight + CodeCardLayout.codeTopPadding + codeHeight + CodeCardLayout.cardBottomPadding
-        )
-        positionCardViews(
-            margin: margin,
-            cardWidth: cardWidth,
-            cardHeight: cardHeight,
-            titleBarHeight: titleBarHeight,
+        layoutCard(
+            cardWidth: metrics.cardRect.width,
             gutterWidth: metrics.gutterWidth,
-            codeInsetX: codeInsetX,
-            textWidth: textWidth,
-            codeHeight: codeHeight
+            codeInsetX: metrics.codeInsetX,
+            lineHeight: metrics.lineHeight,
+            preserveCenterScroll: false
         )
     }
 
@@ -87,8 +70,10 @@ extension CodeCardCanvasView {
         gutterWidth: CGFloat,
         codeInsetX: CGFloat,
         textWidth: CGFloat,
-        codeHeight: CGFloat
+        codeHeight: CGFloat,
+        preserveCenterScroll: Bool = false
     ) {
+        let oldCardCenterX = backgroundFrame.frame.minX + backgroundFrame.cardRect.midX
         let frameSize = NSSize(width: cardWidth + margin * 2, height: cardHeight + margin * 2)
         let visibleSize = scrollView.contentView.bounds.size
         let stagePadding: CGFloat = 28
@@ -101,6 +86,15 @@ extension CodeCardCanvasView {
             y: floor((stageHeight - frameSize.height) * 0.5)
         )
         let bgChanged = setFrameIfChanged(backgroundFrame, to: NSRect(origin: bgOrigin, size: frameSize))
+        positionResizeHandles(around: NSRect(origin: bgOrigin, size: frameSize))
+        if preserveCenterScroll, backgroundFrame.cardRect.width > 0 {
+            compensateScrollForWidthResize(
+                oldCardCenterX: oldCardCenterX,
+                newCardCenterX: bgOrigin.x + margin + cardWidth * 0.5,
+                stageWidth: stageWidth,
+                visibleWidth: visibleSize.width
+            )
+        }
         let cardRect = NSRect(x: margin, y: margin, width: cardWidth, height: cardHeight)
         _ = setFrameIfChanged(shellView, to: cardRect)
         let cardRectChanged = backgroundFrame.cardRect != cardRect
@@ -124,6 +118,34 @@ extension CodeCardCanvasView {
             textView.needsDisplay = true
         }
         shellView.needsDisplay = true
+    }
+
+    private func positionResizeHandles(around frame: NSRect) {
+        let handleWidth: CGFloat = 18
+        _ = setFrameIfChanged(
+            leftResizeHandle,
+            to: NSRect(x: frame.minX - handleWidth, y: frame.minY, width: handleWidth, height: frame.height)
+        )
+        _ = setFrameIfChanged(
+            rightResizeHandle,
+            to: NSRect(x: frame.maxX, y: frame.minY, width: handleWidth, height: frame.height)
+        )
+    }
+
+    private func compensateScrollForWidthResize(
+        oldCardCenterX: CGFloat,
+        newCardCenterX: CGFloat,
+        stageWidth: CGFloat,
+        visibleWidth: CGFloat
+    ) {
+        let deltaCenterX = newCardCenterX - oldCardCenterX
+        let maxScrollX = max(0, stageWidth - visibleWidth)
+        let currentOrigin = scrollView.contentView.bounds.origin
+        let targetOriginX = min(max(currentOrigin.x + deltaCenterX, 0), maxScrollX)
+        if abs(targetOriginX - currentOrigin.x) > 0.01 {
+            scrollView.contentView.scroll(to: NSPoint(x: targetOriginX, y: currentOrigin.y))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
     }
 
     func measureEditorHeight(lineHeight: CGFloat) -> CGFloat {
@@ -194,6 +216,83 @@ extension CodeCardCanvasView {
         isUpdatingProgrammatically = false
         updateCanvasGeometry()
         emitChange(isCodeEdit: false)
+    }
+
+    func resizeCardWidth(to rawWidth: CGFloat, commit: Bool) {
+        let clamped = CodeCardStyle.clampedCustomCardWidth(rawWidth)
+        currentDocument.style.customCardWidth = clamped
+        if backgroundFrame.cardRect.width > 0 {
+            updateGeometryForWidthChange(cardWidth: ceil(clamped))
+        } else {
+            updateCanvasGeometry()
+        }
+        if commit {
+            onStyleCommitted?(currentDocument.style)
+        }
+    }
+
+    private func updateGeometryForWidthChange(cardWidth: CGFloat) {
+        guard !isUpdatingGeometry else { return }
+        isUpdatingGeometry = true
+        defer { isUpdatingGeometry = false }
+
+        let gutterWidth = gutterView.isHidden ? 0 : gutterView.frame.width
+        let codeInsetX = gutterWidth > 0 ? gutterWidth + 14 : CodeCardLayout.cardHorizontalPadding
+        layoutCard(
+            cardWidth: cardWidth,
+            gutterWidth: gutterWidth,
+            codeInsetX: codeInsetX,
+            lineHeight: CodeCardLayout.lineHeight(for: currentDocument.style),
+            preserveCenterScroll: true
+        )
+    }
+
+    private func layoutCard(
+        cardWidth: CGFloat,
+        gutterWidth: CGFloat,
+        codeInsetX: CGFloat,
+        lineHeight: CGFloat,
+        preserveCenterScroll: Bool
+    ) {
+        let margin = CodeCardLayout.canvasOuterMargin(for: currentDocument.style)
+        let titleBarHeight = CodeCardLayout.titleBarHeight(for: currentDocument)
+        let textWidth = max(120, cardWidth - codeInsetX - CodeCardLayout.cardHorizontalPadding)
+        if let container = textView.textContainer, abs(container.containerSize.width - textWidth) > 0.5 {
+            container.containerSize = NSSize(width: textWidth, height: CGFloat.greatestFiniteMagnitude)
+        }
+        let codeHeight = max(lineHeight, measureEditorHeight(lineHeight: lineHeight))
+        let cardHeight = ceil(
+            titleBarHeight + CodeCardLayout.codeTopPadding + codeHeight + CodeCardLayout.cardBottomPadding
+        )
+        positionCardViews(
+            margin: margin,
+            cardWidth: cardWidth,
+            cardHeight: cardHeight,
+            titleBarHeight: titleBarHeight,
+            gutterWidth: gutterWidth,
+            codeInsetX: codeInsetX,
+            textWidth: textWidth,
+            codeHeight: codeHeight,
+            preserveCenterScroll: preserveCenterScroll
+        )
+    }
+
+    func resetResizeHandles() {
+        leftResizeHandle.resetInteractionState()
+        rightResizeHandle.resetInteractionState()
+    }
+
+    @objc
+    func handleClipViewBoundsChanged() {
+        leftResizeHandle.needsDisplay = true
+        rightResizeHandle.needsDisplay = true
+    }
+
+    func resetCustomCardWidth() {
+        guard currentDocument.style.customCardWidth != nil else { return }
+        currentDocument.style.customCardWidth = nil
+        updateCanvasGeometry()
+        onStyleCommitted?(currentDocument.style)
     }
 
     func emitChange(isCodeEdit: Bool) {

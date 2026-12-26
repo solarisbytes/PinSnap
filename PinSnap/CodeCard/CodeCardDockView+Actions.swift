@@ -1,14 +1,83 @@
 import AppKit
 
 extension CodeCardDockView {
-    func updateChromeButtonIcon(_ chrome: CodeCardWindowChromeStyle) {
-        let symbol = switch chrome {
-        case .followTheme: "circle.lefthalf.filled"
-        case .dark: "moon.fill"
-        case .light: "sun.max.fill"
+    func makeLabeledControl(_ title: String, control: NSView) -> NSStackView {
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 10, weight: .medium)
+        label.textColor = .secondaryLabelColor
+        label.lineBreakMode = .byTruncatingTail
+
+        let slot = NSView()
+        slot.translatesAutoresizingMaskIntoConstraints = false
+        control.translatesAutoresizingMaskIntoConstraints = false
+        slot.addSubview(control)
+        NSLayoutConstraint.activate([
+            slot.heightAnchor.constraint(equalToConstant: 22),
+            control.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+            control.trailingAnchor.constraint(lessThanOrEqualTo: slot.trailingAnchor),
+            control.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
+        ])
+
+        let column = NSStackView(views: [label, slot])
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = 4
+        return column
+    }
+
+    func configureBackgroundControls() -> NSStackView {
+        let toggle = configureMiniSwitch(
+            backgroundSwitch,
+            titleKey: "codeCard.dock.background",
+            action: #selector(backgroundSwitchChanged)
+        )
+
+        bgSwatchButton.target = self
+        bgSwatchButton.action = #selector(toggleBackgroundPopover)
+        bgSwatchButton.toolTip = L10n.tr("codeCard.dock.background")
+        bgSwatchButton.setAccessibilityLabel(L10n.tr("codeCard.dock.background"))
+
+        let stack = NSStackView(views: [toggle, bgSwatchButton])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 5
+        return stack
+    }
+
+    func configureDarkModeSwitch() -> NSSwitch {
+        configureMiniSwitch(
+            darkModeSwitch,
+            titleKey: "codeCard.dock.darkMode",
+            action: #selector(darkModeSwitchChanged)
+        )
+    }
+
+    func configureLineNumbersSwitch() -> NSSwitch {
+        configureMiniSwitch(
+            lineNumbersSwitch,
+            titleKey: "codeCard.style.lineNumbers",
+            action: #selector(lineNumbersSwitchChanged)
+        )
+    }
+
+    private func configureMiniSwitch(_ control: NSSwitch, titleKey: String, action: Selector) -> NSSwitch {
+        let title = L10n.tr(titleKey)
+        control.controlSize = .mini
+        control.target = self
+        control.action = action
+        control.toolTip = title
+        control.setAccessibilityLabel(title)
+        return control
+    }
+
+    func syncBackgroundControls(_ backgroundStyle: CodeCardBackgroundStyle) {
+        if !backgroundStyle.isTransparent {
+            lastNonTransparentBackgroundStyle = backgroundStyle
         }
-        chromeButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: chrome.displayTitle)
-        chromeButton.toolTip = chrome.displayTitle
+        let isEnabled = !backgroundStyle.isTransparent
+        backgroundSwitch.state = isEnabled ? .on : .off
+        bgSwatchButton.backgroundStyle = backgroundStyle
+        bgSwatchButton.alphaValue = isEnabled ? 1.0 : 0.45
     }
 
     func syncPaddingSegment(_ padding: CGFloat) {
@@ -40,6 +109,7 @@ extension CodeCardDockView {
 
     func emitStyle() {
         guard !isSyncing else { return }
+        darkModeSwitch.state = currentStyle.windowChromeStyle.resolvedIsDark(for: currentStyle.theme) ? .on : .off
         backgroundPopoverController.applyStyle(currentStyle)
         morePopoverController.apply(style: currentStyle, annotations: currentAnnotations)
         onStyleChanged?(currentStyle)
@@ -66,13 +136,28 @@ extension CodeCardDockView {
     }
 
     @objc
-    func cycleChromeStyle() {
-        currentStyle.windowChromeStyle = switch currentStyle.windowChromeStyle {
-        case .followTheme: .dark
-        case .dark: .light
-        case .light: .followTheme
+    func backgroundSwitchChanged() {
+        if backgroundSwitch.state == .on {
+            currentStyle.backgroundStyle = lastNonTransparentBackgroundStyle
+        } else {
+            if !currentStyle.backgroundStyle.isTransparent {
+                lastNonTransparentBackgroundStyle = currentStyle.backgroundStyle
+            }
+            currentStyle.backgroundStyle = .transparent
         }
-        updateChromeButtonIcon(currentStyle.windowChromeStyle)
+        syncBackgroundControls(currentStyle.backgroundStyle)
+        emitStyle()
+    }
+
+    @objc
+    func darkModeSwitchChanged() {
+        currentStyle.windowChromeStyle = darkModeSwitch.state == .on ? .dark : .light
+        emitStyle()
+    }
+
+    @objc
+    func lineNumbersSwitchChanged() {
+        currentStyle.showLineNumbers = lineNumbersSwitch.state == .on
         emitStyle()
     }
 
@@ -144,11 +229,11 @@ final class CodeCardMiniBackgroundButton: NSButton {
     }
 
     init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
+        super.init(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
         title = ""
         isBordered = false
-        widthAnchor.constraint(equalToConstant: 22).isActive = true
-        heightAnchor.constraint(equalToConstant: 22).isActive = true
+        widthAnchor.constraint(equalToConstant: 20).isActive = true
+        heightAnchor.constraint(equalToConstant: 20).isActive = true
     }
 
     @available(*, unavailable)

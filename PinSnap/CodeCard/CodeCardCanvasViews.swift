@@ -4,6 +4,142 @@ final class CodeCardStageView: NSView {
     override var isFlipped: Bool { true }
 }
 
+/// Interactive vertical edge grip flanking the centered card frame for manual width resizing.
+@MainActor
+final class CodeCardResizeHandleView: NSView {
+    enum Side {
+        case left
+        case right
+    }
+
+    let side: Side
+    var onDragBegan: (() -> CGFloat)?
+    var onResize: ((CGFloat, _ isFinal: Bool) -> Void)?
+    var onResetWidth: (() -> Void)?
+
+    private var isHovered = false
+    private var isDragging = false
+    private var didDrag = false
+    private var dragStartWindowX: CGFloat = 0
+    private var dragStartCardWidth: CGFloat = 0
+    private var lastProposedWidth: CGFloat?
+
+    init(side: Side) {
+        self.side = side
+        super.init(frame: .zero)
+        toolTip = L10n.tr("codeCard.resize.tooltip")
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        nil
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            resetInteractionState()
+        }
+    }
+
+    func resetInteractionState() {
+        isDragging = false
+        didDrag = false
+        isHovered = false
+        lastProposedWidth = nil
+        needsDisplay = true
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .resizeLeftRight)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas {
+            removeTrackingArea(area)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+    }
+
+    override func mouseEntered(with _: NSEvent) {
+        isHovered = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        isHovered = false
+        needsDisplay = true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            resetInteractionState()
+            onResetWidth?()
+            return
+        }
+        isDragging = true
+        didDrag = false
+        dragStartWindowX = event.locationInWindow.x
+        dragStartCardWidth = onDragBegan?() ?? CodeCardLayout.minAutoCardWidth
+        lastProposedWidth = nil
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isDragging else { return }
+        let deltaX = event.locationInWindow.x - dragStartWindowX
+        if !didDrag, abs(deltaX) <= 0.5 { return }
+        didDrag = true
+        let signedDelta = side == .right ? deltaX : -deltaX
+        let clamped = CodeCardStyle.clampedCustomCardWidth(dragStartCardWidth + signedDelta * 2)
+        lastProposedWidth = clamped
+        onResize?(clamped, false)
+    }
+
+    override func mouseUp(with _: NSEvent) {
+        guard isDragging else { return }
+        let shouldCommit = didDrag
+        let finalWidth = lastProposedWidth
+        isDragging = false
+        didDrag = false
+        lastProposedWidth = nil
+        needsDisplay = true
+        if shouldCommit, let finalWidth {
+            onResize?(finalWidth, true)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let pillWidth: CGFloat = isDragging || isHovered ? 5 : 4
+        let visible = visibleRect.isEmpty ? bounds : visibleRect.intersection(bounds)
+        let anchorHeight = max(24, visible.height)
+        let pillHeight = min(56, max(24, anchorHeight * 0.28))
+        let centerX = side == .left ? bounds.maxX - 9 : bounds.minX + 9
+        let rawY = visible.midY - pillHeight * 0.5
+        let clampedY = min(max(rawY, 6), max(6, bounds.height - pillHeight - 6))
+        let pillRect = NSRect(x: centerX - pillWidth * 0.5, y: clampedY, width: pillWidth, height: pillHeight)
+        let color = if isDragging {
+            NSColor.controlAccentColor.withAlphaComponent(0.85)
+        } else if isHovered {
+            NSColor.labelColor.withAlphaComponent(0.55)
+        } else {
+            NSColor.labelColor.withAlphaComponent(0.22)
+        }
+        color.setFill()
+        NSBezierPath(roundedRect: pillRect, xRadius: pillWidth * 0.5, yRadius: pillWidth * 0.5).fill()
+    }
+}
+
 /// Draws full-width line backdrop bands (highlight, diff, blur) and a single 3px accent bar
 /// behind both the inline gutter and text view, covering wrapped continuation lines cleanly.
 @MainActor

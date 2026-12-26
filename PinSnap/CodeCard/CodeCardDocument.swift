@@ -61,10 +61,7 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
 }
 
 enum CodeCardWidthMode: String, CaseIterable, Equatable, Sendable {
-    case auto
-    case compact
-    case medium
-    case wide
+    case auto, compact, medium, wide
 
     var fixedCardWidth: CGFloat? {
         switch self {
@@ -86,8 +83,7 @@ enum CodeCardWidthMode: String, CaseIterable, Equatable, Sendable {
 }
 
 enum CodeCardExportScale: Int, CaseIterable, Equatable, Sendable {
-    case twoX = 2
-    case threeX = 3
+    case twoX = 2, threeX = 3
 
     var displayTitle: String { "\(rawValue)x" }
     var cgFloatValue: CGFloat { CGFloat(rawValue) }
@@ -306,15 +302,12 @@ struct CodeCardStyle: Equatable, Sendable {
     static let defaultFontName = "SFMono-Regular"
     static let paddingPresets: [CGFloat] = [0, 16, 32, 48, 64, 80]
     static let cornerRadiusPresets: [CGFloat] = [0, 8, 12, 16, 24]
-    static let minPadding: CGFloat = 0
-    static let maxPadding: CGFloat = 80
-    static let minCornerRadius: CGFloat = 0
-    static let maxCornerRadius: CGFloat = 32
+    static let minPadding: CGFloat = 0, maxPadding: CGFloat = 80
+    static let minCornerRadius: CGFloat = 0, maxCornerRadius: CGFloat = 32
     static let defaultCornerRadius: CGFloat = 12
-    static let minFontSize: CGFloat = 11
-    static let maxFontSize: CGFloat = 24
-    static let defaultFontSize: CGFloat = 14
-    static let defaultPadding: CGFloat = 48
+    static let minCustomCardWidth: CGFloat = 320, maxCustomCardWidth: CGFloat = 1200
+    static let minFontSize: CGFloat = 11, maxFontSize: CGFloat = 24
+    static let defaultFontSize: CGFloat = 14, defaultPadding: CGFloat = 48
 
     var themeID: CodeCardThemeID = .xcodeDark
     var backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper)
@@ -326,6 +319,7 @@ struct CodeCardStyle: Equatable, Sendable {
     var fontName: String = CodeCardStyle.defaultFontName
     var showLineNumbers = true
     var widthMode: CodeCardWidthMode = .auto
+    var customCardWidth: CGFloat?
     var tabWidth = 4
     var exportScale: CodeCardExportScale = .twoX
     var lastManualLanguage: CodeLanguage = .auto
@@ -340,29 +334,38 @@ struct CodeCardStyle: Equatable, Sendable {
         raw.isFinite ? min(max(raw, minCornerRadius), maxCornerRadius) : defaultCornerRadius
     }
 
+    static func clampedCustomCardWidth(_ raw: CGFloat) -> CGFloat {
+        raw.isFinite ? min(max(raw.rounded(), minCustomCardWidth), maxCustomCardWidth) : minCustomCardWidth
+    }
+
+    static func sanitizedCustomCardWidth(_ raw: CGFloat?) -> CGFloat? {
+        guard let raw, raw.isFinite, raw > 0 else { return nil }
+        return clampedCustomCardWidth(raw)
+    }
+
     static func normalized(
         themeID: CodeCardThemeID = .xcodeDark, backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper),
         windowChromeStyle: CodeCardWindowChromeStyle = .followTheme, showTrafficLights: Bool = true,
         padding: CGFloat = defaultPadding, cornerRadius: CGFloat = defaultCornerRadius,
         fontSize: CGFloat = defaultFontSize, fontName: String = defaultFontName,
-        showLineNumbers: Bool = true, widthMode: CodeCardWidthMode = .auto, tabWidth: Int = 4,
+        showLineNumbers: Bool = true, widthMode: CodeCardWidthMode = .auto,
+        customCardWidth: CGFloat? = nil, tabWidth: Int = 4,
         exportScale: CodeCardExportScale = .twoX, lastManualLanguage: CodeLanguage = .auto
     ) -> CodeCardStyle {
         let clampedPadding = padding.isFinite ? min(max(padding, minPadding), maxPadding) : defaultPadding
-        let clampedCornerRadius = Self.clampedCornerRadius(cornerRadius)
-        let clampedFontSize = fontSize.isFinite ? min(max(fontSize, minFontSize), maxFontSize) : defaultFontSize
         let trimmedFont = fontName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedFont = trimmedFont.isEmpty ? defaultFontName : trimmedFont
         let resolvedBackground: CodeCardBackgroundStyle = switch backgroundStyle {
         case let .solid(hex): .solid(hex: ColorConversion.parseHex(hex)?.hex ?? CodeCardBackgroundStyle.defaultSolidHex)
         case .gradient, .transparent: backgroundStyle
         }
         return CodeCardStyle(
             themeID: themeID, backgroundStyle: resolvedBackground, windowChromeStyle: windowChromeStyle,
-            showTrafficLights: showTrafficLights, padding: clampedPadding, cornerRadius: clampedCornerRadius,
-            fontSize: clampedFontSize, fontName: resolvedFont, showLineNumbers: showLineNumbers,
-            widthMode: widthMode, tabWidth: tabWidth <= 2 ? 2 : 4, exportScale: exportScale,
-            lastManualLanguage: lastManualLanguage
+            showTrafficLights: showTrafficLights, padding: clampedPadding,
+            cornerRadius: Self.clampedCornerRadius(cornerRadius),
+            fontSize: fontSize.isFinite ? min(max(fontSize, minFontSize), maxFontSize) : defaultFontSize,
+            fontName: trimmedFont.isEmpty ? defaultFontName : trimmedFont, showLineNumbers: showLineNumbers,
+            widthMode: widthMode, customCardWidth: Self.sanitizedCustomCardWidth(customCardWidth),
+            tabWidth: tabWidth <= 2 ? 2 : 4, exportScale: exportScale, lastManualLanguage: lastManualLanguage
         )
     }
 }
@@ -375,11 +378,8 @@ struct CodeCardDocument: Equatable, Sendable {
     var annotations: CodeLineAnnotations
 
     init(
-        code: String = "",
-        title: String = "",
-        language: CodeLanguage = .auto,
-        style: CodeCardStyle = .default,
-        annotations: CodeLineAnnotations = CodeLineAnnotations()
+        code: String = "", title: String = "", language: CodeLanguage = .auto,
+        style: CodeCardStyle = .default, annotations: CodeLineAnnotations = CodeLineAnnotations()
     ) {
         self.code = code
         self.title = title
@@ -393,7 +393,8 @@ struct CodeCardDocument: Equatable, Sendable {
     }
 
     static func splitLines(_ text: String) -> [String] {
-        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        return normalized.components(separatedBy: "\n")
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
     }
 }
