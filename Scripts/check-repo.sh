@@ -99,6 +99,7 @@ for path in sorted(files):
             errors.append(f'{relative}:{number}: trailing whitespace')
 
 allowed_chinese_paths = {Path('README.zh-CN.md')}
+allowed_cjk_phrases_by_path = {Path('README.md'): ('\u7b80\u4f53\u4e2d\u6587',)}
 cjk_pattern = re.compile(r'[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]')
 for path in sorted(files):
     if 'zh-Hans.lproj' in path.parts or path.relative_to(root) in allowed_chinese_paths:
@@ -108,7 +109,10 @@ for path in sorted(files):
     except UnicodeDecodeError:
         continue
     for number, line in enumerate(content.splitlines(), start=1):
-        if cjk_pattern.search(line):
+        checked_line = line
+        for phrase in allowed_cjk_phrases_by_path.get(path.relative_to(root), ()):
+            checked_line = checked_line.replace(phrase, '')
+        if cjk_pattern.search(checked_line):
             errors.append(f'{path.relative_to(root)}:{number}: CJK text is only allowed in translation files')
 
 link_pattern = re.compile(r'(?<!!)\[[^]]+\]\(([^)]+)\)')

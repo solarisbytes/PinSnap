@@ -1,6 +1,6 @@
 # PinSnap
 
-[English](README.md) | [Simplified Chinese](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/solarisbytes/PinSnap/actions/workflows/ci.yml/badge.svg)](https://github.com/solarisbytes/PinSnap/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/solarisbytes/PinSnap)](https://github.com/solarisbytes/PinSnap/releases)
