@@ -114,6 +114,12 @@ struct CodeLineAnnotations: Equatable, Sendable {
         !diffAddedLines.isEmpty || !diffRemovedLines.isEmpty
     }
 
+    var shouldDimOtherLines: Bool { dimUnfocusedLines && hasAnyFocusOrDiffMarks }
+
+    func isFocused(line index: Int) -> Bool {
+        highlightedLines.contains(index) || blurredLines.contains(index) || diffKind(forLine: index) != nil
+    }
+
     func hasAnyMark(in lines: Set<Int>) -> Bool {
         !lines.isDisjoint(with: highlightedLines)
             || !lines.isDisjoint(with: blurredLines)
@@ -170,6 +176,7 @@ struct CodeLineAnnotations: Equatable, Sendable {
         blurredLines.subtract(lines)
         diffAddedLines.subtract(lines)
         diffRemovedLines.subtract(lines)
+        if !hasAnyDiffLines { hideDiffMarkers = false }
     }
 
     mutating func clearAll() {
@@ -188,6 +195,7 @@ struct CodeLineAnnotations: Equatable, Sendable {
             blurredLines.removeAll()
             diffAddedLines.removeAll()
             diffRemovedLines.removeAll()
+            hideDiffMarkers = false
             return
         }
         let oldLines = CodeCardDocument.splitLines(oldText)
@@ -226,6 +234,7 @@ struct CodeLineAnnotations: Equatable, Sendable {
             newMid: newChangedCount,
             delta: delta
         )
+        if !hasAnyDiffLines { hideDiffMarkers = false }
     }
 
     private func remapSet(_ indices: Set<Int>, prefix: Int, oldSuffix: Int, newMid: Int, delta: Int) -> Set<Int> {
@@ -345,17 +354,11 @@ struct CodeCardStyle: Equatable, Sendable {
         case .gradient, .transparent: backgroundStyle
         }
         return CodeCardStyle(
-            themeID: themeID,
-            backgroundStyle: resolvedBackground,
-            windowChromeStyle: windowChromeStyle,
-            showTrafficLights: showTrafficLights,
-            padding: clampedPadding,
-            fontSize: clampedFontSize,
-            fontName: resolvedFont,
-            showLineNumbers: showLineNumbers,
-            widthMode: widthMode,
-            tabWidth: tabWidth <= 2 ? 2 : 4,
-            exportScale: exportScale,
+            themeID: themeID, backgroundStyle: resolvedBackground,
+            windowChromeStyle: windowChromeStyle, showTrafficLights: showTrafficLights,
+            padding: clampedPadding, fontSize: clampedFontSize, fontName: resolvedFont,
+            showLineNumbers: showLineNumbers, widthMode: widthMode,
+            tabWidth: tabWidth <= 2 ? 2 : 4, exportScale: exportScale,
             lastManualLanguage: lastManualLanguage
         )
     }
@@ -387,9 +390,7 @@ struct CodeCardDocument: Equatable, Sendable {
     }
 
     static func splitLines(_ text: String) -> [String] {
-        let normalized = text
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         return normalized.components(separatedBy: "\n")
     }
 }

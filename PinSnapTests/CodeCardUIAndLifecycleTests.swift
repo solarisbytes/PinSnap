@@ -7,141 +7,222 @@ import Testing
 @MainActor
 struct CodeCardUIAndLifecycleTests {
     @Test(
-        "C2/H2: Reloading shorter code clears undo stack to avoid crashes; normal Undo syncs document and preview"
+        "C2/H2: Reloading shorter code clears undo stack to avoid crashes; normal Undo syncs document"
     )
     func reloadClearsUndoAndUndoSyncsDocument() throws {
-        let editor = CodeCardEditorView(frame: NSRect(x: 0, y: 0, width: 420, height: 320))
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 320),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        window.contentView = editor
-        window.makeFirstResponder(editor.editorTextView)
+        window.contentView = canvas
+        window.makeFirstResponder(canvas.editorTextView)
 
         var emittedCodes: [String] = []
-        editor.onDocumentChanged = { code, _, _, _, _ in
-            emittedCodes.append(code)
+        canvas.onDocumentChanged = { doc, _ in
+            emittedCodes.append(doc.code)
         }
 
-        let undoManager = try #require(editor.editorTextView.undoManager)
+        let undoManager = try #require(canvas.editorTextView.undoManager)
         undoManager.groupsByEvent = false
         undoManager.beginUndoGrouping()
-        editor.editorTextView.insertText("hello world", replacementRange: NSRange(location: 0, length: 0))
+        canvas.editorTextView.insertText("hello world", replacementRange: NSRange(location: 0, length: 0))
         undoManager.endUndoGrouping()
-        editor.editorTextView.breakUndoCoalescing()
+        canvas.editorTextView.breakUndoCoalescing()
         undoManager.beginUndoGrouping()
-        editor.editorTextView.insertText("!!!", replacementRange: NSRange(location: 11, length: 0))
+        canvas.editorTextView.insertText("!!!", replacementRange: NSRange(location: 11, length: 0))
         undoManager.endUndoGrouping()
-        #expect(editor.editorTextView.string == "hello world!!!")
+        #expect(canvas.editorTextView.string == "hello world!!!")
         #expect(undoManager.canUndo == true)
 
         undoManager.undo()
-        #expect(editor.editorTextView.string == "hello world")
+        #expect(canvas.editorTextView.string == "hello world")
         #expect(emittedCodes.last == "hello world")
 
         // After reloading shorter code the undo stack must be cleared and undo must not crash or corrupt text
-        editor.applyDocument(CodeCardDocument(code: "x", title: "short.swift", language: .swift))
+        canvas.applyDocument(CodeCardDocument(code: "x", title: "short.swift", language: .swift))
         #expect(undoManager.canUndo == false)
         undoManager.undo()
-        #expect(editor.editorTextView.string == "x")
+        #expect(canvas.editorTextView.string == "x")
     }
 
     @Test(
-        "H3/H4/M9: Gutter scrolling redraws, multi-line selection highlights, and CRLF line selection is exact"
+        "M9: Inline CRLF line selection is exact and style changes do not pollute undo stack"
     )
-    func gutterScrollDragAndCRLF() throws {
-        let editor = CodeCardEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 220))
+    func crlfSelectionAndUndoCleanliness() throws {
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 220),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        window.contentView = editor
+        window.contentView = canvas
         window.layoutIfNeeded()
 
-        let manyLines = (0 ..< 60).map { "line \($0)" }.joined(separator: "\n")
-        editor.applyDocument(CodeCardDocument(code: manyLines))
-        let gutter = try #require(editor.gutterRulerView)
-        let scrollView = try #require(editor.editorTextView.enclosingScrollView)
-        gutter.needsDisplay = false
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 180))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-        #expect(gutter.needsDisplay == true)
+        canvas.applyDocument(CodeCardDocument(code: "aaa\r\nbbb\r\nccc"))
+        canvas.editorTextView.selectLines(from: 1, to: 1)
+        #expect(canvas.editorTextView.selectedRange() == NSRange(location: 5, length: 3))
+        #expect(canvas.selectedLineIndices() == [1])
 
-        // Exact CRLF line selection
-        editor.applyDocument(CodeCardDocument(code: "aaa\r\nbbb\r\nccc"))
-        gutter.selectLines(from: 1, to: 1)
-        #expect(editor.editorTextView.selectedRange() == NSRange(location: 5, length: 3))
-        #expect(editor.selectedLineIndices() == [1])
+        let undoManager = try #require(canvas.editorTextView.undoManager)
+        #expect(!undoManager.canUndo)
+        var style = CodeCardStyle.default
+        style.themeID = .dracula
+        style.fontSize = 18
+        canvas.updateStyle(style)
+        #expect(!undoManager.canUndo)
     }
 
     @Test(
-        "H5/H6/M3: Hide +/- stays visible after diff apply, clearAll resets, clearing unmarked line clears all marks"
+        "H5/H6/M3: Diff banner resets on reload, apply hides banner, clear is scoped, clearAll resets"
     )
     func diffControlsClearAndBannerReset() {
-        let editor = CodeCardEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
         let patch = [
             "diff --git a/a.swift b/a.swift",
             "@@ -1,2 +1,2 @@",
             "-let old = 1",
             "+let new = 2"
         ].joined(separator: "\n")
-        editor.applyDocument(CodeCardDocument(code: patch))
-        #expect(!editor.diffBannerView.isHidden)
-        editor.triggerDismissDiffBanner()
-        #expect(editor.diffBannerView.isHidden)
+        canvas.applyDocument(CodeCardDocument(code: patch))
+        #expect(!canvas.diffBannerView.isHidden)
+        canvas.triggerDismissDiffBanner()
+        #expect(canvas.diffBannerView.isHidden)
 
         // dismissedDiffBanner must reset when loading a new diff
         let patchTwo = patch + "\n let ctx = 3"
-        editor.applyDocument(CodeCardDocument(code: patchTwo))
-        #expect(!editor.diffBannerView.isHidden)
+        canvas.applyDocument(CodeCardDocument(code: patchTwo))
+        #expect(!canvas.diffBannerView.isHidden)
 
-        // After applying marks the banner hides but Hide +/- remains interactive
-        editor.triggerApplyDetectedDiff()
-        #expect(editor.diffBannerView.isHidden)
-        #expect(!editor.hideDiffToggleButton.isHidden)
-        #expect(editor.hideDiffToggleButton.isEnabled)
+        // Applying detected diff hides banner and marks added/removed lines
+        canvas.triggerApplyDetectedDiff()
+        #expect(canvas.diffBannerView.isHidden)
+        #expect(canvas.annotations.hasAnyDiffLines)
 
-        // Clicking clear on unmarked line 0 clears all marks and syncs the toggle
-        editor.dimToggleButton.state = .on
-        editor.editorTextView.setSelectedRange(NSRange(location: 0, length: 0))
-        editor.triggerClearMarks()
-        #expect(!editor.annotations.hasAnyFocusOrDiffMarks)
-        #expect(!editor.annotations.hideDiffMarkers)
-        #expect(editor.dimToggleButton.state == .off)
-        #expect(editor.hideDiffToggleButton.state == .off)
+        // Toggle highlight, blur, hideDiffMarkers, and dim via annotation actions
+        canvas.applyAnnotationAction(.highlight, lines: [0])
+        canvas.applyAnnotationAction(.blur, lines: [1])
+        canvas.applyAnnotationAction(.toggleDimOthers)
+        canvas.applyAnnotationAction(.toggleHideDiffMarkers)
+        #expect(canvas.annotations.highlightedLines == [0])
+        #expect(canvas.annotations.blurredLines == [1])
+        #expect(canvas.annotations.dimUnfocusedLines)
+        #expect(canvas.annotations.hideDiffMarkers)
+
+        // Scoped clear on an unmarked line must NOT wipe marks on other lines
+        canvas.applyAnnotationAction(.clear, lines: [4])
+        #expect(canvas.annotations.highlightedLines == [0])
+        #expect(canvas.annotations.hasAnyDiffLines)
+
+        // Removing all diff lines auto-resets hideDiffMarkers
+        canvas.applyAnnotationAction(.clear, lines: [2, 3])
+        #expect(!canvas.annotations.hasAnyDiffLines)
+        #expect(!canvas.annotations.hideDiffMarkers)
+
+        // Explicit clearAll resets everything
+        canvas.triggerClearAllMarks()
+        #expect(!canvas.annotations.hasAnyFocusOrDiffMarks)
+        #expect(!canvas.annotations.dimUnfocusedLines)
     }
 
     @Test(
-        "H11/L2/M10: Default SFMono-Regular selectable, padding includes 80pt, hiding ColorWell auto-deactivates"
+        "F1: dimUnfocusedLines matches between preview helper and offline export for diff/blur/highlight mixes"
+    )
+    func dimSemanticsMatchBetweenPreviewAndExport() {
+        let code = "line0\nline1\nline2\nline3"
+        var diffOnly = CodeLineAnnotations()
+        diffOnly.diffAddedLines = [1]
+        diffOnly.dimUnfocusedLines = true
+        #expect(diffOnly.shouldDimOtherLines)
+        #expect(!diffOnly.isFocused(line: 0))
+        #expect(diffOnly.isFocused(line: 1))
+        let diffMetrics = CodeCardLayout.compute(
+            document: CodeCardDocument(code: code, language: .plainText, annotations: diffOnly)
+        )
+        #expect(diffMetrics.visualLines[0].opacity < 1.0)
+        #expect(diffMetrics.visualLines[1].opacity == 1.0)
+
+        var mixed = CodeLineAnnotations()
+        mixed.highlightedLines = [0]
+        mixed.blurredLines = [2]
+        mixed.diffRemovedLines = [3]
+        mixed.dimUnfocusedLines = true
+        let mixedMetrics = CodeCardLayout.compute(
+            document: CodeCardDocument(code: code, language: .plainText, annotations: mixed)
+        )
+        #expect(mixedMetrics.visualLines[0].opacity == 1.0)
+        #expect(mixedMetrics.visualLines[1].opacity < 1.0)
+        #expect(mixedMetrics.visualLines[2].opacity == 1.0)
+        #expect(mixedMetrics.visualLines[3].opacity == 1.0)
+    }
+
+    @Test("F2: Active IME marked text prevents annotation shift and document change emission")
+    func imeMarkedTextDefersCodeSync() {
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
+        canvas.applyDocument(CodeCardDocument(code: "let a = 1"))
+        var emissions = 0
+        canvas.onDocumentChanged = { _, _ in emissions += 1 }
+
+        canvas.editorTextView.setMarkedText(
+            "zhong",
+            selectedRange: NSRange(location: 5, length: 0),
+            replacementRange: NSRange(location: 9, length: 0)
+        )
+        canvas.syncCodeIfChanged(deferVisualUpdate: true)
+        #expect(emissions == 0)
+
+        canvas.editorTextView.unmarkText()
+        canvas.syncCodeIfChanged()
+        #expect(emissions == 1)
+    }
+
+    @Test(
+        "H11/L2/M10/F5: Default font selectable, 48pt default selected, transient popover close deactivates ColorWell"
     )
     func fontCatalogPaddingAndColorWellDeactivation() {
         let names = CodeCardFontCatalog.availableMonospaceFontNames()
         #expect(names.contains(CodeCardStyle.defaultFontName))
 
-        let controls = CodeCardStyleControlsView(frame: NSRect(x: 0, y: 0, width: 520, height: 120))
-        controls.applyStyle(.default)
-        #expect(controls.fontPopup.selectedItem?.representedObject as? String == CodeCardStyle.defaultFontName)
+        let dock = CodeCardDockView(frame: NSRect(x: 0, y: 0, width: 640, height: 42))
+        dock.apply(style: .default, language: .auto, resolvedLanguage: .auto, annotations: CodeLineAnnotations())
+        #expect(dock.fontPopup.selectedItem?.representedObject as? String == CodeCardStyle.defaultFontName)
+        #expect(dock.paddingControl.selectedSegment == 2) // default 48pt
 
         var style = CodeCardStyle.default
         style.padding = 80
-        controls.applyStyle(style)
-        #expect(controls.paddingControl.selectedItem?.representedObject as? String == "80")
+        dock.apply(style: style, language: .auto, resolvedLanguage: .auto, annotations: CodeLineAnnotations())
+        #expect(dock.paddingPopup.selectedItem?.representedObject as? String == "80")
 
+        var oceanStyle = CodeCardStyle.default
+        oceanStyle.backgroundStyle = .gradient(.ocean)
+        dock.apply(style: oceanStyle, language: .auto, resolvedLanguage: .auto, annotations: CodeLineAnnotations())
+        var lastEmittedStyle: CodeCardStyle?
         var styleChanges = 0
-        controls.onStyleChanged = { _ in styleChanges += 1 }
-        controls.selectBackgroundMode(index: 1) // solid
-        controls.colorWell.activate(true)
-        #expect(controls.colorWell.isActive)
+        dock.onStyleChanged = { updated in
+            styleChanges += 1
+            lastEmittedStyle = updated
+        }
+        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // solid
+        dock.colorWell.activate(true)
+        #expect(dock.colorWell.isActive)
+
+        // Simulating transient popover close must deactivate colorWell
+        dock.popoverDidClose(Notification(name: NSPopover.didCloseNotification, object: dock.backgroundPopover))
+        #expect(!dock.colorWell.isActive)
+
+        dock.colorWell.activate(true)
         styleChanges = 0
-        controls.selectBackgroundMode(index: 2) // transparent
-        #expect(!controls.colorWell.isActive)
-        #expect(controls.colorWell.isHidden)
+        dock.backgroundPopoverController.selectBackgroundMode(index: 2) // transparent
+        #expect(!dock.colorWell.isActive)
         #expect(styleChanges == 1)
-        controls.cleanup()
+
+        // Switching back to gradient restores the last selected preset (.ocean)
+        dock.backgroundPopoverController.selectBackgroundMode(index: 0)
+        #expect(lastEmittedStyle?.backgroundStyle == .gradient(.ocean))
+        dock.cleanup()
     }
 
     @Test("Persisted manual language preference is retained and a nil clipboard reload language does not reset to auto")
@@ -157,12 +238,12 @@ struct CodeCardUIAndLifecycleTests {
 
         let controller = CodeCardWindowController(preferencesStore: store)
         controller.showWindowAndActivate(code: "def greet():\n    return 1", title: "", language: nil)
-        #expect(controller.editorView.selectedLanguage == .python)
+        #expect(controller.canvasView.selectedLanguage == .python)
         controller.close()
     }
 
     @Test(
-        "H10/M11: Minimum-size window controls do not overflow, ⌘W closes, IME composition blocks ⌘↩ copy"
+        "H10/M11: Minimum-size window dock fits cleanly, ⌘W closes, IME composition blocks ⌘↩ copy"
     )
     func layoutBoundsAndKeyboardShortcuts() throws {
         let suite = "PinSnapTests.CodeCardUI.\(UUID().uuidString)"
@@ -173,13 +254,12 @@ struct CodeCardUIAndLifecycleTests {
         let window = try #require(controller.window as? CodeCardWindow)
         window.setContentSize(window.minSize)
         window.layoutIfNeeded()
-        #expect(controller.styleControlsView.fittingSize.width <= 470 + 1)
-        #expect(controller.actionBarView.fittingSize.width <= 470 + 1)
+        #expect(controller.dockView.fittingSize.width <= window.minSize.width - 12)
 
         var copied = false
         window.onCopyShortcut = { copied = true }
-        window.makeFirstResponder(controller.editorView.editorTextView)
-        controller.editorView.editorTextView.setMarkedText(
+        window.makeFirstResponder(controller.canvasView.editorTextView)
+        controller.canvasView.editorTextView.setMarkedText(
             "zhong",
             selectedRange: NSRange(location: 5, length: 0),
             replacementRange: NSRange(location: 0, length: 0)
@@ -199,7 +279,7 @@ struct CodeCardUIAndLifecycleTests {
         _ = window.performKeyEquivalent(with: cmdReturn)
         #expect(!copied)
 
-        controller.editorView.editorTextView.unmarkText()
+        controller.canvasView.editorTextView.unmarkText()
         var closed = false
         controller.onClose = { closed = true }
         let cmdW = try #require(NSEvent.keyEvent(
@@ -216,5 +296,38 @@ struct CodeCardUIAndLifecycleTests {
         ))
         #expect(window.performKeyEquivalent(with: cmdW))
         #expect(closed)
+    }
+
+    @Test("Context menu includes line highlight, blur, diff, dim, and clear actions")
+    func contextMenuContainsAnnotationItems() {
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
+        canvas.applyDocument(CodeCardDocument(code: "let a = 1\nlet b = 2"))
+        let menu = canvas.editorTextView.contextMenuProvider?([0])
+        let titles = menu?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? []
+        #expect(titles.contains(L10n.tr("codeCard.line.highlight")))
+        #expect(titles.contains(L10n.tr("codeCard.line.blur")))
+        #expect(titles.contains(L10n.tr("codeCard.diff.add")))
+        #expect(titles.contains(L10n.tr("codeCard.diff.remove")))
+        #expect(titles.contains(L10n.tr("codeCard.line.dimOthers")))
+        #expect(titles.contains(L10n.tr("codeCard.line.clear")))
+    }
+
+    @Test("N1/N3: Gutter draw ignores empty glyph range safely and clearing text resets hideDiffMarkers")
+    func gutterEmptyGlyphRangeAndEmptyTextResetsHideDiff() {
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
+        canvas.applyDocument(CodeCardDocument(code: "let a = 1\n"))
+        canvas.layoutSubtreeIfNeeded()
+        // Drawing strictly below text glyphs must not throw NSRangeException
+        let image = NSImage(size: NSSize(width: 60, height: 200))
+        image.lockFocus()
+        canvas.gutterView.draw(NSRect(x: 0, y: 120, width: 60, height: 60))
+        image.unlockFocus()
+
+        var marks = CodeLineAnnotations()
+        marks.diffAddedLines = [0]
+        marks.hideDiffMarkers = true
+        marks.adjustForTextEdit(oldText: "+let a = 1", newText: "")
+        #expect(!marks.hasAnyDiffLines)
+        #expect(!marks.hideDiffMarkers)
     }
 }

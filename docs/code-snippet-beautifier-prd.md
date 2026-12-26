@@ -1,6 +1,8 @@
 # PinSnap Code Snippet Beautifier Requirements and Architecture Design Document
 
 > Note: this document records the requirements, finalized interaction/architecture decisions, and phased implementation plan for PinSnap's "code snippet beautifier" module, **and does not mean the current version has implemented it**. PinSnap enables the macOS App Sandbox ([`PinSnap.entitlements`](../PinSnap/PinSnap.entitlements)) and follows Swift 6 strict concurrency, macOS 14.0+ native AppKit, and zero runtime third-party dependency constraints ([`AGENTS.md`](../AGENTS.md)).
+>
+> **UI Evolution Note (2026-12)**: The original left/right split-pane layout described in §2 and §3.1 was superseded by a Ray.so-style single-canvas WYSIWYG editor (`CodeCardCanvasView`) with a floating bottom control dock (`CodeCardDockView`), inline editing with `NSLayoutManager` temporary syntax highlighting, line annotations hidden by default behind right-click / `More` popover, and a Pin icon button + primary Copy split button (`Copy | chevron`). Offline `CodeCardRenderer` export, security boundaries, and resource bounds remain unchanged.
 
 ## 1. Feature Overview
 

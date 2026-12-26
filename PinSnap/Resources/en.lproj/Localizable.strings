@@ -107,7 +107,8 @@
 "toolbar.doneAnnotation" = "Apply Annotation (Enter / Space)";
 
 "codeCard.window.title" = "Code Snippet Card";
-"codeCard.title.placeholder" = "Window title / filename (e.g. main.swift)";
+"codeCard.title.inlinePlaceholder" = "Untitled";
+"codeCard.code.placeholder" = "Paste or type code here…";
 "codeCard.lang.auto" = "Auto";
 "codeCard.lang.plainText" = "Plain Text";
 "codeCard.bg.gradient" = "Gradient";
@@ -128,13 +129,14 @@
 "codeCard.width.compact" = "Compact (520)";
 "codeCard.width.medium" = "Medium (680)";
 "codeCard.width.wide" = "Wide (880)";
-"codeCard.style.theme" = "Theme";
 "codeCard.style.padding" = "Padding";
 "codeCard.style.dots" = "Window Dots";
 "codeCard.style.lineNumbers" = "Line Numbers";
 "codeCard.line.highlight" = "Highlight";
 "codeCard.line.blur" = "Blur";
 "codeCard.line.clear" = "Clear";
+"codeCard.line.clearAll" = "Clear All Marks";
+"codeCard.line.blurBadge" = "Blur";
 "codeCard.line.dimOthers" = "Dim Others";
 "codeCard.diff.detected" = "Git Diff Detected";
 "codeCard.diff.apply" = "Apply Marks";
@@ -145,6 +147,19 @@
 "codeCard.action.quickSave" = "Quick Save (⇧⌘S)";
 "codeCard.action.save" = "Save… (⌘S)";
 "codeCard.action.copy" = "Copy Image (⌘↩)";
+"codeCard.action.copyShort" = "Copy";
+"codeCard.action.moreExports" = "More export options";
+"codeCard.dock.background" = "Background";
+"codeCard.dock.more" = "More settings";
+"codeCard.more.appearance" = "Appearance & Typography";
+"codeCard.more.annotations" = "Line Marks";
+"codeCard.more.annotationsHint" = "Right-click any code line to mark quickly";
+"codeCard.more.font" = "Font";
+"codeCard.more.size" = "Size";
+"codeCard.more.width" = "Width";
+"codeCard.more.tab" = "Tab";
+"codeCard.more.scale" = "Scale";
+"codeCard.more.customColor" = "Custom Color";
 "codeCard.copied" = "Code card image copied";
 "codeCard.pinned" = "Code card pinned";
 "codeCard.truncated" = "Truncated to first %d of %d lines";

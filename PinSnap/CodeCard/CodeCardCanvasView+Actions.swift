@@ -1,0 +1,269 @@
+import AppKit
+
+extension CodeCardCanvasView {
+    func applyVisualStyling(forceTypography: Bool = false) {
+        let style = currentDocument.style
+        let theme = style.windowChromeStyle.resolvedContentTheme(for: style.theme)
+        let windowBG = style.windowChromeStyle.resolvedWindowBackground(for: theme)
+        let titleColor = style.windowChromeStyle.resolvedTitleTextColor(for: theme)
+        let borderColor = style.windowChromeStyle.resolvedBorderColor(for: theme)
+
+        backgroundFrame.style = style
+        shellView.layer?.backgroundColor = windowBG.cgColor
+        shellView.layer?.borderColor = borderColor.cgColor
+        trafficLightsView.isHidden = !style.showTrafficLights
+
+        titleField.textColor = titleColor.nsColor
+        let placeholderAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: titleColor.nsColor.withAlphaComponent(0.42)
+        ]
+        titleField.placeholderAttributedString = NSAttributedString(
+            string: L10n.tr("codeCard.title.inlinePlaceholder"),
+            attributes: placeholderAttrs
+        )
+
+        CodeCardSyntaxStyler.apply(
+            to: textView,
+            document: currentDocument,
+            gutterView: gutterView,
+            shellView: shellView,
+            forceTypography: forceTypography
+        )
+    }
+
+    func updateCanvasGeometry() {
+        guard !isUpdatingGeometry else { return }
+        isUpdatingGeometry = true
+        defer { isUpdatingGeometry = false }
+
+        let style = currentDocument.style
+        let metrics = CodeCardLayout.compute(document: currentDocument)
+        let margin = CodeCardLayout.canvasOuterMargin(for: style)
+        let cardWidth = metrics.cardRect.width
+        let titleBarHeight = CodeCardLayout.titleBarHeight(for: currentDocument)
+        let codeInsetX = metrics.codeInsetX
+        let textWidth = max(120, cardWidth - codeInsetX - CodeCardLayout.cardHorizontalPadding)
+
+        if let container = textView.textContainer, abs(container.containerSize.width - textWidth) > 0.5 {
+            container.containerSize = NSSize(width: textWidth, height: CGFloat.greatestFiniteMagnitude)
+        }
+        let codeHeight = max(metrics.lineHeight, measureEditorHeight(lineHeight: metrics.lineHeight))
+        let cardHeight = ceil(
+            titleBarHeight + CodeCardLayout.codeTopPadding + codeHeight + CodeCardLayout.cardBottomPadding
+        )
+        positionCardViews(
+            margin: margin,
+            cardWidth: cardWidth,
+            cardHeight: cardHeight,
+            titleBarHeight: titleBarHeight,
+            gutterWidth: metrics.gutterWidth,
+            codeInsetX: codeInsetX,
+            textWidth: textWidth,
+            codeHeight: codeHeight
+        )
+    }
+
+    private func setFrameIfChanged(_ view: NSView, to newFrame: NSRect) -> Bool {
+        let old = view.frame
+        let changed = abs(old.origin.x - newFrame.origin.x) > 0.5
+            || abs(old.origin.y - newFrame.origin.y) > 0.5
+            || abs(old.size.width - newFrame.size.width) > 0.5
+            || abs(old.size.height - newFrame.size.height) > 0.5
+        if changed {
+            view.frame = newFrame
+        }
+        return changed
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private func positionCardViews(
+        margin: CGFloat,
+        cardWidth: CGFloat,
+        cardHeight: CGFloat,
+        titleBarHeight: CGFloat,
+        gutterWidth: CGFloat,
+        codeInsetX: CGFloat,
+        textWidth: CGFloat,
+        codeHeight: CGFloat
+    ) {
+        let frameSize = NSSize(width: cardWidth + margin * 2, height: cardHeight + margin * 2)
+        let visibleSize = scrollView.contentView.bounds.size
+        let stagePadding: CGFloat = 28
+        let stageWidth = max(visibleSize.width, frameSize.width + stagePadding * 2)
+        let minStageH = max(120, visibleSize.height - scrollView.contentInsets.top - scrollView.contentInsets.bottom)
+        let stageHeight = max(minStageH, frameSize.height + stagePadding * 2)
+        _ = setFrameIfChanged(stageView, to: NSRect(x: 0, y: 0, width: stageWidth, height: stageHeight))
+        let bgOrigin = NSPoint(
+            x: floor((stageWidth - frameSize.width) * 0.5),
+            y: floor((stageHeight - frameSize.height) * 0.5)
+        )
+        let bgChanged = setFrameIfChanged(backgroundFrame, to: NSRect(origin: bgOrigin, size: frameSize))
+        let cardRect = NSRect(x: margin, y: margin, width: cardWidth, height: cardHeight)
+        _ = setFrameIfChanged(shellView, to: cardRect)
+        let cardRectChanged = backgroundFrame.cardRect != cardRect
+        if cardRectChanged { backgroundFrame.cardRect = cardRect }
+        if bgChanged || cardRectChanged { backgroundFrame.needsDisplay = true }
+
+        let lightsFrame = NSRect(x: 16, y: (titleBarHeight - 12) * 0.5, width: 52, height: 12)
+        _ = setFrameIfChanged(trafficLightsView, to: lightsFrame)
+        let titleLeft: CGFloat = currentDocument.style.showTrafficLights ? 76 : 20
+        let titleH = min(18, max(14, titleBarHeight - 2))
+        let titleFrame = NSRect(
+            x: titleLeft, y: (titleBarHeight - titleH) * 0.5, width: max(80, cardWidth - titleLeft * 2), height: titleH
+        )
+        _ = setFrameIfChanged(titleField, to: titleFrame)
+        let codeY = titleBarHeight + CodeCardLayout.codeTopPadding
+        gutterView.isHidden = gutterWidth <= 0
+        if setFrameIfChanged(gutterView, to: NSRect(x: 0, y: codeY, width: gutterWidth, height: codeHeight)) {
+            gutterView.needsDisplay = true
+        }
+        if setFrameIfChanged(textView, to: NSRect(x: codeInsetX, y: codeY, width: textWidth, height: codeHeight)) {
+            textView.needsDisplay = true
+        }
+        shellView.needsDisplay = true
+    }
+
+    func measureEditorHeight(lineHeight: CGFloat) -> CGFloat {
+        guard let layoutManager = textView.layoutManager, let textContainer = textView.textContainer else {
+            return lineHeight
+        }
+        layoutManager.ensureLayout(for: textContainer)
+        let used = layoutManager.usedRect(for: textContainer).height
+        let lineCount = max(1, CodeCardDocument.splitLines(textView.string).count)
+        return max(used, CGFloat(lineCount) * lineHeight)
+    }
+
+    func updateDiffBannerVisibility() {
+        let shouldShow = !dismissedDiffBanner
+            && !currentDocument.annotations.hasAnyDiffLines
+            && CodeCardDiffDetector.looksLikeGitDiff(textView.string)
+        let wasHidden = diffBanner.isHidden
+        diffBanner.isHidden = !shouldShow
+        if wasHidden != diffBanner.isHidden {
+            onDiffBannerVisibilityChanged?(shouldShow)
+        }
+    }
+
+    func syncCodeIfChanged(deferVisualUpdate: Bool = false) {
+        // Defer annotation shifting, styling, and background renders while IME composition is active.
+        guard !textView.hasMarkedText() else { return }
+        let updatedCode = textView.string
+        guard updatedCode != lastKnownCode else { return }
+        if updatedCode.isEmpty { dismissedDiffBanner = false }
+        currentDocument.annotations.adjustForTextEdit(oldText: lastKnownCode, newText: updatedCode)
+        currentDocument.code = updatedCode
+        lastKnownCode = updatedCode
+        updateDiffBannerVisibility()
+        emitChange(isCodeEdit: true)
+        if deferVisualUpdate {
+            scheduleDeferredVisualUpdate()
+            return
+        }
+        pendingVisualUpdateTask?.cancel()
+        pendingVisualUpdateTask = nil
+        performVisualUpdate()
+    }
+
+    private func scheduleDeferredVisualUpdate() {
+        pendingVisualUpdateTask?.cancel()
+        pendingVisualUpdateTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self, !Task.isCancelled, !textView.hasMarkedText() else { return }
+            pendingVisualUpdateTask = nil
+            performVisualUpdate()
+        }
+    }
+
+    private func performVisualUpdate() {
+        isUpdatingProgrammatically = true
+        applyVisualStyling()
+        isUpdatingProgrammatically = false
+        updateCanvasGeometry()
+    }
+
+    func syncTitleIfChanged() {
+        let updatedTitle = titleField.currentEditor()?.string ?? titleField.stringValue
+        guard updatedTitle != lastKnownTitle else { return }
+        lastKnownTitle = updatedTitle
+        currentDocument.title = updatedTitle
+        isUpdatingProgrammatically = true
+        applyVisualStyling()
+        isUpdatingProgrammatically = false
+        updateCanvasGeometry()
+        emitChange(isCodeEdit: false)
+    }
+
+    func emitChange(isCodeEdit: Bool) {
+        onDocumentChanged?(currentDocument, isCodeEdit)
+    }
+
+    func buildAnnotationMenu(for lines: Set<Int>) -> NSMenu {
+        menuTargetLines = lines
+        let actions = CodeCardAnnotationMenuActions(
+            highlight: #selector(menuHighlightClicked),
+            blur: #selector(menuBlurClicked),
+            diffAdd: #selector(menuDiffAddClicked),
+            diffRemove: #selector(menuDiffRemoveClicked),
+            toggleDimOthers: #selector(menuToggleDimClicked),
+            toggleHideDiffMarkers: #selector(menuToggleHideDiffClicked),
+            clear: #selector(menuClearClicked),
+            clearAll: #selector(menuClearAllClicked)
+        )
+        return CodeCardSyntaxStyler.makeContextMenu(
+            for: lines,
+            annotations: currentDocument.annotations,
+            target: self,
+            actions: actions
+        )
+    }
+
+    @objc
+    func handleTextStorageEdited(_ notification: Notification) {
+        guard !isUpdatingProgrammatically, let storage = notification.object as? NSTextStorage,
+              storage.editedMask.contains(.editedCharacters) else { return }
+        syncCodeIfChanged(deferVisualUpdate: true)
+    }
+
+    @objc
+    func handleUndoRedoNotification() {
+        guard !isUpdatingProgrammatically else { return }
+        syncCodeIfChanged(deferVisualUpdate: true)
+        syncTitleIfChanged()
+    }
+
+    @objc
+    func applyDetectedDiffClicked() {
+        let detected = CodeCardDiffDetector.detectDiffLines(in: textView.string)
+        currentDocument.annotations.diffAddedLines = detected.added
+        currentDocument.annotations.diffRemovedLines = detected.removed
+        applyVisualStyling()
+        updateDiffBannerVisibility()
+        updateCanvasGeometry()
+        emitChange(isCodeEdit: false)
+    }
+
+    @objc
+    func dismissDiffBannerClicked() {
+        dismissedDiffBanner = true
+        diffBanner.isHidden = true
+        onDiffBannerVisibilityChanged?(false)
+    }
+
+    @objc
+    private func menuHighlightClicked() { applyAnnotationAction(.highlight, lines: menuTargetLines) }
+    @objc
+    private func menuBlurClicked() { applyAnnotationAction(.blur, lines: menuTargetLines) }
+    @objc
+    private func menuDiffAddClicked() { applyAnnotationAction(.diffAdded, lines: menuTargetLines) }
+    @objc
+    private func menuDiffRemoveClicked() { applyAnnotationAction(.diffRemoved, lines: menuTargetLines) }
+    @objc
+    private func menuToggleDimClicked() { applyAnnotationAction(.toggleDimOthers, lines: menuTargetLines) }
+    @objc
+    private func menuToggleHideDiffClicked() { applyAnnotationAction(.toggleHideDiffMarkers, lines: menuTargetLines) }
+    @objc
+    private func menuClearClicked() { applyAnnotationAction(.clear, lines: menuTargetLines) }
+    @objc
+    private func menuClearAllClicked() { applyAnnotationAction(.clearAll, lines: menuTargetLines) }
+}

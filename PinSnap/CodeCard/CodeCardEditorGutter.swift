@@ -5,18 +5,21 @@ enum CodeGutterAction {
     case blur
     case diffAdded
     case diffRemoved
+    case toggleDimOthers
+    case toggleHideDiffMarkers
     case clear
+    case clearAll
 }
 
 /// Computes line ranges and indexes from real UTF-16 newline boundaries (`\r\n` / `\n` / `\r`) to avoid selection
 /// offsets caused by CRLF normalization.
 enum CodeLineRangeHelper {
-    static func lineRanges(in text: NSString) -> [NSRange] {
+    static func lineRanges(in text: NSString, limit: Int = .max) -> [NSRange] {
         var ranges: [NSRange] = []
         var lineStart = 0
         var cursor = 0
         let length = text.length
-        while cursor < length {
+        while cursor < length, ranges.count < limit {
             let unit = text.character(at: cursor)
             if unit == 0x0D {
                 ranges.append(NSRange(location: lineStart, length: cursor - lineStart))
@@ -30,7 +33,9 @@ enum CodeLineRangeHelper {
                 cursor += 1
             }
         }
-        ranges.append(NSRange(location: lineStart, length: length - lineStart))
+        if ranges.count < limit {
+            ranges.append(NSRange(location: lineStart, length: length - lineStart))
+        }
         return ranges
     }
 
@@ -75,6 +80,27 @@ enum CodeLineRangeHelper {
 final class CodeEditorTextView: NSTextView {
     private let editorUndoManager = UndoManager()
     var onDropFileURLs: (([URL]) -> Void)?
+    var contextMenuProvider: ((Set<Int>) -> NSMenu)?
+    var lastTypographySignature: String?
+    var showsInlineBlurBadge = false {
+        didSet { needsDisplay = true }
+    }
+
+    var lineBackdrops: [CodeCardLineBackdrop] = [] {
+        didSet { needsDisplay = true }
+    }
+
+    var placeholderText = "" {
+        didSet { needsDisplay = true }
+    }
+
+    var placeholderColor: NSColor = .secondaryLabelColor {
+        didSet { needsDisplay = true }
+    }
+
+    var blurBadgeColor: NSColor = .systemOrange {
+        didSet { needsDisplay = true }
+    }
 
     override var undoManager: UndoManager? { editorUndoManager }
 
@@ -93,13 +119,38 @@ final class CodeEditorTextView: NSTextView {
         nil
     }
 
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        if showsInlineBlurBadge {
+            drawInlineBlurBadges(in: rect)
+        }
+        if string.isEmpty, !hasMarkedText(), !placeholderText.isEmpty {
+            let inset = textContainerInset
+            let linePadding = textContainer?.lineFragmentPadding ?? 0
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font ?? NSFont.monospacedSystemFont(ofSize: 14, weight: .regular),
+                .foregroundColor: placeholderColor
+            ]
+            (placeholderText as NSString).draw(
+                at: NSPoint(x: inset.width + linePadding, y: inset.height),
+                withAttributes: attrs
+            )
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let localPoint = convert(event.locationInWindow, from: nil)
+        let targetLines = targetLinesForContextMenu(at: localPoint)
+        return contextMenuProvider?(targetLines) ?? super.menu(for: event)
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if !droppedFileURLs(from: sender).isEmpty { return .copy }
+        if !Self.droppedFileURLs(from: sender).isEmpty { return .copy }
         return super.draggingEntered(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let urls = droppedFileURLs(from: sender)
+        let urls = Self.droppedFileURLs(from: sender)
         if !urls.isEmpty {
             onDropFileURLs?(urls)
             return true
@@ -107,185 +158,8 @@ final class CodeEditorTextView: NSTextView {
         return super.performDragOperation(sender)
     }
 
-    private func droppedFileURLs(from sender: NSDraggingInfo) -> [URL] {
-        (sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL]) ?? []
-    }
-}
-
-@MainActor
-final class CodeLineGutterRulerView: NSRulerView {
-    private weak var textView: NSTextView?
-    var annotations = CodeLineAnnotations()
-    var onApplyAnnotation: ((CodeGutterAction, Set<Int>) -> Void)?
-    var selectedLinesProvider: (() -> Set<Int>)?
-    private var dragAnchorLine: Int?
-    private var menuTargetLines: Set<Int> = []
-
-    init(scrollView: NSScrollView, orientation: NSRulerView.Orientation, textView: NSTextView) {
-        self.textView = textView
-        super.init(scrollView: scrollView, orientation: orientation)
-        ruleThickness = 46
-        clientView = textView
-        scrollView.contentView.postsBoundsChangedNotifications = true
-        let center = NotificationCenter.default
-        center.addObserver(
-            self,
-            selector: #selector(handleInvalidate),
-            name: NSText.didChangeNotification,
-            object: textView
-        )
-        center.addObserver(
-            self,
-            selector: #selector(handleInvalidate),
-            name: NSView.boundsDidChangeNotification,
-            object: scrollView.contentView
-        )
-        center.addObserver(
-            self,
-            selector: #selector(handleInvalidate),
-            name: NSView.frameDidChangeNotification,
-            object: textView
-        )
-    }
-
-    @available(*, unavailable)
-    required init(coder _: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    override func drawHashMarksAndLabels(in rect: NSRect) {
-        NSColor.textBackgroundColor.blended(withFraction: 0.05, of: .labelColor)?.setFill()
-        rect.fill()
-        guard let textView, let layoutManager = textView.layoutManager,
-              let textContainer = textView.textContainer else { return }
-
-        let nsString = textView.string as NSString
-        let inset = textView.textContainerInset
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular),
-            .foregroundColor: NSColor.secondaryLabelColor
-        ]
-        if nsString.length == 0 {
-            let lineRect = convert(CGRect(x: 0, y: inset.height, width: ruleThickness, height: 15), from: textView)
-            drawBadge(forLine: 0, rect: CGRect(x: 0, y: lineRect.minY, width: ruleThickness, height: 15), attrs: attrs)
-            return
-        }
-        drawVisibleLineBadges(
-            textView: textView,
-            layoutManager: layoutManager,
-            textContainer: textContainer,
-            nsString: nsString,
-            attrs: attrs
-        )
-    }
-
-    private func drawVisibleLineBadges(
-        textView: NSTextView,
-        layoutManager: NSLayoutManager,
-        textContainer: NSTextContainer,
-        nsString: NSString,
-        attrs: [NSAttributedString.Key: Any]
-    ) {
-        let inset = textView.textContainerInset
-        let containerVisible = textView.visibleRect.offsetBy(dx: -inset.width, dy: -inset.height)
-        let visibleGlyphs = layoutManager.glyphRange(forBoundingRect: containerVisible, in: textContainer)
-        var lineNumber = CodeLineRangeHelper.lineIndex(
-            atUTF16Offset: layoutManager.characterIndexForGlyph(at: visibleGlyphs.location),
-            in: nsString
-        )
-        var glyphIndex = visibleGlyphs.location
-        while glyphIndex < NSMaxRange(visibleGlyphs) {
-            let charIdx = layoutManager.characterIndexForGlyph(at: glyphIndex)
-            let charRange = nsString.lineRange(for: NSRange(location: charIdx, length: 0))
-            let lineGlyphs = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-            let lineRect = layoutManager.boundingRect(forGlyphRange: lineGlyphs, in: textContainer)
-            let converted = convert(lineRect.offsetBy(dx: inset.width, dy: inset.height), from: textView)
-            drawBadge(
-                forLine: lineNumber,
-                rect: CGRect(x: 0, y: converted.minY, width: ruleThickness, height: max(14, converted.height)),
-                attrs: attrs
-            )
-            lineNumber += 1
-            glyphIndex = max(glyphIndex + 1, NSMaxRange(lineGlyphs))
-        }
-        let extraRect = layoutManager.extraLineFragmentRect
-        if extraRect.height > 0 {
-            let converted = convert(extraRect.offsetBy(dx: inset.width, dy: inset.height), from: textView)
-            let lastLine = max(0, CodeLineRangeHelper.lineRanges(in: nsString).count - 1)
-            drawBadge(
-                forLine: lastLine,
-                rect: CGRect(x: 0, y: converted.minY, width: ruleThickness, height: max(14, converted.height)),
-                attrs: attrs
-            )
-        }
-    }
-
-    private func drawBadge(forLine lineIndex: Int, rect: CGRect, attrs: [NSAttributedString.Key: Any]) {
-        if annotations.diffAddedLines.contains(lineIndex) {
-            NSColor.systemGreen.withAlphaComponent(0.28).setFill()
-            rect.fill()
-        } else if annotations.diffRemovedLines.contains(lineIndex) {
-            NSColor.systemRed.withAlphaComponent(0.28).setFill()
-            rect.fill()
-        } else if annotations.highlightedLines.contains(lineIndex) {
-            NSColor.systemBlue.withAlphaComponent(0.28).setFill()
-            rect.fill()
-        }
-        if annotations.blurredLines.contains(lineIndex) {
-            NSColor.systemOrange.setFill()
-            NSBezierPath(ovalIn: CGRect(x: 4, y: rect.midY - 3, width: 6, height: 6)).fill()
-        }
-        let label = "\(lineIndex + 1)" as NSString
-        let size = label.size(withAttributes: attrs)
-        label.draw(
-            at: CGPoint(x: rect.width - size.width - 6, y: rect.midY - size.height * 0.5),
-            withAttributes: attrs
-        )
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        let line = hitLine(atY: convert(event.locationInWindow, from: nil).y)
-        dragAnchorLine = line
-        selectLines(from: line, to: line)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let anchor = dragAnchorLine else { return }
-        selectLines(from: anchor, to: hitLine(atY: convert(event.locationInWindow, from: nil).y))
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard let anchor = dragAnchorLine else { return }
-        let end = hitLine(atY: convert(event.locationInWindow, from: nil).y)
-        dragAnchorLine = nil
-        let targetLines = Set(min(anchor, end) ... max(anchor, end))
-        onApplyAnnotation?(.highlight, targetLines)
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        let line = hitLine(atY: convert(event.locationInWindow, from: nil).y)
-        let selected = selectedLinesProvider?() ?? []
-        menuTargetLines = selected.contains(line) && !selected.isEmpty ? selected : Set([line])
-        let menu = NSMenu()
-        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.highlight"), #selector(menuHighlight)))
-        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.blur"), #selector(menuBlur)))
-        menu.addItem(makeMenuItem("Diff +", #selector(menuDiffAdd)))
-        menu.addItem(makeMenuItem("Diff -", #selector(menuDiffRemove)))
-        menu.addItem(.separator())
-        menu.addItem(makeMenuItem(L10n.tr("codeCard.line.clear"), #selector(menuClear)))
-        NSMenu.popUpContextMenu(menu, with: event, for: self)
-    }
-
     func selectLines(from startLine: Int, to endLine: Int) {
-        guard let textView else { return }
-        let nsString = textView.string as NSString
+        let nsString = string as NSString
         let ranges = CodeLineRangeHelper.lineRanges(in: nsString)
         guard !ranges.isEmpty else { return }
         let low = max(0, min(startLine, endLine))
@@ -293,15 +167,17 @@ final class CodeLineGutterRulerView: NSRulerView {
         guard low <= high else { return }
         let startOffset = ranges[low].location
         let endOffset = NSMaxRange(ranges[high])
-        textView.setSelectedRange(NSRange(location: startOffset, length: max(0, endOffset - startOffset)))
+        setSelectedRange(NSRange(location: startOffset, length: max(0, endOffset - startOffset)))
     }
 
-    private func hitLine(atY viewY: CGFloat) -> Int {
-        guard let textView, let layoutManager = textView.layoutManager,
-              let textContainer = textView.textContainer else { return 0 }
-        let nsString = textView.string as NSString
-        let pointInText = textView.convert(NSPoint(x: 0, y: viewY), from: self)
-        let containerPoint = NSPoint(x: 0, y: max(0, pointInText.y - textView.textContainerInset.height))
+    func lineIndex(at localPoint: NSPoint) -> Int {
+        guard let layoutManager, let textContainer else { return 0 }
+        let nsString = string as NSString
+        guard nsString.length > 0 else { return 0 }
+        let containerPoint = NSPoint(
+            x: max(0, localPoint.x - textContainerInset.width),
+            y: max(0, localPoint.y - textContainerInset.height)
+        )
         let extraRect = layoutManager.extraLineFragmentRect
         if extraRect.height > 0, containerPoint.y >= extraRect.minY {
             return max(0, CodeLineRangeHelper.lineRanges(in: nsString).count - 1)
@@ -311,24 +187,94 @@ final class CodeLineGutterRulerView: NSRulerView {
         return CodeLineRangeHelper.lineIndex(atUTF16Offset: charIndex, in: nsString)
     }
 
-    private func makeMenuItem(_ title: String, _ action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
+    private func targetLinesForContextMenu(at localPoint: NSPoint) -> Set<Int> {
+        let hitLine = lineIndex(at: localPoint)
+        let current = CodeLineRangeHelper.selectedLineIndices(for: selectedRange(), in: string as NSString)
+        if current.contains(hitLine), current.count > 1 {
+            return current
+        }
+        return [hitLine]
+    }
+
+    private func drawInlineBlurBadges(in dirtyRect: NSRect) {
+        guard !lineBackdrops.isEmpty, let layoutManager, let textContainer else { return }
+        let nsString = string as NSString
+        let ranges = CodeLineRangeHelper.lineRanges(in: nsString)
+        let inset = textContainerInset
+        for backdrop in lineBackdrops where backdrop.isBlurred {
+            guard backdrop.lineIndex >= 0, backdrop.lineIndex < ranges.count else { continue }
+            let lineRect = visualRect(
+                for: ranges[backdrop.lineIndex],
+                layoutManager: layoutManager,
+                textContainer: textContainer,
+                textLength: nsString.length,
+                inset: inset
+            )
+            let fullBand = NSRect(x: 0, y: lineRect.minY, width: bounds.width, height: max(1, lineRect.height))
+            guard fullBand.intersects(dirtyRect) else { continue }
+            drawBlurBadge(in: fullBand)
+        }
+    }
+
+    func visualRect(
+        for lineRange: NSRange,
+        layoutManager: NSLayoutManager,
+        textContainer: NSTextContainer,
+        textLength: Int,
+        inset: NSSize
+    ) -> NSRect {
+        if lineRange.location == textLength {
+            let extra = layoutManager.extraLineFragmentRect
+            if extra.height > 0 {
+                return extra.offsetBy(dx: inset.width, dy: inset.height)
+            }
+        }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
+        guard glyphs.length > 0 else {
+            let safeIndex = min(lineRange.location, max(0, textLength - 1))
+            let fallbackGlyph = layoutManager.glyphIndexForCharacter(at: safeIndex)
+            let rect = layoutManager.lineFragmentRect(forGlyphAt: fallbackGlyph, effectiveRange: nil)
+            return rect.offsetBy(dx: inset.width, dy: inset.height)
+        }
+        return layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+            .offsetBy(dx: inset.width, dy: inset.height)
+    }
+
+    private func drawBlurBadge(in band: NSRect) {
+        let badgeText = L10n.tr("codeCard.line.blurBadge") as NSString
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 9.5, weight: .semibold),
+            .foregroundColor: blurBadgeColor
+        ]
+        let textSize = badgeText.size(withAttributes: attrs)
+        let pillWidth = textSize.width + 10
+        let pillHeight = min(band.height - 2, textSize.height + 3)
+        let pillRect = NSRect(
+            x: band.maxX - pillWidth - 10,
+            y: band.midY - pillHeight * 0.5,
+            width: pillWidth,
+            height: pillHeight
+        )
+        let path = NSBezierPath(roundedRect: pillRect, xRadius: pillHeight * 0.5, yRadius: pillHeight * 0.5)
+        blurBadgeColor.withAlphaComponent(0.16).setFill()
+        path.fill()
+        badgeText.draw(
+            at: NSPoint(x: pillRect.midX - textSize.width * 0.5, y: pillRect.midY - textSize.height * 0.5),
+            withAttributes: attrs
+        )
+    }
+
+    static func droppedFileURLs(from sender: NSDraggingInfo) -> [URL] {
+        (sender.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL]) ?? []
     }
 }
 
-extension CodeLineGutterRulerView {
-    @objc
-    private func handleInvalidate() { needsDisplay = true }
-    @objc
-    private func menuHighlight() { onApplyAnnotation?(.highlight, menuTargetLines) }
-    @objc
-    private func menuBlur() { onApplyAnnotation?(.blur, menuTargetLines) }
-    @objc
-    private func menuDiffAdd() { onApplyAnnotation?(.diffAdded, menuTargetLines) }
-    @objc
-    private func menuDiffRemove() { onApplyAnnotation?(.diffRemoved, menuTargetLines) }
-    @objc
-    private func menuClear() { onApplyAnnotation?(.clear, menuTargetLines) }
+struct CodeCardLineBackdrop {
+    let lineIndex: Int
+    let fillColor: NSColor
+    let accentColor: NSColor?
+    let isBlurred: Bool
 }

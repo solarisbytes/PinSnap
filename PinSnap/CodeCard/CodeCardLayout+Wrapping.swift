@@ -61,7 +61,7 @@ extension CodeCardLayout {
 
     static func buildVisualLines(_ request: CodeCardWrapRequest) -> CodeCardWrapResult {
         let annotations = request.annotations
-        let shouldDim = annotations.dimUnfocusedLines && !annotations.highlightedLines.isEmpty
+        let shouldDim = annotations.shouldDimOtherLines
         var result: [CodeCardVisualLine] = []
         result.reserveCapacity(min(request.preparedLines.count, request.budget))
         for index in request.preparedLines.indices {
@@ -70,7 +70,7 @@ extension CodeCardLayout {
             let isHighlighted = annotations.highlightedLines.contains(index)
             let isBlurred = annotations.blurredLines.contains(index)
             let diffKind = annotations.diffKind(forLine: index)
-            let opacity: CGFloat = (shouldDim && !isHighlighted) ? unfocusedLineOpacity : 1.0
+            let opacity: CGFloat = (shouldDim && !annotations.isFocused(line: index)) ? unfocusedLineOpacity : 1.0
             let segments = wrapLine(line, font: request.font, maxWidth: request.maxTextWidth)
             if !result.isEmpty, result.count + segments.count > request.budget {
                 return CodeCardWrapResult(lines: result, renderedSourceLineCount: index)

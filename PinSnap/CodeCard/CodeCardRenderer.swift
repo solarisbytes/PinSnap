@@ -59,7 +59,7 @@ enum CodeCardRenderer {
         let contentTheme = style.windowChromeStyle.resolvedContentTheme(for: theme)
         let blurBands = drawLines(metrics: metrics, style: style, theme: contentTheme, in: context)
         if metrics.wasLineCountTruncated {
-            drawTruncationFooter(metrics: metrics, theme: theme, in: context)
+            drawTruncationFooter(metrics: metrics, theme: contentTheme, in: context)
         }
         if !blurBands.isEmpty {
             let target = BlurRenderTarget(

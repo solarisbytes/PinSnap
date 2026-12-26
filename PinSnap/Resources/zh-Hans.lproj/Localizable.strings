@@ -107,7 +107,8 @@
 "toolbar.doneAnnotation" = "应用标注 (Enter / Space)";
 
 "codeCard.window.title" = "代码美化卡片";
-"codeCard.title.placeholder" = "窗口标题 / 文件名（如 main.swift）";
+"codeCard.title.inlinePlaceholder" = "未命名";
+"codeCard.code.placeholder" = "在此输入或粘贴代码…";
 "codeCard.lang.auto" = "自动识别";
 "codeCard.lang.plainText" = "纯文本";
 "codeCard.bg.gradient" = "渐变";
@@ -128,13 +129,14 @@
 "codeCard.width.compact" = "紧凑 (520)";
 "codeCard.width.medium" = "中等 (680)";
 "codeCard.width.wide" = "宽幅 (880)";
-"codeCard.style.theme" = "主题";
 "codeCard.style.padding" = "边距";
 "codeCard.style.dots" = "红黄绿点";
 "codeCard.style.lineNumbers" = "行号";
 "codeCard.line.highlight" = "高亮";
 "codeCard.line.blur" = "模糊";
 "codeCard.line.clear" = "清除";
+"codeCard.line.clearAll" = "清除全部标记";
+"codeCard.line.blurBadge" = "模糊";
 "codeCard.line.dimOthers" = "其余变暗";
 "codeCard.diff.detected" = "检测到 Git Diff";
 "codeCard.diff.apply" = "应用标记";
@@ -145,6 +147,19 @@
 "codeCard.action.quickSave" = "快捷保存 (⇧⌘S)";
 "codeCard.action.save" = "保存… (⌘S)";
 "codeCard.action.copy" = "复制图像 (⌘↩)";
+"codeCard.action.copyShort" = "复制";
+"codeCard.action.moreExports" = "更多导出选项";
+"codeCard.dock.background" = "背景";
+"codeCard.dock.more" = "更多设置";
+"codeCard.more.appearance" = "外观与排版";
+"codeCard.more.annotations" = "行标记";
+"codeCard.more.annotationsHint" = "右键点击代码行也可快速标记";
+"codeCard.more.font" = "字体";
+"codeCard.more.size" = "字号";
+"codeCard.more.width" = "宽度";
+"codeCard.more.tab" = "缩进";
+"codeCard.more.scale" = "倍率";
+"codeCard.more.customColor" = "自定义颜色";
 "codeCard.copied" = "已复制代码卡片图像";
 "codeCard.pinned" = "已创建代码卡片贴图";
 "codeCard.truncated" = "已截断显示前 %d 行（共 %d 行）";

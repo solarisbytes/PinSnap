@@ -9,11 +9,9 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
     )
 
     private let preferencesStore: CodeCardPreferencesStore
-    let editorView = CodeCardEditorView()
-    let styleControlsView = CodeCardStyleControlsView()
-    let previewView = CodeCardPreviewView()
-    private let splitView = NSSplitView()
-    private let actionBar = NSStackView()
+    let canvasView = CodeCardCanvasView()
+    let dockView = CodeCardDockView()
+    private let statusLabel = NSTextField(labelWithString: "")
 
     private var cardDocument: CodeCardDocument
     private var cachedRender: (document: CodeCardDocument, result: CodeCardRenderResult)?
@@ -21,6 +19,7 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
     private var activeRenderTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var renderGeneration: UInt64 = 0
+    private var activeRenderID: UInt64 = 0
     private var isRenderRunning = false
     private var hasPendingRender = false
 
@@ -34,8 +33,6 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
     var onDropFileURLs: (([URL]) -> Void)?
     var onClose: (() -> Void)?
 
-    var actionBarView: NSStackView { actionBar }
-
     init(preferencesStore: CodeCardPreferencesStore) {
         self.preferencesStore = preferencesStore
         let style = preferencesStore.load()
@@ -47,13 +44,14 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
         )
 
         let window = CodeCardWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 980, height: 640),
+            contentRect: NSRect(x: 0, y: 0, width: 860, height: 580),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = L10n.tr("codeCard.window.title")
-        window.minSize = NSSize(width: 820, height: 520)
+        window.minSize = NSSize(width: 660, height: 440)
+        window.autorecalculatesKeyViewLoop = true
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -61,8 +59,7 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
         bindWindowShortcuts(window)
         buildContent(in: window)
         bindCallbacks()
-        editorView.applyDocument(cardDocument)
-        styleControlsView.applyStyle(cardDocument.style)
+        syncAllViews()
         window.center()
         scheduleRender(debounceMilliseconds: 0)
     }
@@ -89,25 +86,25 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
         if didReplaceContent {
             hasUserEdits = false
         }
-        editorView.applyDocument(cardDocument)
-        styleControlsView.applyStyle(cardDocument.style)
+        syncAllViews()
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
-        editorView.focusEditor()
+        canvasView.focusEditor()
         scheduleRender(debounceMilliseconds: 0)
     }
 
     func windowWillClose(_: Notification) {
         debounceTask?.cancel()
         debounceTask = nil
+        activeRenderID &+= 1
         activeRenderTask?.cancel()
         activeRenderTask = nil
         exportTask?.cancel()
         exportTask = nil
         isRenderRunning = false
         hasPendingRender = false
-        styleControlsView.cleanup()
+        dockView.cleanup()
         onClose?()
     }
 
@@ -119,111 +116,95 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func buildContent(in window: NSWindow) {
-        splitView.isVertical = true
-        splitView.dividerStyle = .thin
-        splitView.translatesAutoresizingMaskIntoConstraints = false
-
-        let rightPane = NSView()
-        rightPane.translatesAutoresizingMaskIntoConstraints = false
-        styleControlsView.translatesAutoresizingMaskIntoConstraints = false
-        previewView.translatesAutoresizingMaskIntoConstraints = false
-        configureActionBar()
-        actionBar.translatesAutoresizingMaskIntoConstraints = false
-
-        rightPane.addSubview(styleControlsView)
-        rightPane.addSubview(previewView)
-        rightPane.addSubview(actionBar)
-        NSLayoutConstraint.activate([
-            styleControlsView.leadingAnchor.constraint(equalTo: rightPane.leadingAnchor, constant: 10),
-            styleControlsView.trailingAnchor.constraint(equalTo: rightPane.trailingAnchor, constant: -10),
-            styleControlsView.topAnchor.constraint(equalTo: rightPane.topAnchor, constant: 8),
-            previewView.leadingAnchor.constraint(equalTo: rightPane.leadingAnchor),
-            previewView.trailingAnchor.constraint(equalTo: rightPane.trailingAnchor),
-            previewView.topAnchor.constraint(equalTo: styleControlsView.bottomAnchor, constant: 6),
-            previewView.bottomAnchor.constraint(equalTo: actionBar.topAnchor, constant: -6),
-            actionBar.leadingAnchor.constraint(equalTo: rightPane.leadingAnchor, constant: 12),
-            actionBar.trailingAnchor.constraint(equalTo: rightPane.trailingAnchor, constant: -12),
-            actionBar.bottomAnchor.constraint(equalTo: rightPane.bottomAnchor, constant: -10)
-        ])
-
-        splitView.addArrangedSubview(editorView)
-        splitView.addArrangedSubview(rightPane)
-        splitView.setHoldingPriority(.defaultLow, forSubviewAt: 0)
-        splitView.setHoldingPriority(.defaultLow, forSubviewAt: 1)
-        editorView.widthAnchor.constraint(greaterThanOrEqualToConstant: 330).isActive = true
-        rightPane.widthAnchor.constraint(greaterThanOrEqualToConstant: 470).isActive = true
-
         guard let contentView = window.contentView else { return }
-        contentView.addSubview(splitView)
+        contentView.wantsLayer = true
+
+        canvasView.translatesAutoresizingMaskIntoConstraints = false
+        dockView.translatesAutoresizingMaskIntoConstraints = false
+
+        statusLabel.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+        statusLabel.textColor = .tertiaryLabelColor
+        statusLabel.alignment = .right
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        contentView.addSubview(canvasView)
+        contentView.addSubview(statusLabel)
+        contentView.addSubview(dockView)
         NSLayoutConstraint.activate([
-            splitView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            splitView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            splitView.topAnchor.constraint(equalTo: contentView.topAnchor),
-            splitView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+            canvasView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            canvasView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            canvasView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            canvasView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            statusLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            statusLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
+            dockView.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+            dockView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14)
         ])
-        splitView.setPosition(380, ofDividerAt: 0)
     }
 
-    private func configureActionBar() {
-        let pinButton = makeActionButton(
-            L10n.tr("codeCard.action.pin"),
-            #selector(pinImageClicked)
-        )
-        let quickSaveButton = makeActionButton(
-            L10n.tr("codeCard.action.quickSave"),
-            #selector(quickSaveImageClicked)
-        )
-        let saveButton = makeActionButton(
-            L10n.tr("codeCard.action.save"),
-            #selector(saveImageClicked)
-        )
-        let copyButton = makeActionButton(
-            L10n.tr("codeCard.action.copy"),
-            #selector(copyImageClicked)
-        )
-        actionBar.setViews([NSView(), pinButton, quickSaveButton, saveButton, copyButton], in: .leading)
-        actionBar.orientation = .horizontal
-        actionBar.spacing = 6
-        actionBar.alignment = .centerY
+    private func syncAllViews() {
+        canvasView.applyDocument(cardDocument)
+        syncDockState()
     }
 
-    private func makeActionButton(_ title: String, _ action: Selector) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        button.bezelStyle = .rounded
-        button.controlSize = .small
-        return button
+    private func syncDockState() {
+        dockView.apply(
+            style: cardDocument.style,
+            language: cardDocument.language,
+            resolvedLanguage: cardDocument.resolvedLanguage,
+            annotations: cardDocument.annotations
+        )
+    }
+
+    private func formatScale(_ scale: CGFloat) -> String {
+        if abs(scale - scale.rounded()) < 0.01 {
+            return "\(Int(scale.rounded()))x"
+        }
+        return String(format: "%.2fx", scale)
     }
 }
 
 extension CodeCardWindowController {
     private func bindCallbacks() {
-        editorView.onDocumentChanged = { [weak self] code, title, language, annotations, isCodeEdit in
+        canvasView.onDocumentChanged = { [weak self] updated, isCodeEdit in
             guard let self else { return }
-            let languageChanged = cardDocument.language != language
-            cardDocument.code = code
-            cardDocument.title = title
-            cardDocument.language = language
-            cardDocument.annotations = annotations
+            cardDocument = updated
             hasUserEdits = true
-            if languageChanged {
-                cardDocument.style.lastManualLanguage = language
-                preferencesStore.save(cardDocument.style)
-            }
-            editorView.updateResolvedLanguage(cardDocument.resolvedLanguage)
-            scheduleRender(debounceMilliseconds: isCodeEdit ? 30 : 0)
+            syncDockState()
+            scheduleRender(debounceMilliseconds: isCodeEdit ? 40 : 0)
         }
-        editorView.onDropFileURLs = { [weak self] urls in
+        canvasView.onDiffBannerVisibilityChanged = { [weak self] isBannerVisible in
+            self?.statusLabel.isHidden = isBannerVisible
+        }
+        canvasView.onDropFileURLs = { [weak self] urls in
             self?.onDropFileURLs?(urls)
         }
-        previewView.onDropFileURLs = { [weak self] urls in
-            self?.onDropFileURLs?(urls)
-        }
-        styleControlsView.onStyleChanged = { [weak self] updatedStyle in
+        dockView.onStyleChanged = { [weak self] updatedStyle in
             guard let self else { return }
             cardDocument.style = updatedStyle
             preferencesStore.save(updatedStyle)
+            canvasView.updateStyle(updatedStyle)
             scheduleRender(debounceMilliseconds: 0)
         }
+        dockView.onLanguageChanged = { [weak self] language in
+            guard let self else { return }
+            let changed = cardDocument.language != language
+            cardDocument.language = language
+            if changed {
+                cardDocument.style.lastManualLanguage = language
+                preferencesStore.save(cardDocument.style)
+            }
+            canvasView.updateLanguage(language)
+            syncDockState()
+            scheduleRender(debounceMilliseconds: 0)
+        }
+        dockView.onAnnotationAction = { [weak self] action in
+            self?.canvasView.applyAnnotationAction(action)
+        }
+        dockView.onCopyImage = { [weak self] in self?.copyImageClicked() }
+        dockView.onPinImage = { [weak self] in self?.pinImageClicked() }
+        dockView.onSaveImage = { [weak self] in self?.saveImageClicked() }
+        dockView.onQuickSaveImage = { [weak self] in self?.quickSaveImageClicked() }
     }
 
     private func scheduleRender(debounceMilliseconds: UInt64) {
@@ -246,6 +227,8 @@ extension CodeCardWindowController {
             return
         }
         isRenderRunning = true
+        activeRenderID &+= 1
+        let myRenderID = activeRenderID
         let generation = renderGeneration
         let snapshot = cardDocument
         let startedAt = CFAbsoluteTimeGetCurrent()
@@ -253,7 +236,7 @@ extension CodeCardWindowController {
             let result = await Task.detached(priority: .userInitiated) {
                 CodeCardRenderer.render(document: snapshot)
             }.value
-            guard let self else { return }
+            guard let self, activeRenderID == myRenderID else { return }
             isRenderRunning = false
             activeRenderTask = nil
             if !Task.isCancelled, let result {
@@ -265,7 +248,7 @@ extension CodeCardWindowController {
                     let message = "Code card render complete: lang=\(langName) " +
                         "lines=\(lineCount) elapsedMs=\(elapsedMs)"
                     logger.debug("\(message, privacy: .public)")
-                    previewView.update(result: result, isTransparent: snapshot.style.backgroundStyle.isTransparent)
+                    updateMetaLabels(result: result)
                 }
             }
             if hasPendingRender {
@@ -273,6 +256,24 @@ extension CodeCardWindowController {
                 requestBackgroundRender()
             }
         }
+    }
+
+    private func updateMetaLabels(result: CodeCardRenderResult) {
+        let scaleText = formatScale(result.metrics.effectiveExportScale)
+        var meta = "\(result.image.width) × \(result.image.height) px · \(scaleText)"
+        if result.metrics.wasLineCountTruncated {
+            let notice = L10n.format(
+                "codeCard.preview.truncated",
+                result.metrics.renderedSourceLineCount,
+                result.metrics.totalSourceLines
+            )
+            meta += notice
+            statusLabel.textColor = .systemOrange
+        } else {
+            statusLabel.textColor = .tertiaryLabelColor
+        }
+        statusLabel.stringValue = meta
+        dockView.updateMetaText(meta)
     }
 
     private func exportRendered(_ action: @escaping @MainActor (CodeCardRenderResult) -> Void) {
@@ -295,22 +296,18 @@ extension CodeCardWindowController {
         }
     }
 
-    @objc
     private func copyImageClicked() {
         exportRendered { [weak self] result in self?.onCopyImage?(result.image, result.pointSize) }
     }
 
-    @objc
     private func saveImageClicked() {
         exportRendered { [weak self] result in self?.onSaveImage?(result.image) }
     }
 
-    @objc
     private func quickSaveImageClicked() {
         exportRendered { [weak self] result in self?.onQuickSaveImage?(result.image) }
     }
 
-    @objc
     private func pinImageClicked() {
         exportRendered { [weak self] result in
             self?.onPinImage?(result.image, result.pointSize, result.metrics.hasBakedShadow)
