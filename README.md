@@ -108,21 +108,19 @@ make install                            # install and launch /Applications/PinSn
 make install INSTALL_DIR=~/Applications # install and launch in a user directory
 ```
 
-<details>
-<summary><strong>Gatekeeper and Screen Recording notes (ad hoc signing)</strong></summary>
+### Gatekeeper and Screen Recording notes (ad hoc signing — read before updating)
 
-Builds are currently ad hoc signed and not notarized.
+> [!WARNING]
+> Official builds are currently **ad hoc signed and not notarized by Apple**. **Manual zip replacement, browser zip downloads, and in-app “Download and Install” updates** can all leave the new app with or inheriting the `com.apple.quarantine` attribute, causing Gatekeeper to block launch or the replaced app (“unidentified developer,” “cannot check for malicious software,” or “damaged and can’t be opened”). This usually does **not** mean the archive or its code signature is broken.
 
-- **Gatekeeper blocks first launch ("unidentified developer" or "damaged and can't be opened"):** Browser downloads attach the `com.apple.quarantine` attribute. The recommended [one-line script](#one-line-script) clears quarantine automatically after verifying the official release `update.json` SHA256. If you downloaded the zip manually, either click **Open Anyway** in **System Settings → Privacy & Security** (on macOS 14 and earlier, right-click `PinSnap.app` → **Open** also works), or clear the quarantine attribute in Terminal:
+- **How to unblock it:** Prefer the [one-line script](#one-line-script) or Homebrew to install and upgrade—they clear quarantine automatically after verification. If you already replaced the zip manually or updated in-app, run the command below in Terminal (only after confirming the app came from an official Release), or click **Open Anyway** in **System Settings → Privacy & Security** (on macOS 14 and earlier, right-click `PinSnap.app` → **Open** also works):
 
   ```bash
   xattr -dr com.apple.quarantine /Applications/PinSnap.app
   ```
 
-  *(If installed elsewhere, replace the path, e.g., `~/Applications/PinSnap.app`.)*
+  *(If installed elsewhere, replace the path, e.g., `~/Applications/PinSnap.app`; prefix with `sudo` if individual files deny removal due to permissions.)*
 - **Screen Recording permission:** Because builds are ad hoc signed, the code signature changes on every update and macOS treats the new version as a different app. Homebrew Cask and the one-line installer clear the stale Screen Recording entry when the binary changes during upgrades, and the new version registers itself again on launch; grant Screen Recording permission in **System Settings → Privacy & Security → Screen Recording** and relaunch PinSnap. For manual zip replacement or in-app updates, remove the old PinSnap entry first, then click **Open System Settings** in PinSnap so it re-registers before you grant permission.
-
-</details>
 
 ### Uninstall
 
@@ -153,7 +151,16 @@ Delivery is one-way: the script exits with `2` for invalid local arguments, whil
 
 ## Updates
 
-Release builds (and official packages) automatically check `update.json` and notify you of new versions. Updates are never installed silently: click **Download and Install** to download the zip, verify the manifest SHA256 and app signature, and replace and relaunch the app, or download in your browser instead. Debug builds only check manually from the menu bar.
+Release builds (and official packages) automatically check `update.json` and notify you of new versions. Updates are never installed silently: click **Download and Install** to download the zip, verify the manifest SHA256 and app signature, and replace and relaunch the app (requesting authorization for the containing folder when needed), or download in your browser instead. Debug builds only check manually from the menu bar.
+
+> [!WARNING]
+> **In-app updates can currently be blocked by Gatekeeper and may not roll back automatically.** In-app download and replacement do not strip `com.apple.quarantine`. Rollback is only attempted when the system explicitly reports that launching the new app failed (and rollback itself can fail). If `openApplication` already reported success before Gatekeeper shows its prompt, the app does not reliably trigger rollback and the previous backup may already have been cleaned up. If the replaced app refuses to open, run:
+>
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/PinSnap.app
+> ```
+>
+> in Terminal, or click **Open Anyway** under **System Settings → Privacy & Security**. Check and re-grant Screen Recording permission after upgrading. To avoid manual steps, prefer upgrading via Homebrew (`brew upgrade --cask solarisbytes/tap/pinsnap`) or the one-line script above.
 
 <details>
 <summary><strong>Release pipeline details (for maintainers)</strong></summary>

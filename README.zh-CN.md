@@ -106,21 +106,19 @@ make install                            # 安装并启动到 /Applications/PinSn
 make install INSTALL_DIR=~/Applications # 安装并启动到用户目录
 ```
 
-<details>
-<summary><strong>Gatekeeper 与屏幕录制权限说明（ad hoc 签名）</strong></summary>
+### Gatekeeper 与屏幕录制权限说明（ad hoc 签名，必读）
 
-当前产物为 ad hoc 签名、未公证。
+> [!WARNING]
+> 当前官方产物为 **ad hoc 签名、未 Apple 公证**。**手动解压替换 zip、浏览器下载 zip，以及应用内“下载并自动安装”**，都可能让新 App 带有或继承 macOS 的 `com.apple.quarantine` 隔离属性，从而在首次启动或替换后被 Gatekeeper 拦截（提示“无法验证开发者”“无法检查是否包含恶意软件”或“已损坏，无法打开”）。这通常不代表压缩包或签名损坏。
 
-- **首次打开被 Gatekeeper 拦截（提示“无法验证开发者”或“已损坏，无法打开”）：** 通过浏览器下载的压缩包会被 macOS 附加 `com.apple.quarantine` 隔离属性。推荐使用上面的[一键脚本](#一键脚本)安装（会在校验官方 `update.json` 的 SHA256 后自动移除隔离属性）；若手动下载 zip 安装，请在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**（macOS 14 及更早版本也可右键 `PinSnap.app` 选择“打开”），或在终端执行以下命令移除隔离属性：
+- **解除拦截的方法：** 优先使用上面的[一键脚本](#一键脚本)或 Homebrew 安装/升级，它们会在校验通过后自动移除隔离属性。若已经手动替换或做了应用内更新，可在终端执行以下命令（请确认 App 来自官方 Release 后再执行），或在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**（macOS 14 及更早版本也可右键 `PinSnap.app` 选择“打开”）：
 
   ```bash
   xattr -dr com.apple.quarantine /Applications/PinSnap.app
   ```
 
-  *（如安装到其他目录，请替换为实际路径，例如 `~/Applications/PinSnap.app`。）*
+  *（如安装到其他目录，请替换为实际路径，例如 `~/Applications/PinSnap.app`；个别文件权限不足时可在命令前加 `sudo`。）*
 - **屏幕录制权限：** 由于采用 ad hoc 签名，每次更新的代码签名都会变化，macOS 会把它当作新应用。Homebrew Cask 和一键脚本会在升级且二进制变化时自动清除旧的屏幕录制权限条目，新版本启动时也会主动重新登记；随后在 **系统设置 → 隐私与安全性 → 屏幕录制** 中重新授权并重启 PinSnap 即可。手动替换 zip 或应用内更新时，请先移除旧的 PinSnap 条目，再点击 PinSnap 引导弹窗中的“打开系统设置”重新登记后授权。
-
-</details>
 
 ### 卸载
 
@@ -151,7 +149,16 @@ make uninstall INSTALL_DIR=~/Applications # 移除自定义目录下的应用
 
 ## 检查更新
 
-正式版（及官方发布包）会自动检查 `update.json` 并提示新版本，**不会后台静默安装**：点击「下载并自动安装」后，App 会下载 zip、校验官方清单 SHA256 与应用签名，在必要时请求授权应用所在文件夹后替换并重启（失败会自动恢复原版本或保留未改动的原应用），也可改用浏览器下载。Debug 构建仅支持在菜单栏手动检查。
+正式版（及官方发布包）会自动检查 `update.json` 并提示新版本，**不会后台静默安装**：点击「下载并自动安装」后，App 会下载 zip、校验官方清单 SHA256 与应用签名，在必要时请求授权应用所在文件夹后替换并重启，也可改用浏览器下载。Debug 构建仅支持在菜单栏手动检查。
+
+> [!WARNING]
+> **应用内更新目前可能被 Gatekeeper 拦截，且不一定能自动回滚。** 应用内下载和替换不会自动清除 `com.apple.quarantine` 隔离属性；只有在系统明确返回“新版本启动失败”时才会尝试回滚（回滚本身也可能失败）。如果 `openApplication` 已返回成功、随后才弹出 Gatekeeper 拦截窗口，应用内不会可靠触发回滚，旧版本也可能已被清理。替换后若提示打不开，请先在终端执行：
+>
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/PinSnap.app
+> ```
+>
+> 或在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**。升级成功后请检查并重新授予屏幕录制权限。希望免去手动处理的，建议改用 Homebrew（`brew upgrade --cask solarisbytes/tap/pinsnap`）或上方一键脚本升级。
 
 <details>
 <summary><strong>发布流水线细节（维护者用）</strong></summary>
