@@ -123,8 +123,15 @@ extension CaptureManager {
             }
             triggerAutoSaveIfNeeded(cropped)
         case .pin:
-            let hasBakedShadow = session.selectionView.activeExportStyle.shadowEnabled
-            pinManager.addPin(image: cropped, frame: globalRect, hasBakedShadow: hasBakedShadow)
+            let exportStyle = session.selectionView.activeExportStyle
+            let hasBakedShadow = exportStyle.shadowEnabled
+            let hasBakedCornerRadius = exportStyle.cornerRadius > 0
+            pinManager.addPin(
+                image: cropped,
+                frame: globalRect,
+                hasBakedShadow: hasBakedShadow,
+                hasBakedCornerRadius: hasBakedCornerRadius
+            )
             triggerAutoSaveIfNeeded(cropped)
         case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
             break

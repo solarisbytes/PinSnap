@@ -40,6 +40,8 @@ extension CodeCardDockView {
 
     func emitStyle() {
         guard !isSyncing else { return }
+        backgroundPopoverController.applyStyle(currentStyle)
+        morePopoverController.apply(style: currentStyle, annotations: currentAnnotations)
         onStyleChanged?(currentStyle)
     }
 
@@ -57,6 +59,7 @@ extension CodeCardDockView {
             backgroundPopover.performClose(nil)
         } else {
             if morePopover.isShown { morePopover.performClose(nil) }
+            backgroundPopoverController.applyStyle(currentStyle)
             // NSButton is flipped (isFlipped == true), so .minY anchors the popover above the dock.
             backgroundPopover.show(relativeTo: bgSwatchButton.bounds, of: bgSwatchButton, preferredEdge: .minY)
         }
@@ -79,7 +82,6 @@ extension CodeCardDockView {
         let idx = paddingControl.selectedSegment
         guard values.indices.contains(idx) else { return }
         currentStyle.padding = values[idx]
-        morePopoverController.apply(style: currentStyle, annotations: currentAnnotations)
         emitStyle()
     }
 
@@ -97,6 +99,7 @@ extension CodeCardDockView {
             morePopover.performClose(nil)
         } else {
             if backgroundPopover.isShown { backgroundPopover.performClose(nil) }
+            morePopoverController.apply(style: currentStyle, annotations: currentAnnotations)
             morePopover.show(relativeTo: moreButton.bounds, of: moreButton, preferredEdge: .minY)
         }
     }

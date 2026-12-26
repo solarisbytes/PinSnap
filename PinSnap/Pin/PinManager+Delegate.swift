@@ -83,6 +83,11 @@ extension PinManager {
         toggleShadow(for: item)
     }
 
+    func pinWindow(_ window: PinWindow, didChangeCornerRadius radius: CGFloat) {
+        guard let item = items.first(where: { $0.window === window }) else { return }
+        setCornerRadius(radius, for: item)
+    }
+
     func pinWindowDidRequestReplaceFromClipboard(_ window: PinWindow) {
         guard let item = items.first(where: { $0.window === window }) else { return }
         onReplaceFromClipboard?(item)

@@ -64,6 +64,9 @@
 "pin.menu.thumbnail" = "Thumbnail Mode (T)";
 "pin.menu.shadow" = "Window Shadow";
 "pin.menu.shadow.baked" = "Window Shadow (Baked)";
+"pin.menu.cornerRadius" = "Corner Radius";
+"pin.menu.cornerRadius.none" = "None (0pt)";
+"pin.menu.cornerRadius.baked" = "Corner Radius (Baked)";
 "pin.menu.replaceClipboard" = "Replace from Clipboard (⌘V)";
 "pin.menu.rotateCCW" = "Rotate 90° CCW (1)";
 "pin.menu.rotateCW" = "Rotate 90° CW (2)";
@@ -130,6 +133,8 @@
 "codeCard.width.medium" = "Medium (680)";
 "codeCard.width.wide" = "Wide (880)";
 "codeCard.style.padding" = "Padding";
+"codeCard.style.cornerRadius" = "Corner Radius";
+"codeCard.cornerRadius.none" = "None (0pt)";
 "codeCard.style.dots" = "Window Dots";
 "codeCard.style.lineNumbers" = "Line Numbers";
 "codeCard.line.highlight" = "Highlight";
@@ -235,6 +240,8 @@
 "settings.general.loginApproval" = "Approve PinSnap in System Settings > Login Items";
 "settings.general.launchAtLogin.error" = "Failed to update launch at login: %@";
 "settings.capturePin.defaultShadow" = "Enable window shadow for new pins by default (pins with baked export shadow avoid double shadows)";
+"settings.capturePin.defaultCornerRadius" = "Default pin corner radius:";
+"settings.capturePin.defaultCornerRadius.unit" = "pt (0–32, 0 = none)";
 "settings.capturePin.delayedNote" = "Press Esc or use the menu to cancel during the countdown; the countdown overlay is excluded from the capture.";
 "settings.capturePin.ignoredBundleIDs" = "Application Bundle IDs to ignore hotkeys (one per line):";
 "settings.capturePin.delayedSeconds" = "Default delayed capture seconds:";
@@ -495,6 +502,9 @@ You can also download the zip in a browser and install manually.";
 "pin.shadow.baked" = "Export shadow already baked in";
 "pin.shadow.on" = "Window shadow enabled";
 "pin.shadow.off" = "Window shadow disabled";
+"pin.cornerRadius.baked" = "Export rounded corners already baked in";
+"pin.cornerRadius.off" = "Rounded corners disabled";
+"pin.cornerRadius.set" = "Corner radius: %dpt";
 "pin.content.replaced" = "Pin content replaced";
 "pin.annotation.applied" = "Annotation applied";
 "save.autoSaved" = "Auto-saved %@";

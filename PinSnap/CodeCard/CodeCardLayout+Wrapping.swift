@@ -32,8 +32,9 @@ extension CodeCardLayout {
     }
 
     static func canvasOuterMargin(for style: CodeCardStyle) -> CGFloat {
+        guard style.padding > 0.5 else { return 0 }
         let padding = ceil(style.padding)
-        guard style.backgroundStyle.isTransparent, padding > 0.5 else { return padding }
+        guard style.backgroundStyle.isTransparent else { return padding }
         let shadow = shadowSpec(for: style)
         return max(padding, ceil(shadow.blur - shadow.offsetY + 8))
     }

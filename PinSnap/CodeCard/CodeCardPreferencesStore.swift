@@ -12,6 +12,7 @@ final class CodeCardPreferencesStore {
         static let chromeStyle = "codeCard.windowChromeStyle"
         static let showTrafficLights = "codeCard.showTrafficLights"
         static let padding = "codeCard.padding"
+        static let cornerRadius = "codeCard.cornerRadius"
         static let fontSize = "codeCard.fontSize"
         static let fontName = "codeCard.fontName"
         static let showLineNumbers = "codeCard.showLineNumbers"
@@ -39,6 +40,9 @@ final class CodeCardPreferencesStore {
         let padding = defaults.object(forKey: Key.padding) != nil
             ? CGFloat(defaults.double(forKey: Key.padding))
             : CodeCardStyle.defaultPadding
+        let cornerRadius = defaults.object(forKey: Key.cornerRadius) != nil
+            ? CGFloat(defaults.double(forKey: Key.cornerRadius))
+            : CodeCardStyle.defaultCornerRadius
         let fontSize = defaults.object(forKey: Key.fontSize) != nil
             ? CGFloat(defaults.double(forKey: Key.fontSize))
             : CodeCardStyle.defaultFontSize
@@ -61,6 +65,7 @@ final class CodeCardPreferencesStore {
             windowChromeStyle: chromeStyle,
             showTrafficLights: showTrafficLights,
             padding: padding,
+            cornerRadius: cornerRadius,
             fontSize: fontSize,
             fontName: fontName,
             showLineNumbers: showLineNumbers,
@@ -78,6 +83,7 @@ final class CodeCardPreferencesStore {
             windowChromeStyle: style.windowChromeStyle,
             showTrafficLights: style.showTrafficLights,
             padding: style.padding,
+            cornerRadius: style.cornerRadius,
             fontSize: style.fontSize,
             fontName: style.fontName,
             showLineNumbers: style.showLineNumbers,
@@ -91,6 +97,7 @@ final class CodeCardPreferencesStore {
         defaults.set(normalized.windowChromeStyle.rawValue, forKey: Key.chromeStyle)
         defaults.set(normalized.showTrafficLights, forKey: Key.showTrafficLights)
         defaults.set(Double(normalized.padding), forKey: Key.padding)
+        defaults.set(Double(normalized.cornerRadius), forKey: Key.cornerRadius)
         defaults.set(Double(normalized.fontSize), forKey: Key.fontSize)
         defaults.set(normalized.fontName, forKey: Key.fontName)
         defaults.set(normalized.showLineNumbers, forKey: Key.showLineNumbers)

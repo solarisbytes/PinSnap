@@ -14,6 +14,7 @@ protocol PinWindowActionDelegate: AnyObject {
     func pinWindowDidRequestBarcode(_ window: PinWindow)
     func pinWindowDidRequestToggleThumbnail(_ window: PinWindow)
     func pinWindowDidRequestToggleShadow(_ window: PinWindow)
+    func pinWindow(_ window: PinWindow, didChangeCornerRadius radius: CGFloat)
     func pinWindowDidRequestReplaceFromClipboard(_ window: PinWindow)
     func pinWindowDidRequestAnnotate(_ window: PinWindow)
     func pinWindowDidRequestClearWhiteboard(_ window: PinWindow)
@@ -31,9 +32,28 @@ final class PinWindow: NSPanel {
     private(set) var contentKind: PinContent
     private(set) var baseSize: CGSize
     private(set) var hasBakedShadow: Bool
+    private(set) var hasBakedCornerRadius: Bool
     var isShadowEnabled: Bool {
-        didSet { updateShadowState() }
+        didSet {
+            guard !isUpdatingContent, isShadowEnabled != oldValue else { return }
+            applyVisualEffects()
+        }
     }
+
+    var cornerRadius: CGFloat {
+        didSet {
+            let clamped = PinGeometry.clampedCornerRadius(cornerRadius)
+            if cornerRadius != clamped {
+                cornerRadius = clamped
+                return
+            }
+            guard !isUpdatingContent, cornerRadius != oldValue else { return }
+            applyVisualEffects()
+        }
+    }
+
+    private var isUpdatingContent = false
+    private var lastAppliedCornerRadius: CGFloat = -1
 
     var isThumbnailMode = false
     var isWhiteboard = false
@@ -70,12 +90,16 @@ final class PinWindow: NSPanel {
         frame: CGRect,
         baseSize: CGSize,
         hasBakedShadow: Bool = false,
-        isShadowEnabled: Bool = true
+        hasBakedCornerRadius: Bool = false,
+        isShadowEnabled: Bool = true,
+        cornerRadius: CGFloat = PinGeometry.defaultCornerRadius
     ) {
         contentKind = content
         self.baseSize = baseSize
         self.hasBakedShadow = hasBakedShadow
+        self.hasBakedCornerRadius = hasBakedCornerRadius
         self.isShadowEnabled = isShadowEnabled
+        self.cornerRadius = PinGeometry.clampedCornerRadius(cornerRadius)
         pinContentView = Self.makeContentView(for: content)
 
         super.init(
@@ -90,7 +114,6 @@ final class PinWindow: NSPanel {
         isReleasedWhenClosed = false
         backgroundColor = .clear
         isOpaque = false
-        hasShadow = !hasBakedShadow && isShadowEnabled
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let container = PinContainerView(frame: CGRect(origin: .zero, size: frame.size))
@@ -102,6 +125,7 @@ final class PinWindow: NSPanel {
         hudBadge.isHidden = true
         container.addSubview(hudBadge)
         contentView = container
+        applyVisualEffects(invalidatingShadow: false)
         setFrame(frame, display: true)
     }
 
@@ -114,12 +138,27 @@ final class PinWindow: NSPanel {
         }
     }
 
-    func updateContent(_ content: PinContent, baseSize: CGSize, hasBakedShadow: Bool) {
+    func updateContent(
+        _ content: PinContent,
+        baseSize: CGSize,
+        hasBakedShadow: Bool,
+        hasBakedCornerRadius: Bool = false,
+        isShadowEnabled: Bool? = nil,
+        cornerRadius: CGFloat? = nil
+    ) {
         guard let container = contentView else { return }
+        isUpdatingContent = true
         contentKind = content
         self.baseSize = baseSize
         self.hasBakedShadow = hasBakedShadow
-        updateShadowState()
+        self.hasBakedCornerRadius = hasBakedCornerRadius
+        if let isShadowEnabled {
+            self.isShadowEnabled = isShadowEnabled
+        }
+        if let cornerRadius {
+            self.cornerRadius = PinGeometry.clampedCornerRadius(cornerRadius)
+        }
+        isUpdatingContent = false
 
         let replacement = Self.makeContentView(for: content)
         replacement.frame = container.bounds
@@ -127,6 +166,7 @@ final class PinWindow: NSPanel {
         container.addSubview(replacement, positioned: .below, relativeTo: hudBadge)
         pinContentView.removeFromSuperview()
         pinContentView = replacement
+        applyVisualEffects(forceInvalidateShadow: true)
     }
 
     func updateImageOnly(_ image: CGImage, newBaseSize: CGSize) {
@@ -137,12 +177,41 @@ final class PinWindow: NSPanel {
             imageView.orientation = .identity
             imageView.updateImage(image)
         } else {
-            updateContent(.image(image), baseSize: newBaseSize, hasBakedShadow: hasBakedShadow)
+            updateContent(
+                .image(image),
+                baseSize: newBaseSize,
+                hasBakedShadow: hasBakedShadow,
+                hasBakedCornerRadius: hasBakedCornerRadius
+            )
         }
     }
 
-    private func updateShadowState() {
-        hasShadow = !hasBakedShadow && isShadowEnabled
+    private func effectiveCornerRadius() -> CGFloat {
+        (hasBakedShadow || hasBakedCornerRadius) ? 0 : cornerRadius
+    }
+
+    private func applyVisualEffects(
+        invalidatingShadow: Bool = true,
+        forceInvalidateShadow: Bool = false
+    ) {
+        let nextHasShadow = !hasBakedShadow && isShadowEnabled
+        let shadowChanged = hasShadow != nextHasShadow
+        hasShadow = nextHasShadow
+
+        let effective = effectiveCornerRadius()
+        let radiusChanged = lastAppliedCornerRadius != effective
+        lastAppliedCornerRadius = effective
+        if let imageView = pinContentView as? ImagePinView {
+            imageView.cornerRadius = effective
+        } else if let colorView = pinContentView as? ColorCardPinView {
+            colorView.cornerRadius = effective
+        } else if let textView = pinContentView as? TextCardPinView {
+            textView.cornerRadius = effective
+        }
+
+        if invalidatingShadow, forceInvalidateShadow || shadowChanged || (nextHasShadow && radiusChanged) {
+            invalidateShadow()
+        }
     }
 
     func beginAnnotation(canvasView: PinAnnotationCanvasView) {
@@ -228,6 +297,41 @@ final class PinWindow: NSPanel {
         return super.performKeyEquivalent(with: event)
     }
 
+    override func keyDown(with event: NSEvent) {
+        if let canvas = annotationCanvasView {
+            if !canvas.handleAnnotationKeyEvent(event) { super.keyDown(with: event) }
+            return
+        }
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard flags.isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+        if !handlePinKeyCode(Int(event.keyCode)) {
+            super.keyDown(with: event)
+        }
+    }
+
+    func handleScroll(with event: NSEvent) {
+        guard !isAnnotating else { return }
+        let rawDelta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.012 : event.scrollingDeltaY * 0.08
+        guard abs(rawDelta) > 0.0001 else { return }
+
+        if event.modifierFlags.contains(.control) {
+            let nextOpacity = PinGeometry.clampedOpacity(currentOpacity + rawDelta * 0.6)
+            actionDelegate?.pinWindow(self, didChangeOpacity: nextOpacity)
+            showHUD("\(Int((nextOpacity * 100).rounded()))%")
+        } else if !isThumbnailMode {
+            let zoomFactor = exp(rawDelta)
+            let proposedScale = PinGeometry.clampedScale(currentScale * zoomFactor)
+            let anchorInGlobal = convertPoint(toScreen: event.locationInWindow)
+            actionDelegate?.pinWindow(self, didZoomToScale: proposedScale, anchorInGlobal: anchorInGlobal)
+            showHUD("\(Int((currentScale * 100).rounded()))%")
+        }
+    }
+}
+
+extension PinWindow {
     private func handleTextEditCommand(flags: NSEvent.ModifierFlags, key: String?, textView: NSTextView) -> Bool {
         guard let key else { return false }
         if flags == [.command, .shift], key == "z" {
@@ -244,21 +348,6 @@ final class PinWindow: NSPanel {
         case "x": textView.cut(nil); return true
         case "a": textView.selectAll(nil); return true
         default: return false
-        }
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if let canvas = annotationCanvasView {
-            if !canvas.handleAnnotationKeyEvent(event) { super.keyDown(with: event) }
-            return
-        }
-        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        guard flags.isEmpty else {
-            super.keyDown(with: event)
-            return
-        }
-        if !handlePinKeyCode(Int(event.keyCode)) {
-            super.keyDown(with: event)
         }
     }
 
@@ -284,24 +373,6 @@ final class PinWindow: NSPanel {
         case kVK_ANSI_3: actionDelegate?.pinWindowDidFlipHorizontal(self)
         case kVK_ANSI_4: actionDelegate?.pinWindowDidFlipVertical(self)
         default: break
-        }
-    }
-
-    func handleScroll(with event: NSEvent) {
-        guard !isAnnotating else { return }
-        let rawDelta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.012 : event.scrollingDeltaY * 0.08
-        guard abs(rawDelta) > 0.0001 else { return }
-
-        if event.modifierFlags.contains(.control) {
-            let nextOpacity = PinGeometry.clampedOpacity(currentOpacity + rawDelta * 0.6)
-            actionDelegate?.pinWindow(self, didChangeOpacity: nextOpacity)
-            showHUD("\(Int((nextOpacity * 100).rounded()))%")
-        } else if !isThumbnailMode {
-            let zoomFactor = exp(rawDelta)
-            let proposedScale = PinGeometry.clampedScale(currentScale * zoomFactor)
-            let anchorInGlobal = convertPoint(toScreen: event.locationInWindow)
-            actionDelegate?.pinWindow(self, didZoomToScale: proposedScale, anchorInGlobal: anchorInGlobal)
-            showHUD("\(Int((currentScale * 100).rounded()))%")
         }
     }
 }

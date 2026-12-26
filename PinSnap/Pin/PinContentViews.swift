@@ -7,6 +7,13 @@ final class ImagePinView: NSView {
         didSet { needsDisplay = true }
     }
 
+    var cornerRadius: CGFloat = PinGeometry.defaultCornerRadius {
+        didSet {
+            guard cornerRadius != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+
     func updateImage(_ image: CGImage) {
         cgImage = image
         needsDisplay = true
@@ -37,6 +44,18 @@ final class ImagePinView: NSView {
         context.saveGState()
         defer { context.restoreGState() }
 
+        let clampedRadius = min(max(0, cornerRadius), min(bounds.width, bounds.height) * 0.5)
+        if clampedRadius > 0 {
+            let clipPath = CGPath(
+                roundedRect: bounds,
+                cornerWidth: clampedRadius,
+                cornerHeight: clampedRadius,
+                transform: nil
+            )
+            context.addPath(clipPath)
+            context.clip()
+        }
+
         let drawSize = PinGeometry.applyOrientation(orientation, in: context, outputSize: bounds.size)
         context.interpolationQuality = .high
         context.draw(cgImage, in: CGRect(origin: .zero, size: drawSize))
@@ -47,6 +66,12 @@ final class ImagePinView: NSView {
 final class ColorCardPinView: NSView {
     private let hex: String
     private let color: SRGBColor
+    var cornerRadius: CGFloat = PinGeometry.defaultCornerRadius {
+        didSet {
+            guard cornerRadius != oldValue else { return }
+            needsDisplay = true
+        }
+    }
 
     init(hex: String, color: SRGBColor) {
         self.hex = hex
@@ -65,13 +90,18 @@ final class ColorCardPinView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        let cardPath = NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8)
+        let clampedRadius = min(max(0, cornerRadius), min(bounds.width, bounds.height) * 0.5)
+        let cardPath = NSBezierPath(roundedRect: bounds, xRadius: clampedRadius, yRadius: clampedRadius)
         color.nsColor.setFill()
         cardPath.fill()
 
+        let borderRect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        guard borderRect.width > 0, borderRect.height > 0 else { return }
+        let borderRadius = max(0, clampedRadius - 0.5)
+        let borderPath = NSBezierPath(roundedRect: borderRect, xRadius: borderRadius, yRadius: borderRadius)
         NSColor(white: color.relativeLuminance > 0.55 ? 0 : 1, alpha: 0.16).setStroke()
-        cardPath.lineWidth = 1
-        cardPath.stroke()
+        borderPath.lineWidth = 1
+        borderPath.stroke()
 
         let textColor = color.contrastingTextColor
         let hexAttr: [NSAttributedString.Key: Any] = [
@@ -124,6 +154,9 @@ final class TextCardPinView: NSView {
     private let scrollView = PinTextScrollView()
     private let textView = NSTextView()
     private let truncationBanner = NSTextField(labelWithString: L10n.tr("pin.text.truncatedBanner"))
+    var cornerRadius: CGFloat = PinGeometry.defaultCornerRadius {
+        didSet { layer?.cornerRadius = max(0, cornerRadius) }
+    }
 
     init(text: String) {
         super.init(frame: .zero)
@@ -142,7 +175,7 @@ final class TextCardPinView: NSView {
         // dark mode and make text invisible on the white background.
         appearance = NSAppearance(named: .aqua)
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = max(0, cornerRadius)
         layer?.masksToBounds = true
         layer?.backgroundColor = NSColor(white: 0.98, alpha: 0.97).cgColor
         layer?.borderWidth = 1

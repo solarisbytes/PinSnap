@@ -331,3 +331,40 @@ struct CodeCardUIAndLifecycleTests {
         #expect(!marks.hideDiffMarkers)
     }
 }
+
+extension CodeCardUIAndLifecycleTests {
+    @Test("Dock popovers stay synchronized so cornerRadius and padding/theme changes never revert")
+    func dockPopoversStaySynchronizedAcrossStyleEdits() throws {
+        let dock = CodeCardDockView(frame: NSRect(x: 0, y: 0, width: 640, height: 42))
+        defer { dock.cleanup() }
+        var latestStyle: CodeCardStyle = .default
+        dock.onStyleChanged = { latestStyle = $0 }
+
+        // Change cornerRadius in More popover, then mutate background in Background popover.
+        let morePopup = dock.morePopoverController.cornerRadiusPopup
+        let zeroItem = try #require(morePopup.itemArray.first { ($0.representedObject as? String) == "0" })
+        morePopup.select(zeroItem)
+        if let action = morePopup.action, let target = morePopup.target {
+            NSApp.sendAction(action, to: target, from: morePopup)
+        }
+        #expect(latestStyle.cornerRadius == 0)
+
+        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // solid
+        #expect(latestStyle.backgroundStyle == .solid(hex: CodeCardBackgroundStyle.defaultSolidHex))
+        #expect(latestStyle.cornerRadius == 0)
+
+        // Reverse direction: change padding on dock, then change cornerRadius in More popover.
+        dock.paddingControl.selectedSegment = 0 // 16pt
+        dock.paddingSegmentChanged()
+        #expect(latestStyle.padding == 16)
+
+        let sixteenItem = try #require(morePopup.itemArray.first { ($0.representedObject as? String) == "16" })
+        morePopup.select(sixteenItem)
+        if let action = morePopup.action, let target = morePopup.target {
+            NSApp.sendAction(action, to: target, from: morePopup)
+        }
+        #expect(latestStyle.cornerRadius == 16)
+        #expect(latestStyle.padding == 16)
+        #expect(latestStyle.backgroundStyle == .solid(hex: CodeCardBackgroundStyle.defaultSolidHex))
+    }
+}

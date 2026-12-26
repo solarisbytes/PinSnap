@@ -94,20 +94,30 @@ final class CodeCardBackgroundFrameView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let framePath = CGPath(roundedRect: bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
+        guard style.padding > 0.5, let context = NSGraphicsContext.current?.cgContext else { return }
+        let radius = CodeCardRenderer.clampedCornerRadius(style.cornerRadius, in: bounds)
+        let framePath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
         context.addPath(framePath)
         context.clip()
         drawBackground(in: context)
-        if style.padding > 0.5, cardRect.width > 1, cardRect.height > 1 {
+        if cardRect.width > 1, cardRect.height > 1 {
             drawCardShadow(in: context)
         }
         context.restoreGState()
 
+        let borderRect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        guard borderRect.width > 0, borderRect.height > 0 else { return }
+        let borderRadius = max(0, radius - 0.5)
+        let borderPath = CGPath(
+            roundedRect: borderRect,
+            cornerWidth: borderRadius,
+            cornerHeight: borderRadius,
+            transform: nil
+        )
         let strokeColor = NSColor.labelColor.withAlphaComponent(0.10).cgColor
         context.saveGState()
-        context.addPath(framePath)
+        context.addPath(borderPath)
         context.setStrokeColor(strokeColor)
         context.setLineWidth(1)
         context.strokePath()
@@ -129,10 +139,11 @@ final class CodeCardBackgroundFrameView: NSView {
 
     private func drawCardShadow(in context: CGContext) {
         let shadow = CodeCardLayout.shadowSpec(for: style)
+        let radius = CodeCardRenderer.clampedCornerRadius(style.cornerRadius, in: cardRect)
         let cardPath = CGPath(
             roundedRect: cardRect,
-            cornerWidth: CodeCardLayout.cornerRadius,
-            cornerHeight: CodeCardLayout.cornerRadius,
+            cornerWidth: radius,
+            cornerHeight: radius,
             transform: nil
         )
         context.saveGState()

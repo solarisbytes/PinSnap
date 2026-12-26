@@ -198,7 +198,7 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     private func configureCardShell() {
         shellView.textView = textView
         shellView.wantsLayer = true
-        shellView.layer?.cornerRadius = CodeCardLayout.cornerRadius
+        shellView.layer?.cornerRadius = CodeCardStyle.defaultCornerRadius
         shellView.layer?.masksToBounds = true
         shellView.layer?.borderWidth = 1
 

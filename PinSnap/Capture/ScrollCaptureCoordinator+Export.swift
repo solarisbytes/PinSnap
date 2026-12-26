@@ -267,7 +267,8 @@ extension ScrollCaptureCoordinator {
             pinManager.addPin(
                 image: bundle.image,
                 frame: frame,
-                hasBakedShadow: bundle.didApplyStyle && request.exportStyle.shadowEnabled
+                hasBakedShadow: bundle.didApplyStyle && request.exportStyle.shadowEnabled,
+                hasBakedCornerRadius: bundle.didApplyStyle && request.exportStyle.cornerRadius > 0
             )
             finishSession(notify: true)
             onStatusMessage?(L10n.tr("scroll.status.pinned"))

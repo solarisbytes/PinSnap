@@ -19,6 +19,7 @@ extension PinWindow {
         shadowItem.state = (!hasBakedShadow && isShadowEnabled) ? .on : .off
         shadowItem.isEnabled = !hasBakedShadow
         menu.addItem(shadowItem)
+        menu.addItem(makeCornerRadiusMenuItem())
         menu.addItem(makeMenuItem(
             L10n.tr("pin.menu.replaceClipboard"),
             action: #selector(replaceClicked)
@@ -130,6 +131,34 @@ extension PinWindow {
         return opacityItem
     }
 
+    private func makeCornerRadiusMenuItem() -> NSMenuItem {
+        if hasBakedShadow || hasBakedCornerRadius {
+            let item = NSMenuItem(
+                title: L10n.tr("pin.menu.cornerRadius.baked"),
+                action: nil,
+                keyEquivalent: ""
+            )
+            item.isEnabled = false
+            return item
+        }
+        let radiusItem = NSMenuItem(
+            title: L10n.tr("pin.menu.cornerRadius"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let submenu = NSMenu()
+        for preset in PinGeometry.cornerRadiusPresets {
+            let intValue = Int(preset)
+            let title = intValue == 0 ? L10n.tr("pin.menu.cornerRadius.none") : "\(intValue)pt"
+            let item = makeMenuItem(title, action: #selector(setCornerRadiusPreset(_:)))
+            item.tag = intValue
+            item.state = abs(cornerRadius - preset) < 0.25 ? .on : .off
+            submenu.addItem(item)
+        }
+        radiusItem.submenu = submenu
+        return radiusItem
+    }
+
     private func makeMenuItem(_ title: String, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
@@ -162,6 +191,12 @@ extension PinWindow {
     private func toggleThumbnailClicked() { actionDelegate?.pinWindowDidRequestToggleThumbnail(self) }
     @objc
     private func toggleShadowClicked() { actionDelegate?.pinWindowDidRequestToggleShadow(self) }
+    @objc
+    private func setCornerRadiusPreset(_ sender: NSMenuItem) {
+        let radius = PinGeometry.clampedCornerRadius(CGFloat(sender.tag))
+        actionDelegate?.pinWindow(self, didChangeCornerRadius: radius)
+    }
+
     @objc
     private func replaceClicked() { actionDelegate?.pinWindowDidRequestReplaceFromClipboard(self) }
     @objc

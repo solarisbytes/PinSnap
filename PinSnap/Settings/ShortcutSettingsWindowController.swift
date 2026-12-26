@@ -9,6 +9,7 @@ struct AppSettingsSnapshot: Equatable {
     var autoCheckUpdatesEnabled: Bool = true
     var delayedCaptureSeconds: Int = 3
     var defaultPinShadowEnabled: Bool = true
+    var defaultPinCornerRadius: CGFloat = PinGeometry.defaultCornerRadius
     var savePreferences: SavePreferences = .default
     var defaultDirectoryChange: SaveDirectoryChange = .unchanged
     var appLanguage: AppLanguage = .system
@@ -57,7 +58,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         shortcutsTabView = SettingsShortcutsTabView(shortcuts: snapshot.shortcuts)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 540, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 544),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -122,6 +123,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         generalTabView.appLanguage = snapshot.appLanguage
         capturePinTabView.delayedCaptureSeconds = snapshot.delayedCaptureSeconds
         capturePinTabView.defaultPinShadowEnabled = snapshot.defaultPinShadowEnabled
+        capturePinTabView.defaultPinCornerRadius = snapshot.defaultPinCornerRadius
         capturePinTabView.whiteboardPreferences = snapshot.whiteboardPreferences
         capturePinTabView.ignoredBundleIDs = snapshot.ignoredBundleIDs
         saveTabView.preferences = snapshot.savePreferences
@@ -216,6 +218,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             autoCheckUpdatesEnabled: true,
             delayedCaptureSeconds: 3,
             defaultPinShadowEnabled: true,
+            defaultPinCornerRadius: PinGeometry.defaultCornerRadius,
             savePreferences: defaultSave,
             appLanguage: .system,
             whiteboardPreferences: .default
@@ -247,6 +250,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             autoCheckUpdatesEnabled: generalTabView.autoCheckUpdatesEnabled,
             delayedCaptureSeconds: capturePinTabView.delayedCaptureSeconds,
             defaultPinShadowEnabled: capturePinTabView.defaultPinShadowEnabled,
+            defaultPinCornerRadius: capturePinTabView.defaultPinCornerRadius,
             savePreferences: saveTabView.preferences,
             defaultDirectoryChange: saveTabView.directoryChange,
             appLanguage: generalTabView.appLanguage,

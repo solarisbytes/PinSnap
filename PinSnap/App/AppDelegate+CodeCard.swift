@@ -99,8 +99,13 @@ extension AppDelegate {
         controller.onQuickSaveImage = { [weak self] image in
             self?.performQuickSaveFromPin(image)
         }
-        controller.onPinImage = { [weak self] image, pointSize, hasBakedShadow in
-            self?.pinCodeCardImage(image, pointSize: pointSize, hasBakedShadow: hasBakedShadow)
+        controller.onPinImage = { [weak self] image, pointSize, hasBakedShadow, hasBakedCornerRadius in
+            self?.pinCodeCardImage(
+                image,
+                pointSize: pointSize,
+                hasBakedShadow: hasBakedShadow,
+                hasBakedCornerRadius: hasBakedCornerRadius
+            )
         }
         controller.onDropFileURLs = { [weak self] urls in
             guard let first = urls.first else { return }
@@ -171,7 +176,12 @@ extension AppDelegate {
         codeCardCopyTask = nil
     }
 
-    private func pinCodeCardImage(_ image: CGImage, pointSize: CGSize, hasBakedShadow: Bool) {
+    private func pinCodeCardImage(
+        _ image: CGImage,
+        pointSize: CGSize,
+        hasBakedShadow: Bool,
+        hasBakedCornerRadius: Bool
+    ) {
         guard let screen = activeMouseScreen() else { return }
         let fittedSize = PinGeometry.initialImagePointSize(
             pixelSize: pointSize,
@@ -184,7 +194,13 @@ extension AppDelegate {
             cascadeIndex: pinManager.cascadeIndex
         )
         pinManager.cascadeIndex += 1
-        pinManager.addPin(image: image, frame: frame, hasBakedShadow: hasBakedShadow)
+        pinManager.addPin(
+            image: image,
+            frame: frame,
+            hasBakedShadow: hasBakedShadow,
+            hasBakedCornerRadius: hasBakedCornerRadius,
+            cornerRadius: 0
+        )
         statusBarController?.showTransientStatusTooltip(
             L10n.tr("codeCard.pinned")
         )

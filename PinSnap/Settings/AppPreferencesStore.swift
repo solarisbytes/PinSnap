@@ -6,6 +6,7 @@ struct AppPreferences: Equatable, Sendable {
     var copyAsFileEnabled = false
     var delayedCaptureSeconds = 3
     var defaultPinShadowEnabled = true
+    var defaultPinCornerRadius: CGFloat = PinGeometry.defaultCornerRadius
 }
 
 @MainActor
@@ -16,6 +17,7 @@ final class AppPreferencesStore {
         static let copyAsFileEnabled = "capture.copyAsFileEnabled"
         static let delayedCaptureSeconds = "capture.delayedSeconds"
         static let defaultPinShadowEnabled = "pin.defaultShadowEnabled"
+        static let defaultPinCornerRadius = "pin.defaultCornerRadius"
     }
 
     private let defaults: UserDefaults
@@ -41,6 +43,11 @@ final class AppPreferencesStore {
         if defaults.object(forKey: Key.defaultPinShadowEnabled) != nil {
             prefs.defaultPinShadowEnabled = defaults.bool(forKey: Key.defaultPinShadowEnabled)
         }
+        if defaults.object(forKey: Key.defaultPinCornerRadius) != nil {
+            prefs.defaultPinCornerRadius = PinGeometry.clampedCornerRadius(
+                CGFloat(defaults.double(forKey: Key.defaultPinCornerRadius))
+            )
+        }
         return prefs
     }
 
@@ -50,5 +57,9 @@ final class AppPreferencesStore {
         defaults.set(prefs.copyAsFileEnabled, forKey: Key.copyAsFileEnabled)
         defaults.set(min(max(prefs.delayedCaptureSeconds, 1), 15), forKey: Key.delayedCaptureSeconds)
         defaults.set(prefs.defaultPinShadowEnabled, forKey: Key.defaultPinShadowEnabled)
+        defaults.set(
+            Double(PinGeometry.clampedCornerRadius(prefs.defaultPinCornerRadius)),
+            forKey: Key.defaultPinCornerRadius
+        )
     }
 }

@@ -146,6 +146,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
             guard let self else { return }
             currentStyle = updated
             bgSwatchButton.backgroundStyle = updated.backgroundStyle
+            morePopoverController.apply(style: updated, annotations: currentAnnotations)
             onStyleChanged?(updated)
         }
 
@@ -156,6 +157,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
             guard let self else { return }
             currentStyle = updated
             syncPaddingSegment(updated.padding)
+            backgroundPopoverController.applyStyle(updated)
             onStyleChanged?(updated)
         }
         morePopoverController.onAnnotationAction = { [weak self] action in

@@ -9,6 +9,8 @@ final class SettingsCapturePinTabView: NSView {
         target: nil,
         action: nil
     )
+    private let cornerRadiusField = NSTextField(string: "\(Int(PinGeometry.defaultCornerRadius))")
+    private let cornerRadiusStepper = NSStepper()
     private let whiteboardBgPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
     private let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
@@ -57,6 +59,20 @@ final class SettingsCapturePinTabView: NSView {
         set { defaultShadowCheckbox.state = newValue ? .on : .off }
     }
 
+    var defaultPinCornerRadius: CGFloat {
+        get {
+            let raw = Double(cornerRadiusField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+                ?? Double(PinGeometry.defaultCornerRadius)
+            return PinGeometry.clampedCornerRadius(CGFloat(raw)).rounded()
+        }
+        set {
+            let clamped = PinGeometry.clampedCornerRadius(newValue).rounded()
+            let intValue = Int(clamped)
+            cornerRadiusField.stringValue = "\(intValue)"
+            cornerRadiusStepper.integerValue = intValue
+        }
+    }
+
     var ignoredBundleIDs: [String] {
         get {
             let lines = ignoredTextView.string.components(separatedBy: .newlines)
@@ -93,6 +109,13 @@ final class SettingsCapturePinTabView: NSView {
         stack.addArrangedSubview(delayNote)
 
         stack.addArrangedSubview(defaultShadowCheckbox)
+        stack.addArrangedSubview(buildCornerRadiusRow())
+        let radiusNote = NSTextField(
+            wrappingLabelWithString: L10n.tr("settings.capturePin.defaultCornerRadius.unit")
+        )
+        radiusNote.font = .systemFont(ofSize: 11)
+        radiusNote.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(radiusNote)
         stack.addArrangedSubview(buildWhiteboardRow())
 
         let ignoreTitle = NSTextField(labelWithString: L10n.tr("settings.capturePin.ignoredBundleIDs"))
@@ -121,6 +144,7 @@ final class SettingsCapturePinTabView: NSView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 18),
             delayNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            radiusNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
             scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
     }
@@ -177,6 +201,64 @@ final class SettingsCapturePinTabView: NSView {
         row.orientation = .horizontal
         row.spacing = 8
         return row
+    }
+
+    private func buildCornerRadiusRow() -> NSStackView {
+        let label = NSTextField(labelWithString: L10n.tr("settings.capturePin.defaultCornerRadius"))
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+
+        cornerRadiusField.alignment = .center
+        cornerRadiusField.setAccessibilityIdentifier("settings.defaultPinCornerRadius")
+        cornerRadiusField.translatesAutoresizingMaskIntoConstraints = false
+        cornerRadiusField.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        cornerRadiusField.target = self
+        cornerRadiusField.action = #selector(cornerRadiusFieldChanged)
+
+        cornerRadiusStepper.minValue = Double(PinGeometry.minCornerRadius)
+        cornerRadiusStepper.maxValue = Double(PinGeometry.maxCornerRadius)
+        cornerRadiusStepper.increment = 1
+        cornerRadiusStepper.integerValue = Int(PinGeometry.defaultCornerRadius)
+        cornerRadiusStepper.target = self
+        cornerRadiusStepper.action = #selector(cornerRadiusStepperChanged)
+
+        let preset0 = makeCornerRadiusPresetButton(title: "0", tag: 0)
+        let preset8 = makeCornerRadiusPresetButton(title: "8", tag: 8)
+        let preset12 = makeCornerRadiusPresetButton(title: "12", tag: 12)
+
+        let row = NSStackView(views: [
+            label,
+            cornerRadiusField,
+            cornerRadiusStepper,
+            preset0,
+            preset8,
+            preset12
+        ])
+        row.orientation = .horizontal
+        row.spacing = 8
+        return row
+    }
+
+    private func makeCornerRadiusPresetButton(title: String, tag: Int) -> NSButton {
+        let button = NSButton(title: title, target: self, action: #selector(cornerRadiusPresetClicked(_:)))
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.tag = tag
+        return button
+    }
+
+    @objc
+    private func cornerRadiusFieldChanged() {
+        defaultPinCornerRadius = defaultPinCornerRadius
+    }
+
+    @objc
+    private func cornerRadiusStepperChanged() {
+        defaultPinCornerRadius = CGFloat(cornerRadiusStepper.integerValue)
+    }
+
+    @objc
+    private func cornerRadiusPresetClicked(_ sender: NSButton) {
+        defaultPinCornerRadius = CGFloat(sender.tag)
     }
 
     private func makePresetButton(title: String, tag: Int) -> NSButton {

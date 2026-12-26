@@ -52,7 +52,8 @@ enum CodeCardRenderer {
 
         let style = document.style
         let theme = style.theme
-        drawBackground(style.backgroundStyle, size: metrics.canvasSize, colorSpace: colorSpace, in: context)
+        let hasOuterClip = beginOuterClipIfNeeded(style: style, metrics: metrics, in: context)
+        drawBackground(style, size: metrics.canvasSize, colorSpace: colorSpace, in: context)
         drawWindowShell(metrics: metrics, style: style, theme: theme, in: context)
         drawTitleBar(title: document.title, metrics: metrics, style: style, theme: theme, in: context)
 
@@ -72,6 +73,7 @@ enum CodeCardRenderer {
             )
             applyGaussianBlur(bands: blurBands, in: context, target: target)
         }
+        if hasOuterClip { context.restoreGState() }
         guard let finalImage = context.makeImage() else { return nil }
         return CodeCardRenderResult(image: finalImage, pointSize: metrics.canvasSize, metrics: metrics)
     }
@@ -90,13 +92,17 @@ enum CodeCardRenderer {
     }
 
     private static func drawBackground(
-        _ backgroundStyle: CodeCardBackgroundStyle,
+        _ style: CodeCardStyle,
         size: CGSize,
         colorSpace: CGColorSpace,
         in context: CGContext
     ) {
         let fullRect = CGRect(origin: .zero, size: size)
-        switch backgroundStyle {
+        if style.backgroundStyle.isTransparent || style.padding <= 0.5 {
+            context.clear(fullRect)
+            return
+        }
+        switch style.backgroundStyle {
         case .transparent:
             context.clear(fullRect)
         case let .solid(hex):
@@ -131,11 +137,11 @@ enum CodeCardRenderer {
         theme: CodeCardTheme,
         in context: CGContext
     ) {
-        let radius = CodeCardLayout.cornerRadius
+        let radius = clampedCornerRadius(style.cornerRadius, in: metrics.cardRect)
         let cardPath = CGPath(roundedRect: metrics.cardRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         let windowBG = style.windowChromeStyle.resolvedWindowBackground(for: theme)
 
-        if metrics.hasBakedShadow, style.padding > 0.5 {
+        if style.padding > 0.5 {
             let shadow = CodeCardLayout.shadowSpec(for: style)
             context.saveGState()
             context.setShadow(
@@ -155,12 +161,7 @@ enum CodeCardRenderer {
         context.fillPath()
         context.restoreGState()
 
-        context.saveGState()
-        context.addPath(cardPath)
-        context.setStrokeColor(style.windowChromeStyle.resolvedBorderColor(for: theme).cgColor)
-        context.setLineWidth(1.0)
-        context.strokePath()
-        context.restoreGState()
+        drawWindowShellBorder(metrics: metrics, style: style, theme: theme, radius: radius, in: context)
     }
 
     private static func drawTitleBar(
@@ -225,7 +226,7 @@ enum CodeCardRenderer {
             font: codeFont,
             baselineOffset: baselineOffset
         )
-        let radius = CodeCardLayout.cornerRadius
+        let radius = clampedCornerRadius(style.cornerRadius, in: metrics.cardRect)
         let cardPath = CGPath(roundedRect: metrics.cardRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
         context.addPath(cardPath)

@@ -74,7 +74,7 @@ struct CodeCardLayoutAndRendererTests {
         let paddedRender = try #require(
             CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: paddedDark), scale: 2.0)
         )
-        #expect(paddedRender.metrics.hasBakedShadow == true)
+        #expect(paddedRender.metrics.hasBakedShadow == false)
         let darkCenter = try #require(ColorConversion.sRGBPixelColor(
             in: paddedRender.image,
             x: paddedRender.image.width / 2,
@@ -92,6 +92,89 @@ struct CodeCardLayoutAndRendererTests {
             y: lightRender.image.height / 2
         ))
         #expect(lightCenter.relativeLuminance > darkCenter.relativeLuminance + 0.5)
+    }
+
+    @Test("Code card outer corner radius clips cleanly with zero corner bleed and accurate hasBakedShadow")
+    func cornerRadiusAndBakedShadowSemantics() throws {
+        var padded = CodeCardStyle.default
+        padded.padding = 32
+        padded.backgroundStyle = .gradient(.hyper)
+        padded.cornerRadius = 12
+        let paddedRender = try #require(
+            CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: padded), scale: 2.0)
+        )
+        #expect(paddedRender.metrics.hasBakedShadow == false)
+        let paddedCorner = try #require(ColorConversion.sRGBPixelColor(in: paddedRender.image, x: 0, y: 0))
+        #expect(paddedCorner.alpha < 0.01)
+
+        var sharp = padded
+        sharp.cornerRadius = 0
+        let sharpRender = try #require(
+            CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: sharp), scale: 2.0)
+        )
+        let sharpCorner = try #require(ColorConversion.sRGBPixelColor(in: sharpRender.image, x: 0, y: 0))
+        #expect(sharpCorner.alpha > 0.99)
+
+        var zeroPadGradient = padded
+        zeroPadGradient.padding = 0
+        let zeroPadRender = try #require(
+            CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: zeroPadGradient), scale: 2.0)
+        )
+        #expect(zeroPadRender.metrics.hasBakedShadow == false)
+        let zeroPadCorner = try #require(ColorConversion.sRGBPixelColor(in: zeroPadRender.image, x: 0, y: 0))
+        #expect(zeroPadCorner.alpha < 0.01)
+
+        var transparentPadded = padded
+        transparentPadded.backgroundStyle = .transparent
+        let transparentRender = try #require(
+            CodeCardRenderer.render(
+                document: CodeCardDocument(code: "let a = 1", style: transparentPadded),
+                scale: 2.0
+            )
+        )
+        #expect(transparentRender.metrics.hasBakedShadow == true)
+        #expect(transparentRender.metrics.hasBakedCornerRadius == true)
+        let transparentCorner = try #require(ColorConversion.sRGBPixelColor(in: transparentRender.image, x: 0, y: 0))
+        #expect(transparentCorner.alpha < 0.01)
+        #expect(paddedRender.metrics.hasBakedCornerRadius == true)
+        #expect(sharpRender.metrics.hasBakedCornerRadius == false)
+    }
+
+    @Test("Code card edge cases: solid padded clip, transparent sharp zero-pad, blur clip, sub-threshold padding")
+    func codeCardCornerAndPaddingEdgeCases() throws {
+        var solidPadded = CodeCardStyle.default
+        solidPadded.backgroundStyle = .solid(hex: "#0F172A")
+        solidPadded.padding = 24
+        solidPadded.cornerRadius = 12
+        let solidRender = try #require(
+            CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: solidPadded), scale: 2.0)
+        )
+        let solidCorner = try #require(ColorConversion.sRGBPixelColor(in: solidRender.image, x: 0, y: 0))
+        #expect(solidCorner.alpha < 0.01)
+
+        var transparentSharp = solidPadded
+        transparentSharp.backgroundStyle = .transparent
+        transparentSharp.padding = 0
+        transparentSharp.cornerRadius = 0
+        let sharpRender = try #require(
+            CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: transparentSharp), scale: 2.0)
+        )
+        let sharpCorner = try #require(ColorConversion.sRGBPixelColor(in: sharpRender.image, x: 0, y: 0))
+        #expect(sharpCorner.alpha > 0.99)
+        #expect(sharpRender.metrics.hasBakedCornerRadius == false)
+
+        var blurredAnnotations = CodeLineAnnotations()
+        blurredAnnotations.blurredLines = [0]
+        let blurredRender = try #require(CodeCardRenderer.render(
+            document: CodeCardDocument(code: "let secret = 1", style: solidPadded, annotations: blurredAnnotations),
+            scale: 2.0
+        ))
+        let blurredCorner = try #require(ColorConversion.sRGBPixelColor(in: blurredRender.image, x: 0, y: 0))
+        #expect(blurredCorner.alpha < 0.01)
+
+        var tinyPad = solidPadded
+        tinyPad.padding = 0.25
+        #expect(CodeCardLayout.canvasOuterMargin(for: tinyPad) == 0)
     }
 
     @Test("Phase 2 Gaussian blur actually changes target row pixels with zero spill into adjacent rows")

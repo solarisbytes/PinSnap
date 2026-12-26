@@ -59,6 +59,10 @@ enum PinGeometry {
     static let maxScale: CGFloat = 10.0
     static let minOpacity: CGFloat = 0.1
     static let maxOpacity: CGFloat = 1.0
+    static let minCornerRadius: CGFloat = 0
+    static let maxCornerRadius: CGFloat = 32
+    static let defaultCornerRadius: CGFloat = 8
+    static let cornerRadiusPresets: [CGFloat] = [0, 4, 8, 12, 16, 24]
     static let maxInitialScreenFraction: CGFloat = 0.8
     static let cascadeStep: CGFloat = 24
     static let maxCascadeIndex = 8
@@ -71,6 +75,11 @@ enum PinGeometry {
 
     static func clampedOpacity(_ opacity: CGFloat) -> CGFloat {
         min(max(opacity, minOpacity), maxOpacity)
+    }
+
+    static func clampedCornerRadius(_ radius: CGFloat) -> CGFloat {
+        guard radius.isFinite else { return defaultCornerRadius }
+        return min(max(radius, minCornerRadius), maxCornerRadius)
     }
 
     /// Scales the pin window around a global anchor (usually the mouse pointer) while keeping the image content point

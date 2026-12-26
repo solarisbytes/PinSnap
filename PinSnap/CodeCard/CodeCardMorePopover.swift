@@ -5,6 +5,7 @@ final class CodeCardMorePopoverController: NSViewController {
     let fontFamilyPopup = NSPopUpButton()
     private let fontSizePopup = NSPopUpButton()
     let paddingPopup = NSPopUpButton()
+    let cornerRadiusPopup = NSPopUpButton()
     private let widthModePopup = NSPopUpButton()
     private let tabWidthPopup = NSPopUpButton()
     private let scaleControl = NSSegmentedControl(
@@ -28,7 +29,7 @@ final class CodeCardMorePopoverController: NSViewController {
     var onAnnotationAction: ((CodeGutterAction) -> Void)?
 
     override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 296, height: 320))
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 296, height: 348))
         view = container
 
         let stack = NSStackView(views: [
@@ -36,6 +37,7 @@ final class CodeCardMorePopoverController: NSViewController {
             makeLabeledRow(L10n.tr("codeCard.more.font"), control: configureFontPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.size"), control: configureFontSizePopup()),
             makeLabeledRow(L10n.tr("codeCard.style.padding"), control: configurePaddingPopup()),
+            makeLabeledRow(L10n.tr("codeCard.style.cornerRadius"), control: configureCornerRadiusPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.width"), control: configureWidthPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.tab"), control: configureTabPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.scale"), control: configureScaleControl()),
@@ -77,6 +79,10 @@ final class CodeCardMorePopoverController: NSViewController {
         let nearestPad = CodeCardStyle.paddingPresets.min { abs($0 - style.padding) < abs($1 - style.padding) }
             ?? CodeCardStyle.defaultPadding
         selectItem(in: paddingPopup, rawValue: "\(Int(nearestPad.rounded()))")
+        let nearestRadius = CodeCardStyle.cornerRadiusPresets
+            .min { abs($0 - style.cornerRadius) < abs($1 - style.cornerRadius) }
+            ?? CodeCardStyle.defaultCornerRadius
+        selectItem(in: cornerRadiusPopup, rawValue: "\(Int(nearestRadius.rounded()))")
         selectItem(in: widthModePopup, rawValue: style.widthMode.rawValue)
         selectItem(in: tabWidthPopup, rawValue: "\(style.tabWidth)")
         scaleControl.selectedSegment = style.exportScale == .threeX ? 1 : 0
@@ -157,6 +163,19 @@ final class CodeCardMorePopoverController: NSViewController {
             paddingPopup.lastItem?.representedObject = "\(intVal)"
         }
         return paddingPopup
+    }
+
+    private func configureCornerRadiusPopup() -> NSPopUpButton {
+        cornerRadiusPopup.controlSize = .small
+        cornerRadiusPopup.target = self
+        cornerRadiusPopup.action = #selector(cornerRadiusChanged)
+        for value in CodeCardStyle.cornerRadiusPresets {
+            let intVal = Int(value)
+            let title = intVal == 0 ? L10n.tr("codeCard.cornerRadius.none") : "\(intVal)pt"
+            cornerRadiusPopup.addItem(withTitle: title)
+            cornerRadiusPopup.lastItem?.representedObject = "\(intVal)"
+        }
+        return cornerRadiusPopup
     }
 
     private func configureWidthPopup() -> NSPopUpButton {
@@ -293,6 +312,14 @@ extension CodeCardMorePopoverController {
         guard let raw = paddingPopup.selectedItem?.representedObject as? String,
               let value = Double(raw) else { return }
         currentStyle.padding = CGFloat(value)
+        emitStyle()
+    }
+
+    @objc
+    private func cornerRadiusChanged() {
+        guard let raw = cornerRadiusPopup.selectedItem?.representedObject as? String,
+              let value = Double(raw) else { return }
+        currentStyle.cornerRadius = CGFloat(value)
         emitStyle()
     }
 

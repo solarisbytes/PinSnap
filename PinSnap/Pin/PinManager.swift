@@ -10,6 +10,7 @@ final class PinManager: PinWindowActionDelegate {
     var ordersWindowsFront = true
     var arePinsHidden = false
     var defaultPinShadowEnabled = true
+    var defaultPinCornerRadius: CGFloat = PinGeometry.defaultCornerRadius
     var closedPinHistory: [ClosedPinSnapshot] = []
     var closedHistoryBytes = 0
     var activeAnnotationSession: PinAnnotationSession?
@@ -48,8 +49,21 @@ final class PinManager: PinWindowActionDelegate {
     }
 
     @discardableResult
-    func addPin(image: CGImage, frame: CGRect, hasBakedShadow: Bool = false) -> PinItem {
-        addPin(content: .image(image), frame: frame, baseSize: frame.size, hasBakedShadow: hasBakedShadow)
+    func addPin(
+        image: CGImage,
+        frame: CGRect,
+        hasBakedShadow: Bool = false,
+        hasBakedCornerRadius: Bool = false,
+        cornerRadius: CGFloat? = nil
+    ) -> PinItem {
+        addPin(
+            content: .image(image),
+            frame: frame,
+            baseSize: frame.size,
+            hasBakedShadow: hasBakedShadow,
+            hasBakedCornerRadius: hasBakedCornerRadius,
+            cornerRadius: cornerRadius
+        )
     }
 
     @discardableResult
@@ -58,18 +72,25 @@ final class PinManager: PinWindowActionDelegate {
         frame: CGRect,
         baseSize: CGSize,
         hasBakedShadow: Bool = false,
-        isShadowEnabled: Bool? = nil
+        hasBakedCornerRadius: Bool = false,
+        isShadowEnabled: Bool? = nil,
+        cornerRadius: CGFloat? = nil
     ) -> PinItem {
         if arePinsHidden {
             showAllPins()
         }
         let resolvedShadow = hasBakedShadow ? false : (isShadowEnabled ?? defaultPinShadowEnabled)
+        let resolvedCornerRadius = (hasBakedShadow || hasBakedCornerRadius)
+            ? 0
+            : PinGeometry.clampedCornerRadius(cornerRadius ?? defaultPinCornerRadius)
         let window = PinWindow(
             content: content,
             frame: frame,
             baseSize: baseSize,
             hasBakedShadow: hasBakedShadow,
-            isShadowEnabled: resolvedShadow
+            hasBakedCornerRadius: hasBakedCornerRadius,
+            isShadowEnabled: resolvedShadow,
+            cornerRadius: resolvedCornerRadius
         )
         window.actionDelegate = self
         let item = PinItem(
@@ -77,7 +98,9 @@ final class PinManager: PinWindowActionDelegate {
             window: window,
             baseSize: baseSize,
             hasBakedShadow: hasBakedShadow,
-            isShadowEnabled: resolvedShadow
+            hasBakedCornerRadius: hasBakedCornerRadius,
+            isShadowEnabled: resolvedShadow,
+            cornerRadius: resolvedCornerRadius
         )
         items.append(item)
         if ordersWindowsFront {

@@ -44,6 +44,7 @@ extension AppDelegate {
             autoCheckUpdatesEnabled: updateService.autoCheckEnabled,
             delayedCaptureSeconds: delayedCaptureSeconds,
             defaultPinShadowEnabled: pinManager.defaultPinShadowEnabled,
+            defaultPinCornerRadius: pinManager.defaultPinCornerRadius,
             savePreferences: savePreferencesStore.load(),
             appLanguage: L10n.loadPreference(),
             whiteboardPreferences: whiteboardPreferencesStore.load()
@@ -101,6 +102,7 @@ extension AppDelegate {
         updateService.setAutoCheckEnabled(snapshot.autoCheckUpdatesEnabled)
         delayedCaptureSeconds = min(max(snapshot.delayedCaptureSeconds, 1), 15)
         pinManager.setDefaultShadowEnabled(snapshot.defaultPinShadowEnabled, applyToExisting: false)
+        pinManager.setDefaultCornerRadius(snapshot.defaultPinCornerRadius, applyToExisting: false)
         savePreferencesStore.save(snapshot.savePreferences)
         whiteboardPreferencesStore.save(snapshot.whiteboardPreferences)
         L10n.savePreference(snapshot.appLanguage)

@@ -64,6 +64,9 @@
 "pin.menu.thumbnail" = "缩略图模式 (T)";
 "pin.menu.shadow" = "窗口阴影";
 "pin.menu.shadow.baked" = "窗口阴影（已含导出阴影）";
+"pin.menu.cornerRadius" = "圆角";
+"pin.menu.cornerRadius.none" = "无圆角 (0pt)";
+"pin.menu.cornerRadius.baked" = "圆角（已含导出圆角）";
 "pin.menu.replaceClipboard" = "从剪贴板替换内容 (⌘V)";
 "pin.menu.rotateCCW" = "逆时针旋转 90° (1)";
 "pin.menu.rotateCW" = "顺时针旋转 90° (2)";
@@ -130,6 +133,8 @@
 "codeCard.width.medium" = "中等 (680)";
 "codeCard.width.wide" = "宽幅 (880)";
 "codeCard.style.padding" = "边距";
+"codeCard.style.cornerRadius" = "圆角";
+"codeCard.cornerRadius.none" = "无圆角 (0pt)";
 "codeCard.style.dots" = "红黄绿点";
 "codeCard.style.lineNumbers" = "行号";
 "codeCard.line.highlight" = "高亮";
@@ -235,6 +240,8 @@
 "settings.general.loginApproval" = "请在系统设置的“登录项”中批准 PinSnap";
 "settings.general.launchAtLogin.error" = "更新开机自启失败：%@";
 "settings.capturePin.defaultShadow" = "新贴图默认启用窗口投影（已含导出阴影的贴图自动避免双层阴影）";
+"settings.capturePin.defaultCornerRadius" = "新贴图默认圆角大小：";
+"settings.capturePin.defaultCornerRadius.unit" = "pt（0–32，0 为直角）";
 "settings.capturePin.delayedNote" = "延时截图倒计时期间按 Esc 或点击菜单可随时取消；截屏时自动排除倒计时浮层。";
 "settings.capturePin.ignoredBundleIDs" = "忽略热键的应用 Bundle ID（每行一个）：";
 "settings.capturePin.delayedSeconds" = "默认延时截图秒数：";
@@ -495,6 +502,9 @@
 "pin.shadow.baked" = "已含导出阴影";
 "pin.shadow.on" = "已开启窗口阴影";
 "pin.shadow.off" = "已关闭窗口阴影";
+"pin.cornerRadius.baked" = "已含导出圆角";
+"pin.cornerRadius.off" = "已关闭圆角";
+"pin.cornerRadius.set" = "圆角已设为 %dpt";
 "pin.content.replaced" = "已替换贴图内容";
 "pin.annotation.applied" = "已应用标注";
 "save.autoSaved" = "已自动保存 %@";

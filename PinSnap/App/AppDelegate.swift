@@ -138,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.isCopyAsFileEnabled = prefs.copyAsFileEnabled
         delayedCaptureSeconds = prefs.delayedCaptureSeconds
         pinManager.defaultPinShadowEnabled = prefs.defaultPinShadowEnabled
+        pinManager.defaultPinCornerRadius = prefs.defaultPinCornerRadius
     }
 
     func currentAppPreferences() -> AppPreferences {
@@ -145,8 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             magnifierEnabled: captureManager.isMagnifierEnabled,
             windowSnappingEnabled: captureManager.isWindowSnappingEnabled,
             copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
-            delayedCaptureSeconds: delayedCaptureSeconds,
-            defaultPinShadowEnabled: pinManager.defaultPinShadowEnabled
+            delayedCaptureSeconds: delayedCaptureSeconds, defaultPinShadowEnabled: pinManager.defaultPinShadowEnabled,
+            defaultPinCornerRadius: pinManager.defaultPinCornerRadius
         )
     }
 

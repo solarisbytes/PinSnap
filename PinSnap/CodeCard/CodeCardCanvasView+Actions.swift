@@ -8,7 +8,9 @@ extension CodeCardCanvasView {
         let titleColor = style.windowChromeStyle.resolvedTitleTextColor(for: theme)
         let borderColor = style.windowChromeStyle.resolvedBorderColor(for: theme)
 
+        let safeCornerRadius = CodeCardStyle.clampedCornerRadius(style.cornerRadius)
         backgroundFrame.style = style
+        shellView.layer?.cornerRadius = safeCornerRadius
         shellView.layer?.backgroundColor = windowBG.cgColor
         shellView.layer?.borderColor = borderColor.cgColor
         trafficLightsView.isHidden = !style.showTrafficLights

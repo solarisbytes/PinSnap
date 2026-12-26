@@ -305,8 +305,12 @@ struct CodeLineAnnotations: Equatable, Sendable {
 struct CodeCardStyle: Equatable, Sendable {
     static let defaultFontName = "SFMono-Regular"
     static let paddingPresets: [CGFloat] = [0, 16, 32, 48, 64, 80]
+    static let cornerRadiusPresets: [CGFloat] = [0, 8, 12, 16, 24]
     static let minPadding: CGFloat = 0
     static let maxPadding: CGFloat = 80
+    static let minCornerRadius: CGFloat = 0
+    static let maxCornerRadius: CGFloat = 32
+    static let defaultCornerRadius: CGFloat = 12
     static let minFontSize: CGFloat = 11
     static let maxFontSize: CGFloat = 24
     static let defaultFontSize: CGFloat = 14
@@ -317,6 +321,7 @@ struct CodeCardStyle: Equatable, Sendable {
     var windowChromeStyle: CodeCardWindowChromeStyle = .followTheme
     var showTrafficLights = true
     var padding: CGFloat = CodeCardStyle.defaultPadding
+    var cornerRadius: CGFloat = CodeCardStyle.defaultCornerRadius
     var fontSize: CGFloat = CodeCardStyle.defaultFontSize
     var fontName: String = CodeCardStyle.defaultFontName
     var showLineNumbers = true
@@ -331,21 +336,20 @@ struct CodeCardStyle: Equatable, Sendable {
         CodeCardTheme.theme(for: themeID)
     }
 
+    static func clampedCornerRadius(_ raw: CGFloat) -> CGFloat {
+        raw.isFinite ? min(max(raw, minCornerRadius), maxCornerRadius) : defaultCornerRadius
+    }
+
     static func normalized(
-        themeID: CodeCardThemeID = .xcodeDark,
-        backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper),
-        windowChromeStyle: CodeCardWindowChromeStyle = .followTheme,
-        showTrafficLights: Bool = true,
-        padding: CGFloat = defaultPadding,
-        fontSize: CGFloat = defaultFontSize,
-        fontName: String = defaultFontName,
-        showLineNumbers: Bool = true,
-        widthMode: CodeCardWidthMode = .auto,
-        tabWidth: Int = 4,
-        exportScale: CodeCardExportScale = .twoX,
-        lastManualLanguage: CodeLanguage = .auto
+        themeID: CodeCardThemeID = .xcodeDark, backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper),
+        windowChromeStyle: CodeCardWindowChromeStyle = .followTheme, showTrafficLights: Bool = true,
+        padding: CGFloat = defaultPadding, cornerRadius: CGFloat = defaultCornerRadius,
+        fontSize: CGFloat = defaultFontSize, fontName: String = defaultFontName,
+        showLineNumbers: Bool = true, widthMode: CodeCardWidthMode = .auto, tabWidth: Int = 4,
+        exportScale: CodeCardExportScale = .twoX, lastManualLanguage: CodeLanguage = .auto
     ) -> CodeCardStyle {
         let clampedPadding = padding.isFinite ? min(max(padding, minPadding), maxPadding) : defaultPadding
+        let clampedCornerRadius = Self.clampedCornerRadius(cornerRadius)
         let clampedFontSize = fontSize.isFinite ? min(max(fontSize, minFontSize), maxFontSize) : defaultFontSize
         let trimmedFont = fontName.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedFont = trimmedFont.isEmpty ? defaultFontName : trimmedFont
@@ -354,11 +358,10 @@ struct CodeCardStyle: Equatable, Sendable {
         case .gradient, .transparent: backgroundStyle
         }
         return CodeCardStyle(
-            themeID: themeID, backgroundStyle: resolvedBackground,
-            windowChromeStyle: windowChromeStyle, showTrafficLights: showTrafficLights,
-            padding: clampedPadding, fontSize: clampedFontSize, fontName: resolvedFont,
-            showLineNumbers: showLineNumbers, widthMode: widthMode,
-            tabWidth: tabWidth <= 2 ? 2 : 4, exportScale: exportScale,
+            themeID: themeID, backgroundStyle: resolvedBackground, windowChromeStyle: windowChromeStyle,
+            showTrafficLights: showTrafficLights, padding: clampedPadding, cornerRadius: clampedCornerRadius,
+            fontSize: clampedFontSize, fontName: resolvedFont, showLineNumbers: showLineNumbers,
+            widthMode: widthMode, tabWidth: tabWidth <= 2 ? 2 : 4, exportScale: exportScale,
             lastManualLanguage: lastManualLanguage
         )
     }

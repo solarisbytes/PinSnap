@@ -21,7 +21,9 @@ extension PinManager {
             isMouseTransparent: item.isMouseTransparent,
             orientation: item.orientation,
             hasBakedShadow: item.hasBakedShadow,
+            hasBakedCornerRadius: item.hasBakedCornerRadius,
             isShadowEnabled: item.isShadowEnabled,
+            cornerRadius: item.cornerRadius,
             isThumbnailMode: item.isThumbnailMode,
             savedPreThumbnailFrame: item.savedPreThumbnailFrame,
             savedPreThumbnailScale: item.savedPreThumbnailScale,
@@ -53,7 +55,9 @@ extension PinManager {
             frame: clampedFrame,
             baseSize: snapshot.baseSize,
             hasBakedShadow: snapshot.hasBakedShadow,
-            isShadowEnabled: snapshot.isShadowEnabled
+            hasBakedCornerRadius: snapshot.hasBakedCornerRadius,
+            isShadowEnabled: snapshot.isShadowEnabled,
+            cornerRadius: snapshot.cornerRadius
         )
         let restoredScale = PinGeometry.scaleAfterClamping(
             baseScale: snapshot.scale,
@@ -163,6 +167,34 @@ extension PinManager {
         }
     }
 
+    @discardableResult
+    func setCornerRadius(_ radius: CGFloat, for item: PinItem) -> Bool {
+        guard !item.hasBakedShadow, !item.hasBakedCornerRadius else {
+            item.window.showHUD(L10n.tr("pin.cornerRadius.baked"))
+            return false
+        }
+        let clamped = PinGeometry.clampedCornerRadius(radius)
+        item.cornerRadius = clamped
+        item.window.cornerRadius = clamped
+        let roundedInt = Int(clamped.rounded())
+        if roundedInt <= 0 {
+            item.window.showHUD(L10n.tr("pin.cornerRadius.off"))
+        } else {
+            item.window.showHUD(L10n.format("pin.cornerRadius.set", roundedInt))
+        }
+        return true
+    }
+
+    func setDefaultCornerRadius(_ radius: CGFloat, applyToExisting: Bool = false) {
+        let clamped = PinGeometry.clampedCornerRadius(radius)
+        defaultPinCornerRadius = clamped
+        guard applyToExisting else { return }
+        for item in items where !item.hasBakedShadow && !item.hasBakedCornerRadius {
+            item.cornerRadius = clamped
+            item.window.cornerRadius = clamped
+        }
+    }
+
     func replaceContent(of item: PinItem, with payload: PasteboardPinPayload, on screen: NSScreen) {
         if activeAnnotationSession?.item.id == item.id {
             cancelActiveAnnotation()
@@ -185,18 +217,26 @@ extension PinManager {
         item.scale = 1.0
         item.orientation = .identity
         item.hasBakedShadow = false
+        item.hasBakedCornerRadius = false
         item.isThumbnailMode = false
         item.savedPreThumbnailFrame = nil
         item.savedPreThumbnailScale = nil
         item.whiteboardBackgroundColor = nil
         item.isShadowEnabled = defaultPinShadowEnabled
+        item.cornerRadius = defaultPinCornerRadius
 
         item.window.orientation = .identity
         item.window.currentScale = 1.0
         item.window.isThumbnailMode = false
         item.window.isWhiteboard = false
-        item.window.isShadowEnabled = defaultPinShadowEnabled
-        item.window.updateContent(resolved.content, baseSize: resolved.size, hasBakedShadow: false)
+        item.window.updateContent(
+            resolved.content,
+            baseSize: resolved.size,
+            hasBakedShadow: false,
+            hasBakedCornerRadius: false,
+            isShadowEnabled: defaultPinShadowEnabled,
+            cornerRadius: defaultPinCornerRadius
+        )
         item.window.setFrame(finalFrame, display: true)
         item.window.showHUD(L10n.tr("pin.content.replaced"))
         onPinsStateChanged?()

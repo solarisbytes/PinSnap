@@ -122,6 +122,7 @@ struct CodeCardAnnotationsAndSecurityTests {
         style.windowChromeStyle = .light
         style.showTrafficLights = false
         style.padding = 200
+        style.cornerRadius = 99
         style.fontSize = 6
         style.showLineNumbers = false
         style.widthMode = .wide
@@ -136,12 +137,22 @@ struct CodeCardAnnotationsAndSecurityTests {
         #expect(reloaded.windowChromeStyle == .light)
         #expect(reloaded.showTrafficLights == false)
         #expect(reloaded.padding == CodeCardStyle.maxPadding)
+        #expect(reloaded.cornerRadius == CodeCardStyle.maxCornerRadius)
         #expect(reloaded.fontSize == CodeCardStyle.minFontSize)
         #expect(reloaded.showLineNumbers == false)
         #expect(reloaded.widthMode == .wide)
         #expect(reloaded.tabWidth == 2)
         #expect(reloaded.exportScale == .threeX)
         #expect(reloaded.lastManualLanguage == .rust)
+
+        defaults.removeObject(forKey: "codeCard.cornerRadius")
+        #expect(store.load().cornerRadius == CodeCardStyle.defaultCornerRadius)
+        defaults.set(-5.0, forKey: "codeCard.cornerRadius")
+        #expect(store.load().cornerRadius == 0)
+        defaults.set(Double.nan, forKey: "codeCard.cornerRadius")
+        #expect(store.load().cornerRadius == CodeCardStyle.defaultCornerRadius)
+        defaults.set(Double.infinity, forKey: "codeCard.cornerRadius")
+        #expect(store.load().cornerRadius == CodeCardStyle.defaultCornerRadius)
     }
 
     @MainActor

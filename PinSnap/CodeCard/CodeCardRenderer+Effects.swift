@@ -4,6 +4,57 @@ import CoreText
 import Foundation
 
 extension CodeCardRenderer {
+    static func clampedCornerRadius(_ rawRadius: CGFloat, in rect: CGRect) -> CGFloat {
+        let safeRadius = CodeCardStyle.clampedCornerRadius(rawRadius)
+        let maxRadius = max(0, min(rect.width, rect.height) * 0.5)
+        return min(safeRadius, maxRadius)
+    }
+
+    static func beginOuterClipIfNeeded(
+        style: CodeCardStyle,
+        metrics: CodeCardMetrics,
+        in context: CGContext
+    ) -> Bool {
+        guard !style.backgroundStyle.isTransparent, style.padding > 0.5 else { return false }
+        let fullRect = CGRect(origin: .zero, size: metrics.canvasSize)
+        context.clear(fullRect)
+        let outerRadius = clampedCornerRadius(style.cornerRadius, in: fullRect)
+        let outerPath = CGPath(
+            roundedRect: fullRect,
+            cornerWidth: outerRadius,
+            cornerHeight: outerRadius,
+            transform: nil
+        )
+        context.saveGState()
+        context.addPath(outerPath)
+        context.clip()
+        return true
+    }
+
+    static func drawWindowShellBorder(
+        metrics: CodeCardMetrics,
+        style: CodeCardStyle,
+        theme: CodeCardTheme,
+        radius: CGFloat,
+        in context: CGContext
+    ) {
+        let borderRect = style.padding <= 0.5 ? metrics.cardRect.insetBy(dx: 0.5, dy: 0.5) : metrics.cardRect
+        guard borderRect.width > 0, borderRect.height > 0 else { return }
+        let borderRadius = style.padding <= 0.5 ? max(0, radius - 0.5) : radius
+        context.saveGState()
+        let borderPath = CGPath(
+            roundedRect: borderRect,
+            cornerWidth: borderRadius,
+            cornerHeight: borderRadius,
+            transform: nil
+        )
+        context.addPath(borderPath)
+        context.setStrokeColor(style.windowChromeStyle.resolvedBorderColor(for: theme).cgColor)
+        context.setLineWidth(1.0)
+        context.strokePath()
+        context.restoreGState()
+    }
+
     static func drawTrafficLights(in barRect: CGRect, context: CGContext) {
         let dotColors = ["#FF5F56", "#FFBD2E", "#27C93F"]
         let diameter: CGFloat = 12

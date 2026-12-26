@@ -66,10 +66,9 @@ struct SettingsWindowTests {
             autoCheckUpdatesEnabled: false,
             delayedCaptureSeconds: 5,
             defaultPinShadowEnabled: false,
+            defaultPinCornerRadius: 16,
             savePreferences: SavePreferences(
-                defaultFormat: .jpeg,
-                compressionQuality: 0.75,
-                fileNameTemplate: "Snap_{counter}",
+                defaultFormat: .jpeg, compressionQuality: 0.75, fileNameTemplate: "Snap_{counter}",
                 autoSaveEnabled: true
             )
         )
@@ -99,6 +98,7 @@ struct SettingsWindowTests {
         saveButton.performClick(nil)
         #expect(applied?.delayedCaptureSeconds == 3)
         #expect(applied?.defaultPinShadowEnabled == true)
+        #expect(applied?.defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
         #expect(applied?.magnifierEnabled == true)
         #expect(applied?.windowSnappingEnabled == false); #expect(applied?.autoCheckUpdatesEnabled == true)
         #expect(applied?.copyAsFileEnabled == false)
@@ -129,16 +129,48 @@ struct SettingsWindowTests {
         defaults.set(true, forKey: "capture.copyAsFileEnabled")
         defaults.set(99, forKey: "capture.delayedSeconds")
         defaults.set(false, forKey: "pin.defaultShadowEnabled")
+        defaults.set(80.0, forKey: "pin.defaultCornerRadius")
         let loaded = store.load()
         #expect(loaded.magnifierEnabled == false)
         #expect(loaded.windowSnappingEnabled == true)
         #expect(loaded.copyAsFileEnabled == true)
         #expect(loaded.delayedCaptureSeconds == 15)
         #expect(loaded.defaultPinShadowEnabled == false)
+        #expect(loaded.defaultPinCornerRadius == PinGeometry.maxCornerRadius)
 
         var updated = loaded
         updated.delayedCaptureSeconds = 0
+        updated.defaultPinCornerRadius = -5
         store.save(updated)
         #expect(store.load().delayedCaptureSeconds == 1)
+        #expect(store.load().defaultPinCornerRadius == 0)
+
+        defaults.set(Double.nan, forKey: "pin.defaultCornerRadius")
+        #expect(store.load().defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
+        defaults.set(Double.infinity, forKey: "pin.defaultCornerRadius")
+        #expect(store.load().defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
+        defaults.removeObject(forKey: "pin.defaultCornerRadius")
+        #expect(store.load().defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
+
+        let tab = SettingsCapturePinTabView()
+        let radiusField = try #require(findCornerRadiusField(in: tab))
+        radiusField.stringValue = "12.6"
+        #expect(tab.defaultPinCornerRadius == 13)
+        radiusField.stringValue = "0.4"
+        #expect(tab.defaultPinCornerRadius == 0)
+        radiusField.stringValue = "abc"
+        #expect(tab.defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
+        radiusField.stringValue = ""
+        #expect(tab.defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
+    }
+
+    private func findCornerRadiusField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.accessibilityIdentifier() == "settings.defaultPinCornerRadius" {
+            return field
+        }
+        for subview in view.subviews {
+            if let found = findCornerRadiusField(in: subview) { return found }
+        }
+        return nil
     }
 }

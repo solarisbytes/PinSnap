@@ -29,7 +29,7 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
     var onCopyImage: ((CGImage, CGSize) -> Void)?
     var onSaveImage: ((CGImage) -> Void)?
     var onQuickSaveImage: ((CGImage) -> Void)?
-    var onPinImage: ((CGImage, CGSize, Bool) -> Void)?
+    var onPinImage: ((CGImage, CGSize, Bool, Bool) -> Void)?
     var onDropFileURLs: (([URL]) -> Void)?
     var onClose: (() -> Void)?
 
@@ -310,7 +310,12 @@ extension CodeCardWindowController {
 
     private func pinImageClicked() {
         exportRendered { [weak self] result in
-            self?.onPinImage?(result.image, result.pointSize, result.metrics.hasBakedShadow)
+            self?.onPinImage?(
+                result.image,
+                result.pointSize,
+                result.metrics.hasBakedShadow,
+                result.metrics.hasBakedCornerRadius
+            )
         }
     }
 }

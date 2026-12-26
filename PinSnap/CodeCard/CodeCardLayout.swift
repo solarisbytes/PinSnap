@@ -28,6 +28,7 @@ struct CodeCardMetrics: Equatable, Sendable {
     let totalSourceLines: Int
     let renderedSourceLineCount: Int
     let hasBakedShadow: Bool
+    let hasBakedCornerRadius: Bool
     let effectiveExportScale: CGFloat
 }
 
@@ -208,7 +209,8 @@ enum CodeCardLayout {
             width: cardRect.width,
             height: codeHeight
         )
-        let hasBakedShadow = !(style.backgroundStyle.isTransparent && style.padding <= 0.5)
+        let hasBakedShadow = style.backgroundStyle.isTransparent && style.padding > 0.5
+        let hasBakedCornerRadius = CodeCardStyle.clampedCornerRadius(style.cornerRadius) > 0
         let effectiveScale = clampExportScale(requested: input.requestedScale, canvasSize: canvasSize)
         return CodeCardMetrics(
             canvasSize: canvasSize,
@@ -225,6 +227,7 @@ enum CodeCardLayout {
             totalSourceLines: input.totalSourceLines,
             renderedSourceLineCount: input.wrapped.renderedSourceLineCount,
             hasBakedShadow: hasBakedShadow,
+            hasBakedCornerRadius: hasBakedCornerRadius,
             effectiveExportScale: effectiveScale
         )
     }

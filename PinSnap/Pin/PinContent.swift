@@ -30,7 +30,9 @@ struct ClosedPinSnapshot {
     let isMouseTransparent: Bool
     let orientation: PinOrientation
     let hasBakedShadow: Bool
+    let hasBakedCornerRadius: Bool
     let isShadowEnabled: Bool
+    let cornerRadius: CGFloat
     let isThumbnailMode: Bool
     let savedPreThumbnailFrame: CGRect?
     let savedPreThumbnailScale: CGFloat?
@@ -53,7 +55,9 @@ final class PinItem {
     var opacity: CGFloat = 1.0
     var orientation: PinOrientation = .identity
     var hasBakedShadow: Bool
+    var hasBakedCornerRadius: Bool
     var isShadowEnabled: Bool
+    var cornerRadius: CGFloat
     var isThumbnailMode = false
     var savedPreThumbnailFrame: CGRect?
     var savedPreThumbnailScale: CGFloat?
@@ -79,12 +83,16 @@ final class PinItem {
         window: PinWindow,
         baseSize: CGSize,
         hasBakedShadow: Bool = false,
-        isShadowEnabled: Bool = true
+        hasBakedCornerRadius: Bool = false,
+        isShadowEnabled: Bool = true,
+        cornerRadius: CGFloat = PinGeometry.defaultCornerRadius
     ) {
         self.content = content
         self.window = window
         self.baseSize = baseSize
         self.hasBakedShadow = hasBakedShadow
+        self.hasBakedCornerRadius = hasBakedCornerRadius
         self.isShadowEnabled = isShadowEnabled
+        self.cornerRadius = PinGeometry.clampedCornerRadius(cornerRadius)
     }
 }
