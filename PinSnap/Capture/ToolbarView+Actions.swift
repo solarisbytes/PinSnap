@@ -100,7 +100,11 @@ extension ToolbarView {
         menu.addItem(ratioHeader)
 
         menu.addItem(makeMenuItem(
-            title: "\(L10n.tr("toolbar.menu.sizeUnit")): \(selectedSizeUnit.rawValue) (U)",
+            title: L10n.format(
+                "toolbar.menu.sizeUnitValue",
+                L10n.tr("toolbar.menu.sizeUnit"),
+                selectedSizeUnit.rawValue
+            ),
             symbol: "arrow.left.and.right",
             action: #selector(sizeUnitClicked)
         ))

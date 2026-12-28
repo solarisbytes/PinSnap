@@ -23,6 +23,21 @@ struct LocalizationTests {
         #expect(zhStrings["menu.whiteboard"] != enStrings["menu.whiteboard"])
     }
 
+    @Test("English localization contains no CJK characters")
+    func englishLocalizationContainsNoCJK() throws {
+        let enStrings = try loadStrings(for: .en)
+        let cjk = try NSRegularExpression(pattern: #"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]"#)
+        let offenders = enStrings
+            .filter { _, value in
+                let range = NSRange(value.startIndex ..< value.endIndex, in: value)
+                return cjk.firstMatch(in: value, range: range) != nil
+            }
+            .keys
+            .sorted()
+        #expect(offenders.isEmpty, "CJK characters remain in en values: \(offenders.joined(separator: ", "))")
+        #expect(enStrings["save.format.label"] == "Format:")
+    }
+
     @Test("AppLanguage persistence and system language resolution behave correctly")
     func appLanguagePersistenceAndResolution() throws {
         let suite = "PinSnapTests.L10n.\(UUID().uuidString)"

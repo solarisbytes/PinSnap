@@ -10,6 +10,7 @@ struct HotKeyShortcut: Equatable, Sendable {
     static let defaultPin = HotKeyShortcut(keyCode: UInt32(kVK_F3), carbonModifiers: 0)
     static let supportedModifiersMask: UInt32 = .init(controlKey | optionKey | shiftKey | cmdKey)
     private static let primaryModifiersMask: UInt32 = .init(controlKey | optionKey | cmdKey)
+    private static let spaceKeyCode = UInt32(kVK_Space)
 
     var displayString: String {
         let modifiers = modifierString(for: carbonModifiers)
@@ -22,7 +23,8 @@ struct HotKeyShortcut: Equatable, Sendable {
         if Self.functionKeyNames[keyCode] != nil {
             return true
         }
-        return (carbonModifiers & Self.primaryModifiersMask) != 0 && Self.keyNames[keyCode] != nil
+        guard (carbonModifiers & Self.primaryModifiersMask) != 0 else { return false }
+        return keyCode == Self.spaceKeyCode || Self.keyNames[keyCode] != nil
     }
 
     static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
@@ -61,14 +63,15 @@ struct HotKeyShortcut: Equatable, Sendable {
         UInt32(kVK_ANSI_Quote): "'", UInt32(kVK_ANSI_Comma): ",",
         UInt32(kVK_ANSI_Period): ".", UInt32(kVK_ANSI_Slash): "/",
         UInt32(kVK_ANSI_Grave): "`",
-        UInt32(kVK_Space): "Space", UInt32(kVK_Return): "↩", UInt32(kVK_Tab): "⇥",
+        UInt32(kVK_Return): "↩", UInt32(kVK_Tab): "⇥",
         UInt32(kVK_Delete): "⌫", UInt32(kVK_ForwardDelete): "⌦",
         UInt32(kVK_LeftArrow): "←", UInt32(kVK_RightArrow): "→",
         UInt32(kVK_UpArrow): "↑", UInt32(kVK_DownArrow): "↓"
     ]) { current, _ in current }
 
     static func keyName(for keyCode: UInt32) -> String {
-        keyNames[keyCode] ?? L10n.format("shortcut.keyCode", Int(keyCode))
+        if keyCode == spaceKeyCode { return L10n.tr("shortcut.key.space") }
+        return keyNames[keyCode] ?? L10n.format("shortcut.keyCode", Int(keyCode))
     }
 
     private func modifierString(for modifiers: UInt32) -> String {

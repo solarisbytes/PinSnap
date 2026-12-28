@@ -236,6 +236,7 @@
 "toolbar.menu.exportStyle" = "Export Style: Rounded & Shadow";
 "toolbar.menu.aspectRatio" = "Aspect Ratio";
 "toolbar.menu.sizeUnit" = "Size Unit";
+"toolbar.menu.sizeUnitValue" = "%@: %@ (U)";
 "toolbar.menu.exactSize" = "Enter Exact Size… (⇧⌘E)";
 "toolbar.menu.tool.rectangle" = "Rectangle";
 "toolbar.menu.tool.roundedRectangle" = "Rounded Rectangle";
@@ -518,6 +519,7 @@ You can also download the zip in a browser and install manually.";
 "settings.shortcuts.duplicateTitle" = "Duplicate Shortcut";
 "settings.shortcuts.duplicateMessage" = "“%@” and “%@” cannot use the same shortcut. Choose different keys.";
 "shortcut.keyCode" = "Key code %d";
+"shortcut.key.space" = "Space";
 "update.status.preparingDownload" = "Preparing download…";
 "update.status.stopping" = "Stopping download and cleaning temporary files…";
 "update.status.preparingLocation" = "Preparing installation location…";

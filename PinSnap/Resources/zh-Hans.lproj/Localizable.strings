@@ -236,6 +236,7 @@
 "toolbar.menu.exportStyle" = "导出样式：圆角与阴影";
 "toolbar.menu.aspectRatio" = "选区长宽比";
 "toolbar.menu.sizeUnit" = "尺寸单位";
+"toolbar.menu.sizeUnitValue" = "%@：%@ (U)";
 "toolbar.menu.exactSize" = "输入精确尺寸… (⇧⌘E)";
 "toolbar.menu.tool.rectangle" = "矩形";
 "toolbar.menu.tool.roundedRectangle" = "圆角矩形";
@@ -518,6 +519,7 @@
 "settings.shortcuts.duplicateTitle" = "快捷键重复";
 "settings.shortcuts.duplicateMessage" = "“%@”与“%@”的快捷键不能相同，请选择不同的按键。";
 "shortcut.keyCode" = "键码 %d";
+"shortcut.key.space" = "空格";
 "update.status.preparingDownload" = "正在准备下载…";
 "update.status.stopping" = "正在停止下载并清理临时文件…";
 "update.status.preparingLocation" = "正在准备安装位置…";

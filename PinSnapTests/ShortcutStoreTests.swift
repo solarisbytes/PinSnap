@@ -62,7 +62,10 @@ struct ShortcutStoreTests {
 
         let bareSpace = HotKeyShortcut(keyCode: UInt32(kVK_Space), carbonModifiers: 0)
         #expect(!bareSpace.isValid)
-        #expect(HotKeyShortcut(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(cmdKey)).displayString == "⌘Space")
+        #expect(
+            HotKeyShortcut(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(cmdKey)).displayString
+                == "⌘" + L10n.tr("shortcut.key.space")
+        )
     }
 
     @Test("Corrupt negative or out-of-range UserDefaults values safely fall back to default shortcuts")
