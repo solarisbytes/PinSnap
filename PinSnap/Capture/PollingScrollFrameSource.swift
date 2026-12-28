@@ -43,6 +43,15 @@ final class PollingScrollFrameSource: ScrollFrameSource, @unchecked Sendable {
         handler: @escaping @Sendable (PixelFrameView) -> Void,
         onEvent: @escaping @Sendable (ScrollFrameSourceEvent) -> Void
     ) async throws {
+        // Defensive: a second start() on the same instance replaces the previous loop instead of leaking a
+        // detached poller; production callers only ever start fresh instances.
+        let previousTask: Task<Void, Never>? = stateLock.withLock {
+            let existing = task
+            task = nil
+            isStopped = false
+            return existing
+        }
+        previousTask?.cancel()
         let task = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -72,9 +81,15 @@ final class PollingScrollFrameSource: ScrollFrameSource, @unchecked Sendable {
                 try? await Task.sleep(for: pollInterval)
             }
         }
-        stateLock.withLock {
-            isStopped = false
+        // If stop() ran between task creation and registration, cancel the unregistered loop instead of letting
+        // it run detached from `self.task`.
+        let installed = stateLock.withLock {
+            guard !isStopped else { return false }
             self.task = task
+            return true
+        }
+        if !installed {
+            task.cancel()
         }
     }
 
