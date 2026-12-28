@@ -92,7 +92,7 @@ curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/inst
 curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- "$HOME/Applications"
 
 # 安装指定版本
-curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- /Applications "https://github.com/solarisbytes/PinSnap/releases/download/v0.4.1/PinSnap.zip"
+curl -fsSL https://github.com/solarisbytes/PinSnap/releases/latest/download/install-latest.sh | bash -s -- /Applications "https://github.com/solarisbytes/PinSnap/releases/download/v0.4.2/PinSnap.zip"
 ```
 
 安装前可审查脚本：[`Scripts/install-latest.sh`](Scripts/install-latest.sh)。一键安装会校验 Bundle ID、ad hoc 签名和官方 `update.json` 中的 SHA256；自定义下载地址不会自动移除 macOS 隔离属性，可通过 `PINSNAP_SHA256` 指定必须匹配的压缩包哈希。
@@ -163,9 +163,9 @@ make uninstall INSTALL_DIR=~/Applications # 移除自定义目录下的应用
 <details>
 <summary><strong>发布流水线细节（维护者用）</strong></summary>
 
-- **自动发布：** 推送 `v*` 标签（如 `v0.4.1`）或在 GitHub Actions 中手动触发 `Release` 工作流。
+- **自动发布：** 推送 `v*` 标签（如 `v0.4.2`）或在 GitHub Actions 中手动触发 `Release` 工作流。
 - **Homebrew Tap：** 配置 `HOMEBREW_TAP_TOKEN` Secret 后，正式版发布会同步更新 [`solarisbytes/homebrew-tap`](https://github.com/solarisbytes/homebrew-tap)。
-- **本地打包：** `./Scripts/package-release.sh v0.4.1`（输出到 `.build/ReleasePackage/`）。
+- **本地打包：** `./Scripts/package-release.sh v0.4.2`（输出到 `.build/ReleasePackage/`）。
 - **版本与构建：** `project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 是营销版本与构建号单一事实源；发布 tag 必须与之相同，CI 与本地打包都直接使用这两个值。Debug 构建使用 `PinSnapReleaseChannel=NO` 仅手动检查，`Release`（含 `make install`）与官方发布包使用 `YES` 自动检查更新。
 
 </details>
