@@ -178,6 +178,7 @@ Requires Xcode 16.0+ (full installation) and [Homebrew](https://brew.sh). Local 
 
 ```bash
 ./Scripts/bootstrap.sh   # Install tools and generate PinSnap.xcodeproj
+./Scripts/fix.sh         # Auto-fix changed Swift files (format + correctable lint) before verification
 ./Scripts/verify.sh      # Format check, strict lint, static analysis, and tests
 make run                 # Build Debug and restart PinSnap
 make dev                 # Watch sources, rebuild, and restart on save

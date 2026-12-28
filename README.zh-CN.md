@@ -176,6 +176,7 @@ make uninstall INSTALL_DIR=~/Applications # 移除自定义目录下的应用
 
 ```bash
 ./Scripts/bootstrap.sh   # 安装工具并生成 PinSnap.xcodeproj
+./Scripts/fix.sh         # 验证前自动修复改动的 Swift 文件（格式与可自动修复的 lint）
 ./Scripts/verify.sh      # 格式检查、严格 lint、静态分析与测试
 make run                 # 编译 Debug 并重启 PinSnap
 make dev                 # 监听源码改动，自动重编译并重启

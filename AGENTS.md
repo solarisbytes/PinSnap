@@ -36,6 +36,7 @@ Run from the repository root:
 ./Scripts/bootstrap.sh          # First-time Homebrew tool installation and project generation
 ./Scripts/generate-project.sh   # Generate the project from project.yml
 ./Scripts/format.sh             # Rewrites Swift source formatting (not read-only)
+./Scripts/fix.sh                # End-of-change auto-fix for changed Swift files (or explicit paths): SwiftFormat -> SwiftLint --fix -> SwiftFormat, then read-only checks
 ./Scripts/lint.sh               # SwiftFormat check + SwiftLint strict (read-only)
 ./Scripts/check-repo.sh         # Shell/Workflow/Plist/links/text hygiene checks
 ./Scripts/build.sh              # Debug build (pass Release for release config; supports DERIVED_DATA_PATH override)
@@ -57,7 +58,7 @@ Conventions:
 
 ## Coding Conventions
 
-- Follow `.swiftformat` and `.swiftlint.yml`; prefer running `Scripts/format.sh` when formatting changes are needed instead of fighting the formatter by hand.
+- Follow `.swiftformat` and `.swiftlint.yml`; prefer `Scripts/fix.sh` for end-of-change auto-fixes (or `Scripts/format.sh` for formatting only) instead of fighting the formatter by hand.
 - Use 4-space indentation. Avoid `force unwrap`, `force try`, and `fatalError` on recoverable paths.
 - AppKit UI and window lifecycle handling defaults to the main actor isolation context. Do not bypass concurrency checks with unjustified `@unchecked Sendable` or `nonisolated(unsafe)`.
 - Keep pure computation logic separate from windows and system services so it remains independently testable. Introduce protocol abstractions only when system side effects or cross-boundary testing genuinely require them.
@@ -77,12 +78,14 @@ Conventions:
 
 1. Read the relevant code and docs and confirm the minimal change plan.
 2. Implement code and tests; run `./Scripts/generate-project.sh` after adding files.
-3. Format and run full verification:
+3. Auto-fix and run full verification once the edit batch is complete:
 
    ```bash
-   ./Scripts/format.sh
+   ./Scripts/fix.sh
    ./Scripts/verify.sh
    ```
+
+   `fix.sh` defaults to Swift files changed in Git under `PinSnap` and `PinSnapTests`; pass explicit file or directory paths to limit it further. It runs SwiftFormat, SwiftLint `--fix`, SwiftFormat again, then read-only checks on the same files. Run it once at the end of an editing batch, not between edits, so formatter rewrites do not invalidate in-progress file reads. During implementation use read-only checks instead (`./Scripts/lint.sh`, or `swiftformat --lint` / `swiftlint lint` on specific files).
 
    You can also use `make help` to see equivalent Make entry points. `verify.sh` does not rely on `git diff --check` as a repo hygiene gate because it cannot cover untracked files or a clean CI workspace.
 

@@ -1,4 +1,4 @@
-.PHONY: help bootstrap generate format lint check lint-ci build run dev install uninstall analyze test release verify hooks
+.PHONY: help bootstrap generate format fix lint check lint-ci build run dev install uninstall analyze test release verify hooks
 
 INSTALL_DIR ?= /Applications
 
@@ -15,6 +15,9 @@ generate: ## Generate the Xcode project from project.yml
 
 format: ## Format Swift sources with SwiftFormat
 	./Scripts/format.sh
+
+fix: ## Auto-fix formatting and correctable lint in changed Swift files
+	./Scripts/fix.sh
 
 lint: ## Check Swift formatting and lint
 	./Scripts/lint.sh
