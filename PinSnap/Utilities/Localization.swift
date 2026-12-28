@@ -8,8 +8,8 @@ enum AppLanguage: String, CaseIterable, Equatable, Sendable {
     var displayTitle: String {
         switch self {
         case .system: L10n.tr("settings.language.system")
-        case .zhHans: L10n.tr("settings.language.zhHans")
-        case .en: "English"
+        case .zhHans, .en:
+            Locale(identifier: rawValue).localizedString(forIdentifier: rawValue) ?? rawValue
         }
     }
 }

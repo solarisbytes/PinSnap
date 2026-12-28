@@ -52,6 +52,14 @@ struct LocalizationTests {
         #expect(L10n.resolveLanguage(preference: .system, preferredLanguages: ["en-US"]) == .en)
         #expect(L10n.resolveLanguage(preference: .system, preferredLanguages: ["fr-FR"]) == .zhHans)
 
+        let previousOverride = L10n.overrideLanguage
+        defer { L10n.overrideLanguage = previousOverride }
+        for uiLanguage in [AppLanguage.en, AppLanguage.zhHans] {
+            L10n.overrideLanguage = uiLanguage
+            #expect(AppLanguage.zhHans.displayTitle == "\u{7B80}\u{4F53}\u{4E2D}\u{6587}")
+            #expect(AppLanguage.en.displayTitle == "English")
+        }
+
         #expect(L10n.tr("settings.window.title", language: .en) == "Settings")
         #expect(L10n.tr("settings.window.title", language: .zhHans) != L10n.tr("settings.window.title", language: .en))
         let englishDelayed = L10n.tr("menu.delayedCapture", language: .en)
