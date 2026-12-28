@@ -121,6 +121,8 @@ private final class MockInstallDriver: UpdateInstallDriving {
         events.append("finish")
     }
 
+    func attemptQuarantinedLaunch(at _: URL) {}
+
     func openNewApplication(at _: URL) async -> Bool {
         events.append("open")
         return openResult

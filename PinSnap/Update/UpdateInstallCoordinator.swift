@@ -28,88 +28,6 @@ struct UpdateInstallStatus: Equatable {
     }
 }
 
-@MainActor
-protocol UpdateInstallDriving: AnyObject {
-    func downloadAndExtract(
-        update: ValidatedReleaseUpdate,
-        workDirectory: URL,
-        onProgress: @escaping @MainActor (UpdateInstallProgress) -> Void
-    ) async throws -> URL
-
-    func prepareReplacement(
-        update: ValidatedReleaseUpdate,
-        extractedAppURL: URL,
-        targetAppURL: URL,
-        installationDirectory: URL
-    ) async throws -> StagedAppUpdate
-
-    func commitPreparedReplacement(_ staged: StagedAppUpdate) async throws
-    func rollbackInstallation(_ staged: StagedAppUpdate) async throws
-    func finishInstallation(_ staged: StagedAppUpdate) async
-    func openNewApplication(at url: URL) async -> Bool
-}
-
-@MainActor
-private final class LiveUpdateInstallDriver: UpdateInstallDriving {
-    private let installer = UpdateInstaller()
-
-    func downloadAndExtract(
-        update: ValidatedReleaseUpdate,
-        workDirectory: URL,
-        onProgress: @escaping @MainActor (UpdateInstallProgress) -> Void
-    ) async throws -> URL {
-        try await installer.downloadAndExtract(update: update, workDirectory: workDirectory, onProgress: onProgress)
-    }
-
-    func prepareReplacement(
-        update: ValidatedReleaseUpdate,
-        extractedAppURL: URL,
-        targetAppURL: URL,
-        installationDirectory: URL
-    ) async throws -> StagedAppUpdate {
-        let installer = installer
-        return try await Task.detached(priority: .userInitiated) {
-            try installer.prepareReplacement(
-                extractedAppURL: extractedAppURL,
-                targetAppURL: targetAppURL,
-                installationDirectory: installationDirectory,
-                expectedVersion: update.version
-            )
-        }.value
-    }
-
-    func commitPreparedReplacement(_ staged: StagedAppUpdate) async throws {
-        let installer = installer
-        try await Task.detached(priority: .userInitiated) {
-            try installer.commitPreparedReplacement(staged)
-        }.value
-    }
-
-    func rollbackInstallation(_ staged: StagedAppUpdate) async throws {
-        let installer = installer
-        try await Task.detached(priority: .userInitiated) {
-            try installer.rollbackInstallation(staged)
-        }.value
-    }
-
-    func finishInstallation(_ staged: StagedAppUpdate) async {
-        let installer = installer
-        _ = await Task.detached(priority: .utility) {
-            installer.finishInstallation(staged)
-        }.value
-    }
-
-    func openNewApplication(at url: URL) async -> Bool {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        return await withCheckedContinuation { continuation in
-            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
-                continuation.resume(returning: error == nil)
-            }
-        }
-    }
-}
-
 /// Single active install session state machine: after cancellation, waits for the old task to fully clean up before
 /// returning to idle so old-task teardown cannot clear a new task.
 @MainActor
@@ -118,6 +36,9 @@ final class UpdateInstallCoordinator {
     private let accessProvider: any DirectoryAccessProviding
     private let terminateApplication: @MainActor () -> Void
     private let targetAppURLProvider: @MainActor () -> URL
+    /// Reads the Gatekeeper quarantine state of the replaced bundle; `nil` means "cannot determine" and is
+    /// treated as unflagged to preserve the legacy flow. Injectable for tests.
+    var quarantineChecker: @MainActor (URL) -> Bool?
     private var activeTask: Task<Void, Never>?
     private var activeUpdate: ValidatedReleaseUpdate?
     private var restorePromptOnCancellation = true
@@ -129,18 +50,36 @@ final class UpdateInstallCoordinator {
     var onRestarting: ((ValidatedReleaseUpdate) -> Void)?
     var onFailure: ((ValidatedReleaseUpdate, String) -> Void)?
     var onCancelled: ((ValidatedReleaseUpdate, Bool) -> Void)?
+    var onRollbackRestored: ((ValidatedReleaseUpdate, String) -> Void)?
+    /// Presents non-modal Gatekeeper unblock guidance for a flagged replacement and returns whether to proceed
+    /// with the relaunch (`false`, a missing handler, or a dismissed window triggers rollback). The third argument
+    /// registers a Gatekeeper block and opens Privacy & Security without ending the guidance session.
+    var onQuarantineGuidance: (@MainActor (ValidatedReleaseUpdate, URL, @escaping @MainActor () -> Void) async -> Bool)?
+    var openQuarantineSettings: (@MainActor () -> Void)?
+    var dismissQuarantineGuidance: (@MainActor () -> Void)?
 
     var isBusy: Bool { state.isBusy }
+
+    /// Once replacement has been committed, quitting must not race the relaunch/rollback or leave staging cleanup
+    /// to delete the displaced old bundle. `isRelaunching` remains the app's intentional-exit bypass.
+    var shouldPreventInteractiveTermination: Bool {
+        switch state {
+        case .restarting, .rollingBack: true
+        case .idle, .installing, .cancelling: false
+        }
+    }
 
     init(
         driver: any UpdateInstallDriving = LiveUpdateInstallDriver(),
         accessProvider: any DirectoryAccessProviding = InstallationAccessProvider(),
         targetAppURLProvider: @escaping @MainActor () -> URL = { Bundle.main.bundleURL },
+        quarantineChecker: @escaping @MainActor (URL) -> Bool? = { GatekeeperQuarantine.isFlagged($0) },
         terminateApplication: @escaping @MainActor () -> Void
     ) {
         self.driver = driver
         self.accessProvider = accessProvider
         self.targetAppURLProvider = targetAppURLProvider
+        self.quarantineChecker = quarantineChecker
         self.terminateApplication = terminateApplication
     }
 
@@ -181,8 +120,15 @@ final class UpdateInstallCoordinator {
     }
 
     func handleApplicationTermination() {
+        dismissQuarantineGuidance?()
         if case .installing = state { cancel(restorePrompt: false) }
         activeTask?.cancel()
+    }
+
+    /// Used by interactive Quit (Cmd+Q / menu Quit) while post-commit work is in progress: closes any quarantine
+    /// guidance as a rollback choice so the previous version is restored before the user quits again.
+    func requestRollbackFromTermination() {
+        dismissQuarantineGuidance?()
     }
 
     private func run(sessionID: UUID, update: ValidatedReleaseUpdate, workDirectory: URL) async {
@@ -306,6 +252,14 @@ final class UpdateInstallCoordinator {
             return
         }
 
+        guard await performQuarantineGuidanceIfNeeded(
+            sessionID: sessionID,
+            update: update,
+            staged: staged,
+            lease: lease,
+            workDirectory: workDirectory
+        ) else { return }
+
         if await driver.openNewApplication(at: staged.targetAppURL) {
             await driver.finishInstallation(staged)
             lease.release()
@@ -318,47 +272,105 @@ final class UpdateInstallCoordinator {
             return
         }
 
-        await rollbackAfterFailedLaunch(
-            sessionID: sessionID,
-            update: update,
-            staged: staged,
-            lease: lease,
-            workDirectory: workDirectory
+        await performRollback(
+            RollbackContext(
+                sessionID: sessionID,
+                update: update,
+                staged: staged,
+                lease: lease,
+                workDirectory: workDirectory,
+                successMessage: L10n.tr("update.error.launchFailedRestored")
+            ),
+            isUserCancellation: false
         )
     }
+}
 
-    private func rollbackAfterFailedLaunch(
+private extension UpdateInstallCoordinator {
+    struct RollbackContext {
+        let sessionID: UUID
+        let update: ValidatedReleaseUpdate
+        let staged: StagedAppUpdate
+        let lease: InstallationScopeLease
+        let workDirectory: URL
+        let successMessage: String
+    }
+
+    /// The sandbox cannot clear quarantine on a replacement, so a flagged replacement pauses for user guidance.
+    /// Any decline, dismissal, missing handler, or task cancellation rolls back and returns false.
+    func performQuarantineGuidanceIfNeeded(
         sessionID: UUID,
         update: ValidatedReleaseUpdate,
         staged: StagedAppUpdate,
         lease: InstallationScopeLease,
         workDirectory: URL
-    ) async {
-        state = .rollingBack(sessionID)
-        onStateChanged?()
+    ) async -> Bool {
+        guard quarantineChecker(staged.targetAppURL) == true else { return true }
         onStatus?(
             update,
+            UpdateInstallStatus(message: L10n.tr("update.status.quarantineGuidance")),
+            false
+        )
+        var didAttemptApprovalLaunch = false
+        let openSettingsAction: @MainActor () -> Void = { [weak self, driver] in
+            guard let self else { return }
+            if !didAttemptApprovalLaunch {
+                didAttemptApprovalLaunch = true
+                driver.attemptQuarantinedLaunch(at: staged.targetAppURL)
+            }
+            openQuarantineSettings?()
+        }
+        let proceed = await onQuarantineGuidance?(update, staged.targetAppURL, openSettingsAction) ?? false
+        guard proceed, !Task.isCancelled, state.sessionID == sessionID else {
+            await performRollback(
+                RollbackContext(
+                    sessionID: sessionID,
+                    update: update,
+                    staged: staged,
+                    lease: lease,
+                    workDirectory: workDirectory,
+                    successMessage: L10n.tr("update.quarantine.rolledBack")
+                ),
+                isUserCancellation: true
+            )
+            return false
+        }
+        return true
+    }
+
+    func performRollback(_ context: RollbackContext, isUserCancellation: Bool) async {
+        state = .rollingBack(context.sessionID)
+        onStateChanged?()
+        onStatus?(
+            context.update,
             UpdateInstallStatus(message: L10n.tr("update.status.rollingBack")),
             false
         )
         do {
-            try await driver.rollbackInstallation(staged)
-            lease.release()
-            await Self.removeTemporaryDirectory(workDirectory)
-            resetToIdle(sessionID: sessionID)
-            onFailure?(update, L10n.tr("update.error.launchFailedRestored"))
+            try await driver.rollbackInstallation(context.staged)
         } catch {
             // When UpdateInstaller's rollback swap fails, the backup directory is intentionally kept and the original
             // version remains at stagedAppURL.
-            lease.release()
-            await Self.removeTemporaryDirectory(workDirectory)
             let detail = userMessage(for: error)
-            resetToIdle(sessionID: sessionID)
-            onFailure?(update, L10n.format("update.error.launchFailedRollbackIncomplete", detail))
+            await finishRollbackCleanup(context)
+            onFailure?(context.update, L10n.format("update.error.launchFailedRollbackIncomplete", detail))
+            return
+        }
+        await finishRollbackCleanup(context)
+        if isUserCancellation {
+            onRollbackRestored?(context.update, context.successMessage)
+        } else {
+            onFailure?(context.update, context.successMessage)
         }
     }
 
-    private func resetToIdle(sessionID: UUID) {
+    func finishRollbackCleanup(_ context: RollbackContext) async {
+        context.lease.release()
+        await Self.removeTemporaryDirectory(context.workDirectory)
+        resetToIdle(sessionID: context.sessionID)
+    }
+
+    func resetToIdle(sessionID: UUID) {
         guard state.sessionID == sessionID else { return }
         acceptsDownloadProgress = false
         state = .idle
@@ -367,13 +379,13 @@ final class UpdateInstallCoordinator {
         onStateChanged?()
     }
 
-    private nonisolated static func removeTemporaryDirectory(_ url: URL) async {
+    nonisolated static func removeTemporaryDirectory(_ url: URL) async {
         _ = await Task.detached(priority: .utility) {
             try? FileManager.default.removeItem(at: url)
         }.value
     }
 
-    private func userMessage(for error: Error) -> String {
+    func userMessage(for error: Error) -> String {
         if let installError = error as? UpdateInstallError {
             return installError.errorDescription ?? L10n.tr("update.error.autoInstallFailed")
         }

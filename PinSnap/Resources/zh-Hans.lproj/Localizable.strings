@@ -523,6 +523,15 @@
 "update.status.preparingLocation" = "正在准备安装位置…";
 "update.status.staging" = "正在暂存并校验新版本…";
 "update.status.rollingBack" = "无法启动新版本，正在恢复原版本…";
+"update.status.quarantineGuidance" = "新版本已就绪，等待解除 Gatekeeper 拦截…";
+"update.quarantine.title" = "重启前还需一步操作";
+"update.quarantine.message" = "新版本已安装完成，但 macOS 会在其首次启动时拦截（ad hoc 签名、未经公证）。点击“打开系统设置”触发一次启动拦截并打开隐私与安全性，然后点“仍要打开”；或在终端执行下方命令。";
+"update.quarantine.hint" = "批准期间此窗口会保持打开。完成后点击“继续重启”；直接关闭此窗口则会恢复原版本。";
+"update.quarantine.continue" = "继续重启";
+"update.quarantine.openSettings" = "打开系统设置";
+"update.quarantine.rollback" = "取消并恢复原版本";
+"update.quarantine.cancelledTitle" = "已取消更新";
+"update.quarantine.rolledBack" = "已取消更新并恢复原版本。可稍后通过一键脚本或 Homebrew 升级。";
 "update.error.launchFailedRestored" = "新版本已安装但无法启动，已恢复原版本。请稍后重试或改用浏览器下载。";
 "update.error.launchFailedRollbackIncomplete" = "无法启动新版本且自动恢复未完成。%@";
 "update.error.autoInstallFailed" = "自动安装失败";

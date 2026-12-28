@@ -86,6 +86,12 @@ extension AppDelegate {
             isRelaunching = true
             NSApp.terminate(nil)
         })
+        bindUpdateCoordinator(coordinator)
+        updateInstallCoordinator = coordinator
+        return coordinator
+    }
+
+    private func bindUpdateCoordinator(_ coordinator: UpdateInstallCoordinator) {
         coordinator.onStateChanged = { [weak self] in
             self?.statusBarController?.refreshMenu()
         }
@@ -111,8 +117,30 @@ extension AppDelegate {
             guard restorePrompt else { return }
             self?.updatePromptController?.present(.updateAvailable(update))
         }
-        updateInstallCoordinator = coordinator
-        return coordinator
+        coordinator.onQuarantineGuidance = { [weak self] _, targetURL, openSettings in
+            guard let self else { return false }
+            let controller = quarantineGuidanceController ?? QuarantineGuidanceWindowController()
+            quarantineGuidanceController = controller
+            return await controller.present(
+                command: GatekeeperQuarantine.removalCommand(for: targetURL),
+                onOpenSystemSettings: openSettings
+            )
+        }
+        coordinator.openQuarantineSettings = { [weak self] in
+            self?.openPrivacyAndSecurityPane()
+        }
+        coordinator.dismissQuarantineGuidance = { [weak self] in
+            self?.quarantineGuidanceController?.dismissAndCancel()
+        }
+        coordinator.onRollbackRestored = { [weak self] _, message in
+            self?.updatePromptController?.presentRollbackRestored(message: message)
+        }
+    }
+
+    private func openPrivacyAndSecurityPane() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Security")
+        else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private func presentPrompt(_ presentation: UpdatePromptPresentation, withRetry: Bool = false) {

@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let updateService = UpdateService()
     var updatePromptController: UpdatePromptWindowController?
     var updateInstallCoordinator: UpdateInstallCoordinator?
+    var quarantineGuidanceController: QuarantineGuidanceWindowController?
 
     var statusBarController: StatusBarController?
     var shortcutSettingsController: ShortcutSettingsWindowController?
@@ -134,6 +135,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !isRelaunching {
             pasteboardService.tempFileStore.cleanupAll()
         }
+    }
+
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        guard !isRelaunching, let coordinator = updateInstallCoordinator,
+              coordinator.shouldPreventInteractiveTermination
+        else {
+            return .terminateNow
+        }
+        coordinator.requestRollbackFromTermination()
+        return .terminateCancel
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }

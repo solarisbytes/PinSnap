@@ -155,6 +155,23 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         showWindowAndActivate()
     }
 
+    func presentRollbackRestored(message: String) {
+        isInstalling = false
+        retryHandler = nil
+        installRetryHandler = nil
+        activeUpdate = nil
+        fallbackDownloadURL = nil
+        currentReleaseNotesURL = nil
+        updateProgressIndicator(nil)
+        titleLabel.stringValue = L10n.tr("update.quarantine.cancelledTitle")
+        detailLabel.stringValue = message
+        actionButton.isHidden = true
+        releasePageButton.isHidden = true
+        closeButton.title = L10n.tr("update.prompt.close")
+        closeButton.isEnabled = true
+        showWindowAndActivate()
+    }
+
     private func showWindowAndActivate() {
         guard let window else { return }
         if !window.isVisible { window.center() }
