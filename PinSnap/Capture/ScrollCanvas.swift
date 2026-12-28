@@ -157,29 +157,18 @@ struct ScrollCanvas {
         let thumbH = min(maxPixelHeight, max(1, Int((CGFloat(totalHeight) * scale).rounded())))
         let windowRows = min(totalHeight, max(1, Int((CGFloat(thumbH) / scale).rounded(.up))))
         let windowStartLogical = totalHeight - windowRows
-        guard let windowImage = buffer.makeZeroCopyImage(
-            width: width,
-            height: windowRows,
-            bytesPerRow: bytesPerRow,
-            dataOffset: (anchorRow + windowStartLogical) * bytesPerRow,
-            colorSpace: colorSpace,
-            seal: false
-        ) else { return nil }
-
         return PerformanceSignpost.measure("ScrollPreviewThumbnail") {
-            let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-            guard let context = CGContext(
-                data: nil,
-                width: thumbW,
-                height: thumbH,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: colorSpace,
-                bitmapInfo: bitmapInfo
-            ) else { return nil }
-            context.interpolationQuality = .low
-            context.draw(windowImage, in: CGRect(x: 0, y: 0, width: thumbW, height: thumbH))
-            return context.makeImage()
+            buffer.renderScaledCopy(
+                source: MmapBuffer.ImageRegion(
+                    width: width,
+                    height: windowRows,
+                    bytesPerRow: bytesPerRow,
+                    dataOffset: (anchorRow + windowStartLogical) * bytesPerRow
+                ),
+                targetWidth: thumbW,
+                targetHeight: thumbH,
+                colorSpace: colorSpace
+            )
         }
     }
 
