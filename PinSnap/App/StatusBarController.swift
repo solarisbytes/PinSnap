@@ -8,12 +8,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     let toastController = StatusToastController()
     var tooltipResetWorkItem: DispatchWorkItem?
     var persistentToolTip: String?
-    let baseStatusIcon: NSImage?
     var baseToolTip = L10n.tr("app.defaultTooltip")
-    var lastHasUpdateBadge: Bool?
-    var lastBadgeIsDark: Bool?
-    var lastAvailableUpdateVersion: String?
-    private var appearanceObservation: NSKeyValueObservation?
 
     private let captureItem = NSMenuItem()
     private let delayedCaptureItem = NSMenuItem()
@@ -84,11 +79,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let templateIcon = NSImage(named: NSImage.Name("MenuBarIcon"))
         templateIcon?.isTemplate = true
-        baseStatusIcon = templateIcon
         super.init()
 
         if let button = statusItem.button {
-            button.image = baseStatusIcon
+            button.image = templateIcon
             button.image?.accessibilityDescription = "PinSnap"
             button.toolTip = baseToolTip
             let dropView = StatusBarDropTargetView(frame: button.bounds)
@@ -97,12 +91,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
                 self?.onDropExternalImageFiles?(urls)
             }
             button.addSubview(dropView)
-            appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-                Task { @MainActor [weak self] in
-                    guard let self, let availableVersion = lastAvailableUpdateVersion else { return }
-                    updateStatusButtonAppearance(availableUpdateVersion: availableVersion, forceRedraw: true)
-                }
-            }
         }
 
         menu.delegate = self
@@ -120,12 +108,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         copyAsFileItem.state = state.copyAsFileEnabled ? .on : .off
         refreshLocalizedPreferenceTitles()
         refreshUpdateMenuItems(state: state)
-        baseToolTip = Self.statusToolTip(
-            currentVersion: state.currentVersion,
-            availableUpdateVersion: state.availableUpdateVersion
-        )
-        lastAvailableUpdateVersion = state.availableUpdateVersion
-        updateStatusButtonAppearance(availableUpdateVersion: state.availableUpdateVersion)
+        baseToolTip = Self.statusToolTip(currentVersion: state.currentVersion)
         if tooltipResetWorkItem == nil, persistentToolTip == nil {
             statusItem.button?.toolTip = baseToolTip
         }
@@ -301,7 +284,6 @@ extension StatusBarController {
 
     private func setupUpdateItems() {
         updateAvailableItem.isHidden = true
-        updateAvailableItem.image = Self.makeRedDotImage()
         addMenuItem(updateAvailableItem, action: #selector(showAvailableUpdateClicked))
         currentVersionItem.isEnabled = false
         menu.addItem(currentVersionItem)

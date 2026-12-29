@@ -7,13 +7,6 @@ extension AppDelegate {
         updateService.onStateChanged = { [weak self] in
             self?.statusBarController?.refreshMenu()
         }
-        updateService.onAutomaticUpdateFound = { [weak self] update in
-            // Background auto-checks only show non-modal notices and menu entries, never stealing focus with a modal
-            // dialog.
-            self?.statusBarController?.showTransientStatusTooltip(
-                L10n.format("update.autoFoundTooltip", update.displayVersion)
-            )
-        }
         updateService.onManualResult = { [weak self] result in
             guard let self, updateInstallCoordinator?.isBusy != true else { return }
             switch result {

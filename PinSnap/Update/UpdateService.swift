@@ -53,7 +53,6 @@ final class UpdateService {
     private let urlSession: URLSession
     private var periodicTimer: Timer?
     private var scheduledCheckTask: Task<Void, Never>?
-    private var lastAutoNotifiedVersion: String?
     var dataLoader: (@MainActor (URLRequest) async throws -> (Data, URLResponse))?
 
     private(set) var isChecking = false
@@ -61,7 +60,6 @@ final class UpdateService {
     private(set) var availableUpdate: ValidatedReleaseUpdate?
 
     var onStateChanged: (() -> Void)?
-    var onAutomaticUpdateFound: ((ValidatedReleaseUpdate) -> Void)?
     var onManualResult: ((UpdateCheckResult) -> Void)?
 
     init(
@@ -248,8 +246,7 @@ final class UpdateService {
     }
 
     private func handleValidatedUpdate(_ latest: ValidatedReleaseUpdate, currentVersion: AppVersion, manual: Bool) {
-        let hasUpdate = latest.version > currentVersion
-        guard hasUpdate else {
+        guard latest.version > currentVersion else {
             availableUpdate = nil
             if manual {
                 onManualResult?(.upToDate(currentVersion: currentVersion.coreString))
@@ -274,9 +271,6 @@ final class UpdateService {
         availableUpdate = latest
         if manual {
             onManualResult?(.updateAvailable(latest))
-        } else if lastAutoNotifiedVersion != latest.displayVersion {
-            lastAutoNotifiedVersion = latest.displayVersion
-            onAutomaticUpdateFound?(latest)
         }
     }
 }

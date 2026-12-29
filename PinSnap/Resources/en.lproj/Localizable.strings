@@ -1,5 +1,4 @@
 "app.tooltip.base" = "PinSnap %@ — Screenshot & Pin";
-"app.tooltip.update" = "PinSnap %@ — Update %@ available";
 
 "hotkey.capture" = "Start Capture";
 "hotkey.pin" = "Pin from Clipboard";
@@ -414,7 +413,6 @@ You can also download the zip in a browser and install it manually.";
 "settings.error.hotkeyRollbackKept" = "Original shortcuts were preserved.";
 "settings.error.hotkeyRollbackFailed" = "The original shortcuts could not be fully restored. Reconfigure them in Shortcuts settings.";
 "settings.error.hotkeyConflict" = "Failed to register %@; it may conflict with another app. No settings were saved. %@";
-"update.autoFoundTooltip" = "New version v%@ available. Download it from the menu bar.";
 "hotkey.registerFailed.title" = "Global Hotkey Registration Failed";
 "hotkey.registerFailed.message" = "The following shortcuts may be used by other apps: %@. Change them in the PinSnap menu bar → Settings.";
 "capture.error.title" = "Capture Incomplete";
@@ -424,7 +422,6 @@ You can also download the zip in a browser and install it manually.";
 "status.version.current" = "Current version: %@";
 "status.version.currentWithUpdate" = "Current version: %@ (update available: %@)";
 "status.updateAvailableTitle" = "New version %@ available. Download update…";
-"status.updateAccessibility" = "PinSnap, new version %@ available";
 "app.defaultTooltip" = "PinSnap — Screenshot & Pin";
 
 "capture.saveInProgress" = "Saving image. Finish or cancel the save before pinning.";

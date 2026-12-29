@@ -111,7 +111,7 @@ struct UpdateServiceTests {
     }
 
     @Test(
-        "Manual and automatic check transitions, interval throttling, toggles, and duplicate reminder dedup"
+        "Manual and automatic check transitions, interval throttling, toggles, and menu-only auto availability"
     )
     func serviceChecksAndIntervalPolicy() async throws {
         let (defaults, cleanup) = try makeDefaults()
@@ -126,45 +126,42 @@ struct UpdateServiceTests {
         )
         let data = try makeManifestData(version: "0.2.0")
         let response = try makeHTTPResponse(status: 200)
-        service.dataLoader = { _ in (data, response) }
+        var loadCount = 0
+        service.dataLoader = { _ in
+            loadCount += 1
+            return (data, response)
+        }
 
         var manualResults: [UpdateCheckResult] = []
-        var autoFoundVersions: [String] = []
+        var stateChangeCount = 0
         service.onManualResult = { manualResults.append($0) }
-        service.onAutomaticUpdateFound = { autoFoundVersions.append($0.displayVersion) }
+        service.onStateChanged = { stateChangeCount += 1 }
 
         #expect(service.isAutomaticCheckDue())
         await service.checkAutomaticallyIfDue()
-        #expect(autoFoundVersions == ["0.2.0"])
-        #expect(!service.isChecking)
         #expect(service.availableUpdate?.displayVersion == "0.2.0")
+        #expect(manualResults.isEmpty)
+        #expect(stateChangeCount >= 2)
         // After a successful check, no automatic request within the interval
         #expect(!service.isAutomaticCheckDue())
         await service.checkAutomaticallyIfDue()
-        #expect(autoFoundVersions.count == 1)
+        #expect(loadCount == 1)
 
-        // After advancing one interval it is due again; the same version does not show another toast but remains
-        // available in the menu
+        // After advancing one interval it is due again; re-checking only refreshes menu availability state
         nowBox.value = nowBox.value.addingTimeInterval(3601)
-        #expect(service.isAutomaticCheckDue())
         await service.checkAutomaticallyIfDue()
-        #expect(autoFoundVersions == ["0.2.0"])
-        #expect(service.availableUpdate?.displayVersion == "0.2.0")
+        #expect(loadCount == 2)
 
         // Manual checks are not affected by the auto-check toggle
         service.setAutoCheckEnabled(false)
-        #expect(!service.autoCheckEnabled)
         nowBox.value = nowBox.value.addingTimeInterval(7200)
         await service.checkAutomaticallyIfDue()
-        #expect(manualResults.isEmpty)
+        #expect(loadCount == 2)
 
         await service.checkForUpdatesManually()
+        #expect(loadCount == 3)
         #expect(manualResults.count == 1)
-        if case let .updateAvailable(update) = manualResults.first {
-            #expect(update.displayVersion == "0.2.0")
-        } else {
-            Issue.record("Manual check should report an available update")
-        }
+        #expect(updateVersion(in: manualResults.first) == "0.2.0")
         service.stop()
 
         // Persisted disabled state can be read by a new instance
@@ -174,6 +171,11 @@ struct UpdateServiceTests {
             automaticChecksAllowed: true
         )
         #expect(!restored.autoCheckEnabled)
+    }
+
+    private func updateVersion(in result: UpdateCheckResult?) -> String? {
+        guard case let .updateAvailable(update) = result else { return nil }
+        return update.displayVersion
     }
 
     @Test(
@@ -273,13 +275,10 @@ struct UpdateServiceTests {
         service.dataLoader = { _ in (data, response) }
         var results: [UpdateCheckResult] = []
         service.onManualResult = { results.append($0) }
-        service
-            .onAutomaticUpdateFound = { _ in
-                Issue.record("An incompatible OS version should not trigger an automatic update notice")
-            }
 
         await service.checkAutomaticallyIfDue()
         #expect(service.availableUpdate == nil)
+        #expect(results.isEmpty)
         await service.checkForUpdatesManually()
         #expect(service.availableUpdate == nil)
         if case let .requiresNewerSystem(version, minimumSystem) = results.last {

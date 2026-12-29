@@ -1,5 +1,4 @@
 "app.tooltip.base" = "PinSnap %@ — 截图与贴图";
-"app.tooltip.update" = "PinSnap %@ — 发现新版本 %@，点击查看更新";
 
 "hotkey.capture" = "开始截图";
 "hotkey.pin" = "从剪贴板贴图";
@@ -414,7 +413,6 @@
 "settings.error.hotkeyRollbackKept" = "已保留原快捷键。";
 "settings.error.hotkeyRollbackFailed" = "原快捷键未能完全恢复，请在“快捷键”设置中重新配置。";
 "settings.error.hotkeyConflict" = "注册 %@ 失败，可能与其他应用冲突。所有设置均未保存。%@";
-"update.autoFoundTooltip" = "发现新版本 v%@，可从菜单栏下载更新";
 "hotkey.registerFailed.title" = "全局快捷键注册失败";
 "hotkey.registerFailed.message" = "以下快捷键可能已被其他应用占用：%@。请在菜单栏 PinSnap →“设置”中更换。";
 "capture.error.title" = "截图未完成";
@@ -424,7 +422,6 @@
 "status.version.current" = "当前版本：%@";
 "status.version.currentWithUpdate" = "当前版本：%@（可更新至 %@）";
 "status.updateAvailableTitle" = "发现新版本 %@，下载更新…";
-"status.updateAccessibility" = "PinSnap，发现新版本 %@";
 "app.defaultTooltip" = "PinSnap — 截图与贴图";
 
 "capture.saveInProgress" = "正在保存图像，请先完成或取消保存后再贴图";
