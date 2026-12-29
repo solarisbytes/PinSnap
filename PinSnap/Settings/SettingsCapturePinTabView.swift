@@ -34,6 +34,20 @@ final class SettingsCapturePinTabView: NSView {
     private let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
     private let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
     private let ignoredTextView = NSTextView()
+    private let hdrCaptureCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.capturePin.hdrCapture"),
+        target: nil,
+        action: nil
+    )
+
+    var hdrCaptureEnabled: Bool {
+        get { hdrCaptureCheckbox.state == .on }
+        set { hdrCaptureCheckbox.state = newValue ? .on : .off }
+    }
+
+    var hdrCaptureControlEnabled: Bool {
+        hdrCaptureCheckbox.isEnabled
+    }
 
     var whiteboardPreferences: WhiteboardPreferences {
         get {
@@ -97,7 +111,7 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     private func buildUI() {
-        let stack = SettingsFormSupport.makeFormStack(in: self)
+        let stack = SettingsFormSupport.makeFormStack(in: self, scrollable: true)
 
         stack.addArrangedSubview(delayInput)
         SettingsFormSupport.addFullWidth(
@@ -106,6 +120,20 @@ final class SettingsCapturePinTabView: NSView {
         )
 
         stack.addArrangedSubview(defaultShadowCheckbox)
+        let systemSupportsHDR = HDRCaptureEligibility.isSystemSupported(
+            osMajorVersion: HDRCaptureEligibility.currentOSMajorVersion,
+            isAppleSilicon: HDRCaptureEligibility.currentIsAppleSilicon
+        )
+        hdrCaptureCheckbox.isEnabled = systemSupportsHDR
+        stack.addArrangedSubview(hdrCaptureCheckbox)
+        SettingsFormSupport.addFullWidth(
+            UIComponentFactory.noteLabel(
+                systemSupportsHDR
+                    ? L10n.tr("settings.capturePin.hdrCaptureNote")
+                    : L10n.tr("settings.capturePin.hdrCaptureUnavailableNote")
+            ),
+            to: stack
+        )
         stack.addArrangedSubview(cornerRadiusInput)
         SettingsFormSupport.addFullWidth(
             UIComponentFactory.noteLabel(L10n.tr("settings.capturePin.defaultCornerRadius.unit")),

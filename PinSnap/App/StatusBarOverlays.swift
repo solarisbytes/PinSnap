@@ -20,6 +20,8 @@ struct StatusMenuState {
     var isUpdateInstalling: Bool = false
     var currentVersion: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0"
     var availableUpdateVersion: String?
+    var isRecordingActive: Bool = false
+    var recordingShowsCursor: Bool = true
 }
 
 @MainActor

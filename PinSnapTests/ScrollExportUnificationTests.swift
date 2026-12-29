@@ -128,7 +128,7 @@ struct ScrollExportUnificationTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let gate = ScrollExportGateLatch()
-        let producedURL = tempDir.appendingPathComponent("disabled.png")
+        let producedURL = tempDir.appendingPathComponent("PinSnap-disabled.png")
         let mock = MockScrollFrameSource()
         let coordinator = ScrollCaptureCoordinator(
             screenCaptureService: StubExportCaptureService(),
@@ -173,7 +173,7 @@ struct ScrollExportUnificationTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let gate = ScrollExportGateLatch()
-        let producedURL = tempDir.appendingPathComponent("cancelled.png")
+        let producedURL = tempDir.appendingPathComponent("PinSnap-cancelled.png")
         let mock = MockScrollFrameSource()
         let coordinator = ScrollCaptureCoordinator(
             screenCaptureService: StubExportCaptureService(),

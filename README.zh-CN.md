@@ -18,6 +18,8 @@
 - **标注**：矩形、圆角矩形、椭圆、直线、箭头、铅笔、荧光笔、文字、步骤序号、放大镜标注、马赛克、高斯模糊与橡皮擦，支持透明度调节与撤销/重做。
 - **识别**：基于 Apple Vision 的本地离线 OCR 文字提取、二维码/条形码识别，支持复制富文本或纯文本。
 - **白板与代码卡片**：一键创建自定义尺寸的白板贴图随手涂鸦，或将代码片段美化为带语法高亮、主题和自定义背景的美观卡片。
+- **HDR 截图（可选开启）**：在 macOS 15+ Apple Silicon 上于设置中开启 HDR 后，可将 EDR 高光保留到 Gain Map HEIC 文件或 HEIC+PNG 剪贴板副本中。带标注、内容缩放、跨屏跨块以及 JPEG/PNG/WebP 导出与贴图保持 SDR；macOS 14 与 Intel 保持原有 SDR 路径。
+- **屏幕录制**：将单个屏幕内的选区录制为无声 H.264 MP4（默认 30 fps，快捷键默认未分配、可自定义），提供常驻可见红框与非激活 Stop/Cancel 控制条、时长/大小上限保护，并通过授权目录书签或保存面板原子写入。
 - **导出**：复制到剪贴板，或保存为 PNG、JPEG、HEIC、WebP 格式，支持自定义保存目录与吸取颜色值复制。
 - **原生与隐私**：纯菜单栏运行（无 Dock 图标）、开启 App Sandbox 沙盒、本地端侧识别、开机自启、全局快捷键自定义、按应用忽略快捷键，以及中英文双语界面。
 
@@ -32,6 +34,30 @@
 把代码片段变成漂亮的卡片，支持语法高亮、主题配色、渐变背景与 Retina 高清导出（下图由 PinSnap 内置 `CodeCardRenderer` 真实渲染生成）。
 
 ![PinSnap 代码卡片效果](images/code-card.png)
+
+## 本地 MCP 服务器（供 AI 工具调用）
+
+PinSnap 内置**可选启用（默认关闭）**的本地 MCP（Model Context Protocol）服务器，通过 Streamable HTTP 向兼容的桌面 AI 客户端提供实时截图与本地文字识别能力。监听器严格绑定在 IPv4 本机回环地址（默认 `http://127.0.0.1:43789/mcp`，端口可在 `1024`–`65535` 间修改），绝不绑定局域网网卡、不广播 Bonjour 服务，也不开启任何 CORS 跨域头。
+
+1. 打开 **设置 → 通用 → MCP 服务器**，阅读隐私提示后勾选 **启用本地 MCP 服务器（供 AI 工具使用）**，可修改端口后点击 **保存**。状态显示 `Listening on http://127.0.0.1:<端口>/mcp`（仅本机回环）即已就绪。
+2. 点击 **复制 MCP 客户端配置**（仅在用户主动点击时写入剪贴板，也是 MCP 功能唯一的剪贴板写入操作）。它会复制包含 URL 与 `Authorization: Bearer <token>` 请求头的 `mcpServers` JSON 片段。256 位随机 Bearer 令牌保存在 **macOS 钥匙串**（`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`），绝不会显示在设置界面、`UserDefaults` 或 URL 中。点击 **轮换令牌** 会立即使旧令牌、全部会话及进行中的请求失效。参考片段如下（仅为占位符，请使用“复制 MCP 客户端配置”获取真实可用配置）：
+   ```json
+   {
+     "mcpServers": {
+       "pinsnap": {
+         "type": "http",
+         "url": "http://127.0.0.1:43789/mcp",
+         "headers": {
+           "Authorization": "Bearer TEST_ONLY_REPLACE_WITH_TOKEN_FROM_SETTINGS"
+         }
+       }
+     }
+   }
+   ```
+3. 将复制的配置填入支持 HTTP 传输的 MCP 客户端。提供 3 个工具：`list_displays`（显示器几何与权限/会话状态，不抓取像素）、`capture_screen`（整屏或显示器本地左上角坐标 `rect` 区域，输出 SDR PNG/JPEG，支持 `maxLongEdge` 等比缩小；返回图片块与紧凑 JSON 元数据文本块）和 `ocr_screen`（全分辨率 SDR 本地 Vision 文字识别）。支持协商 `2025-06-18` 与 `2025-03-26` 协议版本；会话默认**无空闲超时**（仅由 `DELETE`、轮换令牌、关闭/停用/改端口或退出应用清除）。
+4. 截图/OCR 工具要求已授予**屏幕录制权限**且屏幕未锁定（绝不主动调用系统权限弹窗或打开系统设置），自动排除 PinSnap 自身窗口与贴图，且**绝不读写剪贴板、绝不写入磁盘文件、绝不记录截图历史、不弹出选区界面、不改变应用激活策略**。各 AI 客户端配置字段约定略有差异（`type: "http"` 等）；外部客户端实测兼容性属于尚未完成的人工验证项，详见 [MCP PRD 状态说明](docs/mcp-server-prd.md)。
+
+**权限与隐私**：App Sandbox 保持开启，唯一新增沙盒权限是 `com.apple.security.network.server`（`true`），仅用于绑定上述 `127.0.0.1` 入站本机回环监听器（原有的 `network.client` 继续用于更新检查及回环响应通信）；未添加任何临时沙盒例外、录音、自动化或 ATS 例外（`NSAllowsArbitraryLoads`）。屏幕内容可能包含私信、密码或代码：**PinSnap 本身只在本地处理并返回数据，绝不把截图上传到 PinSnap 服务器；但连接的 AI 客户端会拿到返回的截图/OCR 文本，并可能把它们发送给其云端模型服务商。** 请仅对可信客户端启用，不用时请关闭。
 
 ## 快速上手
 

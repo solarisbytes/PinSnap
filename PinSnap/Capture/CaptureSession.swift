@@ -11,6 +11,7 @@ final class CaptureSession {
         case barcodeCopy
         case savePNG
         case scrollCapture
+        case recordScreen
     }
 
     let screenFrame: CGRect
@@ -20,6 +21,9 @@ final class CaptureSession {
     let secondaryViews: [SecondaryScreenOverlayView]
     let multiScreenLayout: MultiScreenLayout?
     let selectionView: SelectionView
+    let capturedHDRFrames: [CGDirectDisplayID: CapturedFrame]
+    let hdrCaptureMode: HDRCaptureMode
+    var lastHDRDowngradeHintReason: DowngradeReason?
 
     private(set) var isFinished = false
     var isSaveInProgress = false
@@ -36,10 +40,14 @@ final class CaptureSession {
         magnifierEnabled: Bool = true,
         windowCandidates: [CGRect] = [],
         preferencesStore: CapturePreferencesStore? = nil,
-        historyStore: CaptureHistoryStore? = nil
+        historyStore: CaptureHistoryStore? = nil,
+        capturedHDRFrames: [CGDirectDisplayID: CapturedFrame] = [:],
+        hdrCaptureMode: HDRCaptureMode = .sdrOnly
     ) {
         self.screenFrame = screenFrame
         self.image = image
+        self.capturedHDRFrames = capturedHDRFrames
+        self.hdrCaptureMode = hdrCaptureMode
         multiScreenLayout = nil
         let view = SelectionView(
             image: image,
@@ -62,13 +70,17 @@ final class CaptureSession {
         magnifierEnabled: Bool = true,
         windowCandidates: [CGRect] = [],
         preferencesStore: CapturePreferencesStore? = nil,
-        historyStore: CaptureHistoryStore? = nil
+        historyStore: CaptureHistoryStore? = nil,
+        capturedHDRFrames: [CGDirectDisplayID: CapturedFrame] = [:],
+        hdrCaptureMode: HDRCaptureMode = .sdrOnly
     ) {
         let primaryTile = multiScreenLayout.tiles.first { $0.displayID == multiScreenLayout.primaryDisplayID }
             ?? multiScreenLayout.tiles[0]
         screenFrame = primaryTile.frame
         image = primaryTile.image
         self.multiScreenLayout = multiScreenLayout
+        self.capturedHDRFrames = capturedHDRFrames
+        self.hdrCaptureMode = hdrCaptureMode
         let view = SelectionView(
             image: primaryTile.image,
             screenSize: primaryTile.frame.size,
@@ -117,6 +129,9 @@ final class CaptureSession {
         view.onBarcode = { [weak self] in self?.triggerSelectionAction { self?.onRequestBarcode?($0) } }
         view.onScrollCapture = { [weak self] in
             self?.handleScrollCaptureTrigger()
+        }
+        view.onRecordScreen = { [weak self] in
+            self?.handleRecordScreenTrigger()
         }
     }
 
@@ -172,41 +187,6 @@ final class CaptureSession {
         )
     }
 
-    func croppedImage() -> CGImage? {
-        guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
-        if selectionView.isContentZoomed {
-            return selectionView.renderContentCroppedImage()
-        }
-        let context = coordinateContext
-        if let replay = context.replayState {
-            let relativeAnnotations = selectionView.annotations.map {
-                AnnotationEditing.translated($0, by: CGPoint(x: -replay.baseRect.minX, y: -replay.baseRect.minY))
-            }
-            return RenderEngine.render(
-                image: replay.entry.croppedBaseImage,
-                pixelRect: context.pixelCropRect(for: local),
-                screenSize: replay.baseRect.size,
-                annotations: relativeAnnotations,
-                exportStyle: selectionView.activeExportStyle
-            )
-        }
-        if let layout = context.multiScreenLayout {
-            return MultiScreenStitcher.render(
-                selectionGlobalRect: context.globalRect(fromPrimaryLocal: local),
-                layout: layout,
-                annotationsInPrimaryLocal: selectionView.annotations,
-                exportStyle: selectionView.activeExportStyle
-            )
-        }
-        return RenderEngine.render(
-            image: image,
-            pixelRect: context.pixelCropRect(for: local),
-            screenSize: screenFrame.size,
-            annotations: selectionView.annotations,
-            exportStyle: selectionView.activeExportStyle
-        )
-    }
-
     /// Single exit point for all finish paths; idempotent, so repeated calls clean up only once.
     @discardableResult
     func finish(reason: FinishReason) -> Bool {
@@ -218,7 +198,7 @@ final class CaptureSession {
         // must still apply a valid entered size.
         _ = selectionView.commitExactSizeInput()
         switch reason {
-        case .copy, .pin, .scrollCapture:
+        case .copy, .pin, .scrollCapture, .recordScreen:
             if !selectionView.hasValidSelection {
                 selectionView.showHint(L10n.tr("common.selectRegionFirst"))
                 return false

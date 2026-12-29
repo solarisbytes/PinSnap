@@ -19,6 +19,7 @@ struct CapturePreferences: Equatable, Sendable {
     var magnifierConnectorEnabled: Bool = true
     var exportStyleEnabled: Bool = false
     var sizeUnit: SizeDisplayUnit = .px
+    var hdrCaptureEnabled: Bool = false
 
     static let `default` = CapturePreferences()
 }
@@ -44,6 +45,7 @@ final class CapturePreferencesStore {
         static let magnifierConnectorEnabled = "annotation.defaultMagnifierConnectorEnabled"
         static let exportStyleEnabled = "annotation.defaultExportStyleEnabled"
         static let sizeUnit = "capture.defaultSizeUnit"
+        static let hdrCaptureEnabled = "capture.hdrCaptureEnabled"
 
         static let allKeys: [String] = [
             colorFormat,
@@ -61,7 +63,8 @@ final class CapturePreferencesStore {
             magnifierFactor,
             magnifierConnectorEnabled,
             exportStyleEnabled,
-            sizeUnit
+            sizeUnit,
+            hdrCaptureEnabled
         ]
     }
 
@@ -97,6 +100,7 @@ final class CapturePreferencesStore {
             prefs.highlighterOpacity = min(max(CGFloat(value), 0.1), 1.0)
         }
         loadEnumsAndFlags(into: &prefs)
+        prefs.hdrCaptureEnabled = defaults.bool(forKey: Key.hdrCaptureEnabled)
         return prefs
     }
 
@@ -150,15 +154,17 @@ final class CapturePreferencesStore {
         defaults.set(preferences.magnifierConnectorEnabled, forKey: Key.magnifierConnectorEnabled)
         defaults.set(preferences.exportStyleEnabled, forKey: Key.exportStyleEnabled)
         defaults.set(preferences.sizeUnit.rawValue, forKey: Key.sizeUnit)
+        defaults.set(preferences.hdrCaptureEnabled, forKey: Key.hdrCaptureEnabled)
     }
 
-    /// Resets annotation style, export style, and size unit to defaults while preserving the user's selected color
-    /// format.
+    /// Resets annotation style, export style, and size unit to defaults while preserving non-style preferences
+    /// (color format and HDR capture opt-in). Settings-level full reset uses `resetAll()`.
     @discardableResult
     func resetAnnotationDefaults() -> CapturePreferences {
-        let currentColorFormat = load().colorFormat
+        let current = load()
         var next = CapturePreferences.default
-        next.colorFormat = currentColorFormat
+        next.colorFormat = current.colorFormat
+        next.hdrCaptureEnabled = current.hdrCaptureEnabled
         save(next)
         return next
     }

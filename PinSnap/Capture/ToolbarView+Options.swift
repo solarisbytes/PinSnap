@@ -287,4 +287,21 @@ extension ToolbarView {
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34)
         ])
     }
+
+    static func preferredFrame(
+        toolbarSize: CGSize,
+        forSelection selection: CGRect,
+        in bounds: CGRect,
+        spacing: CGFloat = 8,
+        margin: CGFloat = 6
+    ) -> CGRect {
+        FloatingPlacement.frameBelowOrAbove(
+            size: toolbarSize,
+            anchor: selection,
+            in: bounds,
+            gap: spacing,
+            margin: margin,
+            alignment: .end
+        )
+    }
 }

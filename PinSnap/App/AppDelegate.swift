@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let appPreferencesStore = AppPreferencesStore()
     let capturePreferencesStore = CapturePreferencesStore()
     let savePreferencesStore = SavePreferencesStore()
+    let mcpPreferencesStore = MCPPreferencesStore()
     let whiteboardPreferencesStore = WhiteboardPreferencesStore()
     let codeCardPreferencesStore = CodeCardPreferencesStore()
     let launchAtLoginService = SystemLaunchAtLoginService()
@@ -30,6 +31,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let barcodeService = BarcodeService()
     lazy var imageSaveService = ImageSaveService(savePreferencesStore: savePreferencesStore)
     lazy var pinManager = PinManager(preferencesStore: capturePreferencesStore)
+    lazy var recordingPreferencesStore = RecordingPreferencesStore()
+    lazy var recordingCoordinator = RecordingCoordinator(
+        preferencesStore: recordingPreferencesStore,
+        savePreferencesStore: savePreferencesStore
+    )
+    var mcpServerController: MCPServerController?
+    var mcpSessionMonitor: MCPSessionStateMonitor?
+    var mcpPreferenceTask: Task<Void, Never>?
+    var mcpStatusRefreshGeneration: UInt64 = 0
     let hotKeyManager = HotKeyManager()
     lazy var captureManager = CaptureManager(
         permissionService: permissionService,
@@ -62,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var isRelaunching = false
     var delayedCaptureSeconds = 3
 
-    private static var isRunningUnitTests: Bool {
+    static var isRunningUnitTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
@@ -74,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadPreferences()
         setupPinCallbacks()
         setupCaptureCallbacks()
+        setupRecordingCallbacks()
+        setupMCPServer()
         setupStatusBar()
         setupUpdateService()
         ocrTaskCoordinator.onRunningStateChanged = { [weak self] _ in
@@ -127,8 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ocrTaskCoordinator.cancel()
         pinBarcodeTask?.cancel()
         hotKeyManager.stop()
+        recordingCoordinator.handleApplicationTermination()
+        mcpSessionMonitor?.stopObserving()
+        mcpServerController?.shutdownSync()
         captureManager.cancelActiveSession()
         captureManager.cancelPendingFileCopies()
+        captureManager.exportPostProcessor.cancelAllAutoSaves()
         captureManager.clearHistory()
         pinManager.closeAll(recordForReopen: false)
         pinManager.clearClosedHistory()
@@ -264,6 +280,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         controller.onCapture = { [weak self] in self?.startImmediateCapture(autoOCR: false) }
+        controller.onRecordScreen = { [weak self] in self?.handleRecordScreenAction() }
+        controller.onStopRecording = { [weak self] in self?.recordingCoordinator.stopRecording() }
+        controller.onToggleRecordCursor = { [weak self] in
+            guard let self else { return }
+            recordingPreferencesStore.showsCursor.toggle()
+            statusBarController?.refreshMenu()
+        }
         controller.onDelayedCapture = { [weak self] seconds in self?.startDelayedCapture(seconds: seconds) }
         controller.onCancelDelayedCapture = { [weak self] in self?.delayedCaptureController.cancel() }
         controller.onPin = { [weak self] in self?.handlePinAction() }
@@ -321,7 +344,9 @@ extension AppDelegate {
             isCheckingUpdate: updateService.isChecking,
             isUpdateInstalling: updateInstallCoordinator?.isBusy ?? false,
             currentVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0",
-            availableUpdateVersion: updateService.availableUpdate?.displayVersion
+            availableUpdateVersion: updateService.availableUpdate?.displayVersion,
+            isRecordingActive: recordingCoordinator.isSessionActive,
+            recordingShowsCursor: recordingPreferencesStore.showsCursor
         )
     }
 
@@ -338,6 +363,8 @@ extension AppDelegate {
             } else {
                 startDelayedCapture(seconds: nil)
             }
+        case .recordScreen:
+            handleRecordScreenAction()
         default: break
         }
     }

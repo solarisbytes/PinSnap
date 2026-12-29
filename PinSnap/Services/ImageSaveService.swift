@@ -15,8 +15,10 @@ enum QuickSaveResult {
     case failed(String)
 }
 
+typealias DeferredExportRenderer = @Sendable (ImageExportFormat) throws -> RenderedExportImage
+
 @MainActor
-private final class PendingSaveRequest {
+final class PendingSaveRequest {
     let panel: NSSavePanel
     let scopedDirectory: URL?
     let previousActivationPolicy: NSApplication.ActivationPolicy?
@@ -52,7 +54,7 @@ protocol SavePanelActivationControlling: AnyObject {
 }
 
 @MainActor
-private final class NSAppActivationPolicyController: SavePanelActivationControlling {
+final class NSAppActivationPolicyController: SavePanelActivationControlling {
     func activateForSavePanel() -> NSApplication.ActivationPolicy? {
         let current = NSApp.activationPolicy()
         let previousPolicy = current == .regular ? nil : current
@@ -72,11 +74,10 @@ private final class NSAppActivationPolicyController: SavePanelActivationControll
 /// Quick-save and multi-format export: NSSavePanel saves, silent saves to authorized directories, and auto-save.
 @MainActor
 final class ImageSaveService {
-    private static let lastDirectoryBookmarkKey = "save.lastDirectoryBookmark"
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     let savePreferencesStore: SavePreferencesStore
-    private let defaultActivationController: SavePanelActivationControlling = NSAppActivationPolicyController()
-    private var pendingSave: PendingSaveRequest?
+    let defaultActivationController: SavePanelActivationControlling = NSAppActivationPolicyController()
+    var pendingSave: PendingSaveRequest?
 
     /// Tests can replace panel.begin without a real save panel; callback receives the selected URL (nil on cancel).
     var panelRunner: (@MainActor (NSSavePanel, @escaping (URL?) -> Void) -> Void)?
@@ -86,7 +87,8 @@ final class ImageSaveService {
     var quickSaveWriter: (@MainActor (CGImage, URL) async throws -> Void)?
 
     private var isQuickSaveInFlight = false
-    private var quickSaveWaiters: [CheckedContinuation<Void, Never>] = []
+    private var quickSaveWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    private var quickSaveWaiterOrder: [UUID] = []
 
     var hasActiveSavePanel: Bool { pendingSave != nil }
 
@@ -122,20 +124,70 @@ final class ImageSaveService {
         let format = preferredFormat ?? prefs.defaultFormat
         let effectiveQuality = SavePreferences.clampedQuality(quality ?? prefs.compressionQuality)
         return await performPanelSave(
-            image,
             preferredFormat: format,
-            quality: effectiveQuality
+            quality: effectiveQuality,
+            renderer: { targetFormat in
+                RenderedExportImage(image: image, format: targetFormat, isHDRPassthrough: false)
+            }
+        )
+    }
+
+    /// Deferred HDR-aware panel save: resolves representation and renders only after the user finishes in
+    /// NSSavePanel and `SaveFormatAccessoryController.selectedFormat` is known.
+    func saveDeferredWithPanelAsync(
+        initialFormat: ImageExportFormat,
+        quality: Double? = nil,
+        onFormatResolved: (@MainActor (ImageExportFormat) -> Void)? = nil,
+        renderer: @escaping DeferredExportRenderer
+    ) async -> ImageSaveResult {
+        let prefs = savePreferencesStore.load()
+        let effectiveQuality = SavePreferences.clampedQuality(quality ?? prefs.compressionQuality)
+        return await performPanelSave(
+            preferredFormat: initialFormat,
+            quality: effectiveQuality,
+            onFormatResolved: onFormatResolved,
+            renderer: renderer
         )
     }
 
     /// Performs a silent quick save without a dialog to the default directory explicitly authorized via NSOpenPanel.
     func quickSaveAsync(_ image: CGImage, date: Date = Date()) async -> QuickSaveResult {
-        await acquireQuickSaveSlot()
-        defer { releaseQuickSaveSlot() }
+        await quickSaveAsync(initialFormat: imageSaveDefaultFormat(), date: date) { targetFormat in
+            RenderedExportImage(image: image, format: targetFormat, isHDRPassthrough: false)
+        }
+    }
+
+    private func imageSaveDefaultFormat() -> ImageExportFormat {
+        let format = savePreferencesStore.load().defaultFormat
+        return ImageExportFormat.isSupported(format) ? format : .png
+    }
+
+    /// Format-first silent quick save: target URL extension and encoding format both come from `initialFormat`
+    /// (unless `initialFormat` itself is unsupported, which falls back to PNG consistently).
+    func quickSaveAsync(
+        initialFormat: ImageExportFormat,
+        date: Date = Date(),
+        renderer: @escaping DeferredExportRenderer
+    ) async -> QuickSaveResult {
         guard !Task.isCancelled else { return .failed(L10n.tr("save.error.cancelled")) }
         let prefs = savePreferencesStore.load()
-        let format = ImageExportFormat.isSupported(prefs.defaultFormat) ? prefs.defaultFormat : .png
+        let format = ImageExportFormat.isSupported(initialFormat) ? initialFormat : .png
         let quality = SavePreferences.clampedQuality(prefs.compressionQuality)
+        // Render before waiting for the write slot so queued waiters never retain full-screen HDR snapshots.
+        let rendered: RenderedExportImage
+        do {
+            rendered = try await Self.renderQuickSaveImage(renderer: renderer, format: format)
+        } catch is CancellationError {
+            return .failed(L10n.tr("save.error.cancelled"))
+        } catch {
+            return .failed(L10n.format("save.error.failedWithDetail", error.localizedDescription))
+        }
+        guard !Task.isCancelled else { return .failed(L10n.tr("save.error.cancelled")) }
+
+        let acquiredSlot = await acquireQuickSaveSlot()
+        guard acquiredSlot else { return .failed(L10n.tr("save.error.cancelled")) }
+        defer { releaseQuickSaveSlot() }
+        guard !Task.isCancelled else { return .failed(L10n.tr("save.error.cancelled")) }
 
         switch savePreferencesStore.resolveAuthorizedDirectory() {
         case .notConfigured:
@@ -152,7 +204,29 @@ final class ImageSaveService {
             ) else {
                 return .failed(L10n.tr("save.error.uniqueName"))
             }
-            return await writeQuickSave(image, to: targetURL, format: format, quality: quality)
+            return await writeQuickSave(
+                to: targetURL,
+                format: format,
+                quality: quality,
+                rendered: rendered
+            )
+        }
+    }
+
+    private nonisolated static func renderQuickSaveImage(
+        renderer: @escaping DeferredExportRenderer,
+        format: ImageExportFormat
+    ) async throws -> RenderedExportImage {
+        let renderTask = Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let result = try renderer(format)
+            try Task.checkCancellation()
+            return result
+        }
+        return try await withTaskCancellationHandler {
+            try await renderTask.value
+        } onCancel: {
+            renderTask.cancel()
         }
     }
 
@@ -166,49 +240,97 @@ final class ImageSaveService {
         return await quickSaveAsync(image, date: date)
     }
 
-    private func acquireQuickSaveSlot() async {
+    /// Auto-save with its own independent format decision from an immutable export source snapshot.
+    func autoSaveIfEnabledAsync(
+        source: CaptureExportSourceSnapshot,
+        skip: Bool = false,
+        date: Date = Date()
+    ) async -> QuickSaveResult? {
+        let prefs = savePreferencesStore.load()
+        guard !skip, prefs.autoSaveEnabled else { return nil }
+        let initialFormat = source.initialSaveFormat(defaultFormat: prefs.defaultFormat)
+        return await quickSaveAsync(initialFormat: initialFormat, date: date) { format in
+            try source.render(destination: .autoSave, targetFormat: format)
+        }
+    }
+
+    private func acquireQuickSaveSlot() async -> Bool {
+        guard !Task.isCancelled else { return false }
         if !isQuickSaveInFlight {
             isQuickSaveInFlight = true
-            return
+            return true
         }
-        await withCheckedContinuation { continuation in
-            quickSaveWaiters.append(continuation)
+        let waiterID = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                    return
+                }
+                quickSaveWaiters[waiterID] = continuation
+                quickSaveWaiterOrder.append(waiterID)
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                guard let self, let continuation = quickSaveWaiters.removeValue(forKey: waiterID) else { return }
+                quickSaveWaiterOrder.removeAll { $0 == waiterID }
+                continuation.resume(returning: false)
+            }
         }
     }
 
     private func releaseQuickSaveSlot() {
-        if quickSaveWaiters.isEmpty {
-            isQuickSaveInFlight = false
+        while !quickSaveWaiterOrder.isEmpty {
+            let nextID = quickSaveWaiterOrder.removeFirst()
+            guard let continuation = quickSaveWaiters.removeValue(forKey: nextID) else { continue }
+            continuation.resume(returning: true)
+            return
+        }
+        isQuickSaveInFlight = false
+    }
+
+    private nonisolated static func writeRenderedImage(
+        _ rendered: RenderedExportImage,
+        to url: URL,
+        format: ImageExportFormat,
+        quality: Double,
+        beforeCommit: (() throws -> Void)? = nil
+    ) throws {
+        if rendered.isHDRPassthrough {
+            try ImageExportEncoder.writeHDRHEIC(rendered.image, to: url, quality: quality, beforeCommit: beforeCommit)
         } else {
-            let next = quickSaveWaiters.removeFirst()
-            next.resume()
+            try ImageExportEncoder.writeImage(
+                rendered.image,
+                to: url,
+                format: format,
+                quality: quality,
+                beforeCommit: beforeCommit
+            )
         }
     }
 
     private func writeQuickSave(
-        _ image: CGImage,
         to url: URL,
         format: ImageExportFormat,
-        quality: Double
+        quality: Double,
+        rendered: RenderedExportImage
     ) async -> QuickSaveResult {
         do {
             try Task.checkCancellation()
-            let writer = quickSaveWriter
-            let writeTask: Task<Void, Error> = if let writer {
-                Task { @MainActor in
-                    try await writer(image, url)
-                }
+            if let writer = quickSaveWriter {
+                try await writer(rendered.image, url)
             } else {
-                Task.detached(priority: .userInitiated) {
+                let writeTask = Task.detached(priority: .userInitiated) {
                     try PerformanceSignpost.measure("QuickSaveImage") {
-                        try ImageExportEncoder.writeImage(image, to: url, format: format, quality: quality)
+                        try Task.checkCancellation()
+                        try Self.writeRenderedImage(rendered, to: url, format: format, quality: quality)
                     }
                 }
-            }
-            try await withTaskCancellationHandler {
-                try await writeTask.value
-            } onCancel: {
-                writeTask.cancel()
+                try await withTaskCancellationHandler {
+                    try await writeTask.value
+                } onCancel: {
+                    writeTask.cancel()
+                }
             }
             try Task.checkCancellation()
             return .saved(url)
@@ -220,9 +342,10 @@ final class ImageSaveService {
     }
 
     private func performPanelSave(
-        _ image: CGImage,
         preferredFormat: ImageExportFormat,
-        quality: Double
+        quality: Double,
+        onFormatResolved: (@MainActor (ImageExportFormat) -> Void)? = nil,
+        renderer: @escaping DeferredExportRenderer
     ) async -> ImageSaveResult {
         guard pendingSave == nil else {
             return .failed(L10n.tr("save.error.panelBusy"))
@@ -230,6 +353,7 @@ final class ImageSaveService {
         let target = await selectSaveTarget(preferredFormat: preferredFormat)
         guard let target else { return .cancelled }
         defer { target.scopedDirectory?.stopAccessingSecurityScopedResource() }
+        onFormatResolved?(target.format)
 
         do {
             try Task.checkCancellation()
@@ -239,7 +363,16 @@ final class ImageSaveService {
             let format = target.format
             let writeTask = Task.detached(priority: .userInitiated) {
                 try PerformanceSignpost.measure("SavePNG") {
-                    try ImageExportEncoder.writeImage(image, to: url, format: format, quality: quality)
+                    try Task.checkCancellation()
+                    let rendered = try renderer(format)
+                    try Task.checkCancellation()
+                    try Self.writeRenderedImage(
+                        rendered,
+                        to: url,
+                        format: format,
+                        quality: quality,
+                        beforeCommit: { try Task.checkCancellation() }
+                    )
                 }
             }
             try await withTaskCancellationHandler {
@@ -254,146 +387,6 @@ final class ImageSaveService {
             return .cancelled
         } catch {
             return .failed(L10n.format("save.error.failedWithDetail", error.localizedDescription))
-        }
-    }
-
-    func cancelActiveSave() {
-        guard let pending = pendingSave else { return }
-        completePendingSave(pending, selectedURL: nil)
-        if NSApp.modalWindow === pending.panel {
-            NSApp.abortModal()
-        }
-        pending.panel.close()
-    }
-
-    private func selectSaveTarget(preferredFormat: ImageExportFormat) async -> SaveTarget? {
-        guard pendingSave == nil else { return nil }
-        let format = ImageExportFormat.isSupported(preferredFormat) ? preferredFormat : .png
-        let panel = makeSavePanel(format: format)
-        let accessory = SaveFormatAccessoryController(panel: panel, initialFormat: format)
-        panel.accessoryView = accessory.containerView
-
-        let restoredDirectory = PerformanceSignpost.measure("SaveRestoreDir") {
-            restoreLastDirectory()
-        }
-        if let restoredDirectory {
-            panel.directoryURL = restoredDirectory
-        }
-        let previousPolicy = activateForSavePanelIfNeeded()
-        let pending = PendingSaveRequest(
-            panel: panel,
-            scopedDirectory: restoredDirectory,
-            previousActivationPolicy: previousPolicy,
-            formatAccessory: accessory,
-            fixedFormat: format
-        )
-        pendingSave = pending
-        return await awaitSavePanel(pending)
-    }
-
-    private func makeSavePanel(format: ImageExportFormat) -> NSSavePanel {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [format.utType]
-        panel.allowsOtherFileTypes = false
-        panel.canCreateDirectories = true
-        let template = savePreferencesStore.load().fileNameTemplate
-        let counter: Int? = template.contains("{counter}") ? 1 : nil
-        panel.nameFieldStringValue = SaveFileNameTemplate.fileName(
-            template: template,
-            format: format,
-            counter: counter
-        )
-        panel.title = L10n.tr("save.panel.title")
-        panel.prompt = L10n.tr("save.panel.confirm")
-        return panel
-    }
-
-    private func awaitSavePanel(_ pending: PendingSaveRequest) async -> SaveTarget? {
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                pending.continuation = continuation
-                if Task.isCancelled {
-                    completePendingSave(pending, selectedURL: nil)
-                    return
-                }
-                let completion: @MainActor (URL?) -> Void = { [weak self, weak pending] selectedURL in
-                    guard let self, let pending else { return }
-                    completePendingSave(pending, selectedURL: selectedURL)
-                }
-                if let panelRunner {
-                    panelRunner(pending.panel, completion)
-                } else {
-                    pending.panel.begin { [weak panel = pending.panel] response in
-                        Task { @MainActor in
-                            guard let panel else { completion(nil); return }
-                            completion(response == .OK ? panel.url : nil)
-                        }
-                    }
-                }
-            }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                self?.cancelActiveSave()
-            }
-        }
-    }
-
-    private func activateForSavePanelIfNeeded() -> NSApplication.ActivationPolicy? {
-        if let activationController {
-            return activationController.activateForSavePanel()
-        }
-        guard panelRunner == nil else { return nil }
-        // When an LSUIElement(.accessory) app shows an out-of-process NSSavePanel, without temporarily switching to
-        // .regular,
-        // the first click on the save button may lose focus handling; when panelRunner is injected in tests, the app
-        // activation policy is not changed by default.
-        return defaultActivationController.activateForSavePanel()
-    }
-
-    private func completePendingSave(_ pending: PendingSaveRequest, selectedURL: URL?) {
-        guard pendingSave === pending, !pending.isCompleted, let continuation = pending.continuation else { return }
-        pending.isCompleted = true
-        pending.continuation = nil
-        pendingSave = nil
-        let controller = activationController ?? (panelRunner == nil ? defaultActivationController : nil)
-        controller?.restoreAfterSavePanel(previousPolicy: pending.previousActivationPolicy)
-        if let selectedURL {
-            continuation.resume(returning: SaveTarget(
-                url: selectedURL,
-                scopedDirectory: pending.scopedDirectory,
-                format: pending.resolvedFormat
-            ))
-        } else {
-            pending.scopedDirectory?.stopAccessingSecurityScopedResource()
-            continuation.resume(returning: nil)
-        }
-    }
-
-    private func restoreLastDirectory() -> URL? {
-        guard let data = defaults.data(forKey: Self.lastDirectoryBookmarkKey) else { return nil }
-        var isStale = false
-        guard let url = try? URL(
-            resolvingBookmarkData: data,
-            options: [.withSecurityScope],
-            relativeTo: nil,
-            bookmarkDataIsStale: &isStale
-        ), url.startAccessingSecurityScopedResource() else {
-            defaults.removeObject(forKey: Self.lastDirectoryBookmarkKey)
-            return nil
-        }
-        if isStale {
-            saveLastDirectoryBookmark(for: url)
-        }
-        return url
-    }
-
-    private func saveLastDirectoryBookmark(for directoryURL: URL) {
-        if let bookmark = try? directoryURL.bookmarkData(
-            options: [.withSecurityScope],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        ) {
-            defaults.set(bookmark, forKey: Self.lastDirectoryBookmarkKey)
         }
     }
 }

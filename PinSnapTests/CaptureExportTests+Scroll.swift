@@ -35,7 +35,7 @@ extension CaptureExportTests {
             var finished = false
         }
         let flag = ProgressFlag()
-        let producedURL = tempDir.appendingPathComponent("cancelled.png")
+        let producedURL = tempDir.appendingPathComponent("PinSnap-cancelled.png")
 
         let coordinator = makeCoordinator(
             service: StaticFullScreenCapture(image: initial),
@@ -84,7 +84,7 @@ extension CaptureExportTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let gate = GateLatch()
-        let producedURL = tempDir.appendingPathComponent("long.png")
+        let producedURL = tempDir.appendingPathComponent("PinSnap-long.png")
         var simulatedChangeCount = 200
         let pasteboardService = PasteboardService(
             pasteboard: pasteboard,

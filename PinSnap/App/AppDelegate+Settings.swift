@@ -6,6 +6,8 @@ extension AppDelegate {
         if let shortcutSettingsController {
             shortcutSettingsController.reload(snapshot: snapshot)
             shortcutSettingsController.showWindowAndActivate(tab: initialTab)
+            wireMCPSettingsCallbacks(on: shortcutSettingsController)
+            refreshMCPSettingsStatus()
             return
         }
         let controller = ShortcutSettingsWindowController(
@@ -30,6 +32,8 @@ extension AppDelegate {
             }
         }
         controller.onClose = { [weak self] in self?.shortcutSettingsController = nil }
+        wireMCPSettingsCallbacks(on: controller)
+        refreshMCPSettingsStatus()
         shortcutSettingsController = controller
         controller.showWindowAndActivate(tab: initialTab)
     }
@@ -47,7 +51,10 @@ extension AppDelegate {
             defaultPinCornerRadius: pinManager.defaultPinCornerRadius,
             savePreferences: savePreferencesStore.load(),
             appLanguage: L10n.loadPreference(),
-            whiteboardPreferences: whiteboardPreferencesStore.load()
+            whiteboardPreferences: whiteboardPreferencesStore.load(),
+            hdrCaptureEnabled: capturePreferencesStore.load().hdrCaptureEnabled,
+            mcpServerEnabled: mcpPreferencesStore.load().enabled,
+            mcpServerPort: mcpPreferencesStore.load().port
         )
     }
 
@@ -104,7 +111,11 @@ extension AppDelegate {
         pinManager.setDefaultShadowEnabled(snapshot.defaultPinShadowEnabled, applyToExisting: false)
         pinManager.setDefaultCornerRadius(snapshot.defaultPinCornerRadius, applyToExisting: false)
         savePreferencesStore.save(snapshot.savePreferences)
+        var capturePrefs = capturePreferencesStore.load()
+        capturePrefs.hdrCaptureEnabled = snapshot.hdrCaptureEnabled
+        capturePreferencesStore.save(capturePrefs)
         whiteboardPreferencesStore.save(snapshot.whiteboardPreferences)
+        applyMCPPreferencesFromSnapshot(snapshot)
         L10n.savePreference(snapshot.appLanguage)
         commitDirectoryChange(snapshot.defaultDirectoryChange, prepared: preparedBookmark)
         persistAppPreferences()
@@ -115,5 +126,16 @@ extension AppDelegate {
         }
         statusBarController?.refreshMenu()
         return true
+    }
+
+    private func applyMCPPreferencesFromSnapshot(_ snapshot: AppSettingsSnapshot) {
+        let mcpPrefs = MCPPreferences(
+            enabled: snapshot.mcpServerEnabled,
+            port: snapshot.mcpServerPort
+        ).normalized()
+        mcpPreferencesStore.save(mcpPrefs)
+        if !Self.isRunningUnitTests {
+            applyMCPServerPreferences(mcpPrefs)
+        }
     }
 }

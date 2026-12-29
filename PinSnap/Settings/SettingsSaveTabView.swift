@@ -17,6 +17,11 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         target: nil,
         action: nil
     )
+    private let preferHDRHEICCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.save.preferHDRHEIC"),
+        target: nil,
+        action: nil
+    )
 
     private let supportedFormats: [ImageExportFormat]
     private var currentDirectoryDisplayPath: String?
@@ -37,6 +42,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
                     ? SaveFileNameTemplate.defaultTemplate
                     : templateField.stringValue,
                 autoSaveEnabled: autoSaveCheckbox.state == .on,
+                preferHDRHEIC: preferHDRHEICCheckbox.state == .on,
                 defaultDirectoryDisplayPath: currentDirectoryDisplayPath
             )
         }
@@ -53,6 +59,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             qualityValueLabel.stringValue = "\(Int(percent))%"
             templateField.stringValue = newValue.fileNameTemplate
             autoSaveCheckbox.state = newValue.autoSaveEnabled ? .on : .off
+            preferHDRHEICCheckbox.state = newValue.preferHDRHEIC ? .on : .off
             updateFormatDependentControls()
             updatePreview()
         }
@@ -85,6 +92,11 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         stack.addArrangedSubview(templateSection)
         templateField.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         stack.addArrangedSubview(autoSaveCheckbox)
+        stack.addArrangedSubview(preferHDRHEICCheckbox)
+        SettingsFormSupport.addFullWidth(
+            UIComponentFactory.noteLabel(L10n.tr("settings.save.preferHDRHEICNote")),
+            to: stack
+        )
     }
 
     private func buildDirectoryRow() -> NSStackView {

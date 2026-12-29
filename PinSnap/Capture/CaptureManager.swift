@@ -53,6 +53,16 @@ final class CaptureManager {
     var quickSaveRequestID: UInt64 = 0
     var savePNGHandler: (@MainActor (CGImage) async -> ImageSaveResult)?
     var quickSaveHandler: (@MainActor (CGImage) async -> QuickSaveResult)?
+    /// Test seam overriding runtime HDR capture eligibility while keeping per-capture preference re-evaluation.
+    var hdrRuntimeEligibilityOverride: Bool?
+    var inlineCopyTask: Task<Void, Never>?
+    var clipboardExportRequestID: UInt64 = 0
+    var lastHDRDowngradeHintReason: DowngradeReason?
+    var hdrInlineHEICEncoder: (@Sendable (CGImage) throws -> Data)?
+    var fileCopySnapshotRenderer: (
+        @Sendable (CaptureExportSourceSnapshot, ImageExportFormat) throws -> RenderedExportImage
+    )?
+
     var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)? {
         get { fileCopyService.temporaryPNGWriter }
         set { fileCopyService.temporaryPNGWriter = newValue }
@@ -82,6 +92,9 @@ final class CaptureManager {
     var onOCRProgressMessage: ((String) -> Void)?
     var onOCRProgressDismissed: (() -> Void)?
     var onBarcodeWebURLDetected: ((URL) -> Void)?
+    var onRecordScreenRequest: ((RecordScreenRequest) -> Void)?
+    var isRecordingActiveProvider: (() -> Bool)?
+    var onRecordingActiveCaptureBlocked: (() -> Void)?
 
     init(
         permissionService: ScreenCapturePermissionProviding,
@@ -136,15 +149,11 @@ final class CaptureManager {
         }
     }
 
-    func startCapture() {
-        startCapture(autoOCR: false)
-    }
-
-    func startCaptureForOCR() {
-        startCapture(autoOCR: true)
-    }
-
     private func startCapture(autoOCR: Bool) {
+        guard isRecordingActiveProvider?() != true else {
+            notifyRecordingActiveCaptureBlocked()
+            return
+        }
         // Default "ignore duplicate triggers": never stack sessions when one is active or an async capture is in
         // progress.
         guard !hasActiveSession, !isCapturingTransition else {
@@ -193,30 +202,6 @@ final class CaptureManager {
         )
     }
 
-    private func resolveCaptureScreen() -> CaptureScreenSnapshot? {
-        if let injected = screenSnapshotProvider {
-            guard let snapshot = injected() else {
-                onCaptureError?(L10n.tr("capture.error.noScreen"))
-                return nil
-            }
-            return snapshot
-        }
-        guard let screen = ScreenLocator.screenAtMouse() else {
-            onCaptureError?(L10n.tr("capture.error.noScreen"))
-            return nil
-        }
-        guard let displayNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        else {
-            onCaptureError?(L10n.tr("capture.error.unknownDisplay"))
-            return nil
-        }
-        return CaptureScreenSnapshot(
-            frame: screen.frame,
-            scale: screen.backingScaleFactor,
-            displayID: displayNumber.uint32Value
-        )
-    }
-
     private func performCapture(
         displayID: CGDirectDisplayID,
         screenFrame: CGRect,
@@ -237,15 +222,22 @@ final class CaptureManager {
             }
             do {
                 let excludedNumbers = (extraExcludedWindowNumbersProvider?() ?? []).filter { $0 > 0 }
-                let image = try await PerformanceSignpost.measureAsync("CaptureScreen") {
-                    try await screenCaptureService.captureFullScreen(
-                        displayID: displayID,
-                        pixelSize: pixelSize,
-                        excludingWindowNumbers: excludedNumbers
-                    )
-                }
+                let result = try await Self.captureSingleScreenPayload(
+                    service: screenCaptureService,
+                    captureHDR: isHDRCaptureEligible,
+                    displayID: displayID,
+                    pixelSize: pixelSize,
+                    excludingWindowNumbers: excludedNumbers
+                )
+                try Task.checkCancellation()
                 guard !Task.isCancelled, captureRequestID == requestID, activeSession == nil else { return }
-                presentSession(screenFrame: screenFrame, image: image, windowCandidates: windowCandidates)
+                presentSession(
+                    screenFrame: screenFrame,
+                    image: result.image,
+                    windowCandidates: windowCandidates,
+                    capturedHDRFrames: result.hdrFrames,
+                    hdrCaptureMode: result.mode
+                )
             } catch is CancellationError {
                 return
             } catch {
@@ -277,6 +269,12 @@ final class CaptureManager {
             self?.handleScrollCaptureRequest(from: currentSession)
         }
         activeSession = session
+        lastHDRDowngradeHintReason = nil
+        session.selectionView.onHDRQualificationMayHaveChanged = { [weak self] in
+            self?.lastHDRDowngradeHintReason = nil
+        }
+        session.selectionView.isRecordingActiveProvider = isRecordingActiveProvider
+        session.selectionView.onRecordingActiveCaptureBlocked = onRecordingActiveCaptureBlocked
         if pendingAutoOCR {
             session.selectionView.showHint(L10n.tr("capture.autoOCR.hint"), duration: 2.0)
             session.selectionView.onConfirmCopy = { [weak self, weak session] in
@@ -345,5 +343,46 @@ extension CaptureManager {
         guard lastRegionGeneration == expectedGeneration else { return }
         lastRegionGeneration &+= 1
         lastRegion = region
+    }
+}
+
+extension CaptureManager {
+    func notifyRecordingActiveCaptureBlocked() {
+        onStatusMessage?(L10n.tr("record.hint.alreadyRecording"))
+        onRecordingActiveCaptureBlocked?()
+    }
+
+    func startCapture() {
+        startCapture(autoOCR: false)
+    }
+
+    func startCaptureForOCR() {
+        startCapture(autoOCR: true)
+    }
+}
+
+extension CaptureManager {
+    private func resolveCaptureScreen() -> CaptureScreenSnapshot? {
+        if let injected = screenSnapshotProvider {
+            guard let snapshot = injected() else {
+                onCaptureError?(L10n.tr("capture.error.noScreen"))
+                return nil
+            }
+            return snapshot
+        }
+        guard let screen = ScreenLocator.screenAtMouse() else {
+            onCaptureError?(L10n.tr("capture.error.noScreen"))
+            return nil
+        }
+        guard let displayNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        else {
+            onCaptureError?(L10n.tr("capture.error.unknownDisplay"))
+            return nil
+        }
+        return CaptureScreenSnapshot(
+            frame: screen.frame,
+            scale: screen.backingScaleFactor,
+            displayID: displayNumber.uint32Value
+        )
     }
 }

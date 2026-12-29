@@ -4,6 +4,10 @@ extension CaptureManager {
     /// Refreshes the last selection: prompts and falls back to a normal capture when a display disconnects or the
     /// selection is out of bounds.
     func recaptureLastRegion(action: LastRegionAction) {
+        guard isRecordingActiveProvider?() != true else {
+            notifyRecordingActiveCaptureBlocked()
+            return
+        }
         guard !hasActiveSession, !isCapturingTransition else { return }
         guard permissionService.isGranted else {
             onPermissionDenied?()
@@ -116,7 +120,7 @@ extension CaptureManager {
 
     func handleBarcode(from session: CaptureSession) {
         guard activeSession === session else { return }
-        guard let cropped = session.croppedImage() else {
+        guard let cropped = session.sdrCroppedImage() else {
             session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
@@ -179,129 +183,11 @@ extension CaptureManager {
         }
     }
 
-    struct FinishOutcome {
-        var error: String?
-        var status: String?
-        var scrollRequest: ScrollCaptureRequest?
-        var fileCopyImage: CGImage?
-    }
-
-    func clearSessionCallbacks(_ session: CaptureSession) {
-        session.onFinish = nil
-        session.onRequestSavePNG = nil
-        session.onRequestQuickSave = nil
-        session.onRequestOCR = nil
-        session.onRequestBarcode = nil
-        session.onRequestScrollCapture = nil
-    }
-
-    func recordHistoryIfValid(session: CaptureSession) {
-        guard let entry = session.makeHistoryEntry() else { return }
-        historyStore.record(entry)
-    }
-
-    func clearHistory() {
-        historyStore.clear()
-    }
-
-    func resolveFinishOutcome(session: CaptureSession, reason: CaptureSession.FinishReason) -> FinishOutcome {
-        let displayID = activeDisplayID
-        let outcome = resolveActionOutcome(session: session, reason: reason)
-        switch reason {
-        case .cancel, .colorPick:
-            break
-        case .ocrCopy:
-            recordHistoryIfValid(session: session)
-        case .copy, .pin, .barcodeCopy, .savePNG, .scrollCapture:
-            if reason != .scrollCapture {
-                recordHistoryIfValid(session: session)
-            }
-            if let displayID { recordLastRegionIfValid(session: session, displayID: displayID) }
-        }
-        return outcome
-    }
-
-    private func resolveActionOutcome(
-        session: CaptureSession,
-        reason: CaptureSession.FinishReason
-    ) -> FinishOutcome {
-        var outcome = FinishOutcome()
-        switch reason {
-        case .cancel, .savePNG, .ocrCopy, .barcodeCopy:
-            return outcome
-        case .scrollCapture:
-            outcome.scrollRequest = makeScrollCaptureRequest(from: session, displayID: activeDisplayID)
-            if outcome.scrollRequest == nil {
-                outcome.error = L10n.tr("capture.scroll.startFailed")
-            }
-        case let .colorPick(hex):
-            if pasteboardService.writeString(hex) {
-                outcome.status = L10n.format("capture.color.copied", hex)
-            } else {
-                outcome.error = L10n.tr("capture.color.copyFailed")
-            }
-        case .copy where isCopyAsFileEnabled:
-            outcome.fileCopyImage = session.croppedImage()
-            if outcome.fileCopyImage == nil {
-                outcome.error = L10n.tr("common.cannotGenerateSelectionImageRetry")
-            }
-        case .copy, .pin:
-            outcome.error = exportSelection(from: session, reason: reason)
-        }
-        return outcome
-    }
-
-    func deliverFinishOutcome(_ outcome: FinishOutcome) {
-        if let request = outcome.scrollRequest {
-            scrollCaptureCoordinator.start(request: request, copyAsFileEnabled: isCopyAsFileEnabled)
-        } else if let fileCopyImage = outcome.fileCopyImage {
-            copyImageAsFileAsync(fileCopyImage, successMessage: L10n.tr("capture.fileCopy.copied"))
-        } else if let error = outcome.error {
-            onCaptureError?(error)
-        } else if let status = outcome.status {
-            onStatusMessage?(status)
-        }
-    }
-
-    /// Encodes a temporary PNG in the background; only the latest request that has not seen a subsequent pasteboard
-    /// change writes to the pasteboard.
-    func copyImageAsFileAsync(_ image: CGImage, successMessage: String) {
-        fileCopyRequestID &+= 1
-        let requestID = fileCopyRequestID
-        let copyService = fileCopyService
-        let task = Task { [weak self, copyService] in
-            defer { self?.fileCopyTasks.removeValue(forKey: requestID) }
-            let outcome = await copyService.copyAsFile(image)
-            guard let self else { return }
-            switch outcome {
-            case .written:
-                onStatusMessage?(successMessage)
-                triggerAutoSaveIfNeeded(image)
-            case .superseded:
-                onStatusMessage?(L10n.tr("capture.fileCopy.superseded"))
-            case .encodeFailed, .writeFailed:
-                onCaptureError?(L10n.tr("common.clipboardWriteFailed"))
-            case .cancelled:
-                break
-            }
-        }
-        fileCopyTasks[requestID] = task
-    }
-
-    func cancelPendingFileCopies() {
-        fileCopyRequestID &+= 1
-        fileCopyService.cancelAll()
-        for task in fileCopyTasks.values { task.cancel() }
-        fileCopyTasks.removeAll()
-    }
-
-    func triggerAutoSaveIfNeeded(_ image: CGImage) {
-        exportPostProcessor.autoSaveIfNeeded(image) { [weak self] result in
-            self?.onStatusMessage?(ExportPostProcessor.statusMessage(for: result))
-        }
-    }
-
     func handleScrollCaptureRequest(from session: CaptureSession) {
+        guard isRecordingActiveProvider?() != true else {
+            notifyRecordingActiveCaptureBlocked()
+            return
+        }
         guard activeSession === session else { return }
         guard session.selectionView.hasValidSelection else {
             session.selectionView.showHint(L10n.tr("common.selectRegionFirst"))

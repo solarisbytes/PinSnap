@@ -10,6 +10,7 @@ This file describes the execution conventions for working in this repository.
 - Developer tools are managed by `Brewfile`: XcodeGen, SwiftLint, SwiftFormat, ShellCheck, actionlint.
 - Use Xcode 16.0 or later to generate/build; the project compatibility version in the XcodeGen configuration is pinned to 16.0.
 - Core capture, annotation, pinning, OCR/barcode, scrolling capture, and release/update pipelines are implemented; the scope of changes is governed by the user's current instructions and relevant docs.
+- Optional local MCP server (`PinSnap/MCP/`): opt-in Streamable HTTP bound strictly to IPv4 loopback `127.0.0.1` (`/mcp`, default port 43789, default OFF), Bearer token stored only in Keychain, 3 headless SDR capture/OCR tools that never touch the clipboard or disk. Its only added entitlement is `com.apple.security.network.server` (`true`); `Scripts/package-release.sh` enforces both `network.client` and `network.server` for Release packages. See `docs/mcp-server-prd.md` for protocol/validation rules and UNVERIFIED M0/client items.
 
 ## Before Starting
 
@@ -20,7 +21,7 @@ This file describes the execution conventions for working in this repository.
 ## Directory and File Entry Points
 
 - `project.yml`: targets, schemes, dependencies, and build settings.
-- `PinSnap/`: app source, Info.plist, and entitlements.
+- `PinSnap/`: app source, Info.plist, and entitlements (`PinSnap/Recording/` holds M1 silent MP4 state/timeline/writer/source/coordinator/HUD modules; `PinSnap/MCP/` holds the pure parser/JSON-RPC/session/tool modules, Network.framework loopback adapter, and server controller; `PinSnap/Settings/MCPPreferencesStore.swift` stores non-secret enable/port preferences).
 - `PinSnapTests/`: unit tests and app-host integration tests.
 - `Scripts/`: verification scripts shared by local and CI runs.
 - `.agents/skills/`: project-local skills (prefer the project version when names collide; includes `release`, `first-principles-audit`, `security-and-hardening`, `delete-comment`).
@@ -65,6 +66,7 @@ Conventions:
 - Use `OSLog.Logger` for logging, not `print()`; do not log sensitive user data, credentials, or large raw content.
 - Do not add runtime third-party dependencies unless the user explicitly agrees. Prefer declaring developer tool dependencies in `Brewfile`.
 - When modifying entitlements, sandbox, or privacy permission declarations, use least privilege and update relevant project docs in sync.
+- MCP network/privacy rules: loopback `127.0.0.1` only (no wildcard bind, Bonjour service, CORS headers, or ATS exceptions); never log tokens, Authorization headers, base64 images, or OCR text; Keychain reads happen only at startup/rotation/explicit config copy, never per request; only the explicit Copy MCP Client Config button writes the clipboard. Keep the production session TTL at `.noIdleExpiry` unless M0 client evidence supports changing it.
 
 ## Testing Requirements
 

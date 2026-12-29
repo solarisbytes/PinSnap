@@ -274,6 +274,8 @@ extension ToolbarView {
     @objc
     func scrollCaptureClicked() { onScrollCapture?() }
     @objc
+    func recordScreenClicked() { onRecordScreen?() }
+    @objc
     func saveClicked() { onSavePNG?() }
     @objc
     func pinClicked() { onPin?() }

@@ -18,6 +18,8 @@ A lightweight, native macOS screenshot and pinning tool built with AppKit and Sc
 - **Annotate**: Shapes, arrows, lines, pencil, highlighter, text, step counters, magnifier callouts, mosaic, Gaussian blur, and eraser, with opacity control and undo/redo.
 - **Recognize**: On-device OCR via Apple Vision, QR code and barcode scanning, and rich text / plain text copying.
 - **Whiteboard & Code Card**: Open a custom-sized whiteboard pin for quick sketches, or turn code snippets into styled cards with syntax highlighting, themes, and custom backgrounds.
+- **HDR Capture (opt-in)**: On macOS 15+ Apple Silicon, enable HDR capture in Settings to preserve EDR into Gain Map HEIC saves or HEIC+PNG clipboard copies. Annotated, content-zoomed, cross-tile, and JPEG/PNG/WebP exports and pins stay SDR; macOS 14 and Intel stay on the existing SDR path.
+- **Screen Recording**: Record a single-display selection to silent H.264 MP4 (30 fps default, customizable unassigned-by-default shortcut) with a visible red border and non-activating Stop/Cancel HUD, duration/size budgets, and atomic saves via a bookmarked directory or Save panel.
 - **Export**: Copy to clipboard or save as PNG, JPEG, HEIC, or WebP, with configurable save locations and color value copying.
 - **Native & Private**: Menu bar app (no Dock icon), App Sandbox enabled, local on-device recognition, launch at login, customizable global hotkeys, per-app hotkey ignore list, and English / Simplified Chinese UI.
 
@@ -32,6 +34,30 @@ Select a region, blur or mosaic sensitive details, and add shapes, arrows, and s
 Turn code snippets into clean cards with syntax highlighting, themes, gradient backgrounds, and Retina export. (Rendered directly by PinSnap's `CodeCardRenderer`.)
 
 ![Code card rendered by PinSnap](images/code-card.png)
+
+## Local MCP Server (AI Tools)
+
+PinSnap includes an **opt-in** local MCP (Model Context Protocol) server so compatible desktop AI clients can request live screenshots and on-device OCR over Streamable HTTP. It is **off by default** and binds strictly to IPv4 loopback (`http://127.0.0.1:43789/mcp` by default; port editable from `1024` to `65535`) — never LAN interfaces, never Bonjour-advertised, and never exposed through CORS.
+
+1. Open **Settings → General → MCP Server**, review the privacy disclosure, enable **Enable local MCP server (for AI tools)**, optionally change the port, and click **Save**. Status shows `Listening on http://127.0.0.1:<port>/mcp (loopback only)` once bound.
+2. Click **Copy MCP Client Config** (explicit user click only; the only clipboard write performed by MCP). It copies an `mcpServers` JSON snippet containing the endpoint URL and `Authorization: Bearer <token>` header. The 256-bit random bearer token lives in **macOS Keychain** (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, service `io.github.solarisbytes.PinSnap.mcp`) and is never shown inline in Settings, stored in `UserDefaults`, or placed in URLs. Use **Rotate Token** to immediately invalidate the old token, all sessions, and in-flight requests. A config snippet for reference (placeholder only — use Copy Config for a working token):
+   ```json
+   {
+     "mcpServers": {
+       "pinsnap": {
+         "type": "http",
+         "url": "http://127.0.0.1:43789/mcp",
+         "headers": {
+           "Authorization": "Bearer TEST_ONLY_REPLACE_WITH_TOKEN_FROM_SETTINGS"
+         }
+       }
+     }
+   }
+   ```
+3. Point an HTTP-capable MCP client at the copied snippet. Three tools are provided: `list_displays` (display geometry, permission/session state, no pixel capture), `capture_screen` (full display or display-local top-left `rect` points as SDR PNG/JPEG with `maxLongEdge` downscaling; returns an image block plus compact JSON metadata text block), and `ocr_screen` (full-resolution SDR local Vision OCR text). `MCP-Protocol-Version` `2025-06-18` and `2025-03-26` are negotiated; sessions default to **no idle time-based expiry** (cleared by `DELETE`, token rotation, listener stop/disable/port change, or app quit).
+4. Tools require **Screen Recording** permission and an unlocked active session (never call `requestAccess()` or open System Settings automatically), exclude PinSnap's own windows/pins, and **never read or write the clipboard, write files to disk, record capture history, show overlays, or change activation policy**. Client config conventions vary by AI client (`type: "http"`, URL-only, or header support); external client handshakes are listed as unverified manual items in the [MCP PRD status note](docs/mcp-server-prd.md).
+
+**Entitlements and privacy**: App Sandbox remains enabled. The only added entitlement is `com.apple.security.network.server` (`true`), whose sole purpose is binding this inbound `127.0.0.1` loopback listener (alongside the existing `network.client` used for update checks and accepted loopback socket responses); no temporary sandbox exceptions, audio-input, automation, or ATS exceptions (`NSAllowsArbitraryLoads`) are added. Screen content may include private messages, passwords, or code: **while PinSnap itself processes and serves data locally and never uploads screenshots, a connected AI client receives the returned screenshots/OCR text and may send them to its cloud model provider.** Enable MCP only for clients you trust with on-screen content, and disable it when not needed.
 
 ## Quick Start
 

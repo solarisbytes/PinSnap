@@ -20,7 +20,8 @@ extension SelectionView {
 
     func currentPreferences() -> CapturePreferences {
         let exportStyle = replayState?.liveDraft.exportStyle ?? activeExportStyle
-        var prefs = annotationState.merged(stylePreferences: CapturePreferences())
+        let base = preferencesStore?.load() ?? CapturePreferences()
+        var prefs = annotationState.merged(stylePreferences: base)
         prefs.colorFormat = activeColorFormat
         prefs.exportStyleEnabled = !exportStyle.isDefault
         prefs.sizeUnit = sizeUnit

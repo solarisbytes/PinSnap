@@ -313,7 +313,7 @@ struct CaptureManagerTests {
         }
 
         let gate = SaveLatch()
-        let producedURL = tempDir.appendingPathComponent("delayed.png")
+        let producedURL = tempDir.appendingPathComponent("PinSnap-delayed.png")
         var writerStarted = false
         var statuses: [String] = []
         manager.onStatusMessage = { statuses.append($0) }

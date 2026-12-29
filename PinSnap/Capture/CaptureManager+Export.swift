@@ -2,11 +2,56 @@ import AppKit
 
 extension CaptureManager {
     func handleSavePNG(from session: CaptureSession) {
-        guard activeSession === session else { return }
-        guard let cropped = session.croppedImage() else {
+        guard activeSession === session, !session.isSaveInProgress else { return }
+        let prefs = imageSaveService.savePreferencesStore.load()
+        let snapshot = session.makeExportSourceSnapshot(preferHDRHEIC: prefs.preferHDRHEIC)
+        guard let fallbackSDR = snapshot?.sdrImage ?? session.croppedImage() else {
             session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
+
+        if let savePNGHandler {
+            if let snapshot {
+                presentHDRDowngradeHintIfNeeded(
+                    session: session,
+                    snapshot: snapshot,
+                    destination: .savePanel,
+                    targetFormat: snapshot.initialSaveFormat(defaultFormat: prefs.defaultFormat)
+                )
+            }
+            runPanelSave(from: session) { [savePNGHandler] in
+                await savePNGHandler(fallbackSDR)
+            }
+            return
+        }
+
+        guard let snapshot else {
+            session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
+            return
+        }
+        let initialFormat = snapshot.initialSaveFormat(defaultFormat: prefs.defaultFormat)
+        runPanelSave(from: session) {
+            await self.imageSaveService.saveDeferredWithPanelAsync(
+                initialFormat: initialFormat,
+                onFormatResolved: { targetFormat in
+                    self.presentHDRDowngradeHintIfNeeded(
+                        session: session,
+                        snapshot: snapshot,
+                        destination: .savePanel,
+                        targetFormat: targetFormat
+                    )
+                },
+                renderer: { targetFormat in
+                    try snapshot.render(destination: .savePanel, targetFormat: targetFormat)
+                }
+            )
+        }
+    }
+
+    private func runPanelSave(
+        from session: CaptureSession,
+        operation: @escaping @MainActor () async -> ImageSaveResult
+    ) {
         // The save panel sits below .screenSaver by default, so temporarily hide all overlays before presenting it to
         // avoid a blocked, unresponsive dialog.
         guard !session.isSaveInProgress else { return }
@@ -23,16 +68,13 @@ extension CaptureManager {
         savePNGTask?.cancel()
         savePNGRequestID &+= 1
         let requestID = savePNGRequestID
-        let saveAction: @MainActor (CGImage) async -> ImageSaveResult = savePNGHandler ?? {
-            await self.imageSaveService.saveImageWithPanelAsync($0)
-        }
         savePNGTask = Task { [weak self, weak session] in
             defer {
                 if let self, self.savePNGRequestID == requestID {
                     self.savePNGTask = nil
                 }
             }
-            let result = await saveAction(cropped)
+            let result = await operation()
             guard let self, let session else { return }
             session.isSaveInProgress = false
             guard activeSession === session, !session.isFinished else { return }
@@ -61,26 +103,58 @@ extension CaptureManager {
     }
 
     func handleQuickSave(from session: CaptureSession) {
-        guard activeSession === session else { return }
-        guard let cropped = session.croppedImage() else {
+        guard activeSession === session, !session.isSaveInProgress else { return }
+        let prefs = imageSaveService.savePreferencesStore.load()
+        let snapshot = session.makeExportSourceSnapshot(preferHDRHEIC: prefs.preferHDRHEIC)
+        guard let cropped = snapshot?.sdrImage ?? session.croppedImage() else {
             session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
-        guard !session.isSaveInProgress else { return }
+        let action = makeQuickSaveAction(session: session, cropped: cropped, snapshot: snapshot)
+        startQuickSave(from: session, action: action)
+    }
+
+    private func makeQuickSaveAction(
+        session: CaptureSession,
+        cropped: CGImage,
+        snapshot: CaptureExportSourceSnapshot?
+    ) -> @MainActor () async -> QuickSaveResult {
+        let prefs = imageSaveService.savePreferencesStore.load()
+        if let quickSaveHandler {
+            return { await quickSaveHandler(cropped) }
+        }
+        guard let snapshot else {
+            return { await self.imageSaveService.quickSaveAsync(cropped) }
+        }
+        let initialFormat = snapshot.initialSaveFormat(defaultFormat: prefs.defaultFormat)
+        presentHDRDowngradeHintIfNeeded(
+            session: session,
+            snapshot: snapshot,
+            destination: .quickSave,
+            targetFormat: initialFormat
+        )
+        return {
+            await self.imageSaveService.quickSaveAsync(initialFormat: initialFormat) { targetFormat in
+                try snapshot.render(destination: .quickSave, targetFormat: targetFormat)
+            }
+        }
+    }
+
+    private func startQuickSave(
+        from session: CaptureSession,
+        action: @escaping @MainActor () async -> QuickSaveResult
+    ) {
         session.isSaveInProgress = true
         quickSaveRequestID &+= 1
         let requestID = quickSaveRequestID
         quickSaveTask?.cancel()
-        let action: @MainActor (CGImage) async -> QuickSaveResult = quickSaveHandler ?? {
-            await self.imageSaveService.quickSaveAsync($0)
-        }
         quickSaveTask = Task { [weak self, weak session] in
             defer {
                 if let self, self.quickSaveRequestID == requestID {
                     self.quickSaveTask = nil
                 }
             }
-            let result = await action(cropped)
+            let result = await action()
             guard let self, let session else { return }
             session.isSaveInProgress = false
             guard !Task.isCancelled, quickSaveRequestID == requestID else { return }
@@ -108,36 +182,134 @@ extension CaptureManager {
     }
 
     func exportSelection(from session: CaptureSession, reason: CaptureSession.FinishReason) -> String? {
-        guard let cropped = session.croppedImage(), let globalRect = session.selectionGlobalRect() else {
+        guard let cropped = session.sdrCroppedImage(), let globalRect = session.selectionGlobalRect() else {
             return L10n.tr("common.cannotGenerateSelectionImageRetry")
         }
+        let snapshot = session.makeExportSourceSnapshot(
+            preferHDRHEIC: imageSaveService.savePreferencesStore.load().preferHDRHEIC
+        )
         switch reason {
         case .copy:
-            // "Copy as file" uses the background encoding path in resolveFinishOutcome; here we only handle in-memory
-            // image copying.
-            let success = pasteboardService.writeImage(cropped, pointSize: globalRect.size)
-            if !success {
-                return L10n.tr("common.clipboardWriteFailed")
-            }
-            triggerAutoSaveIfNeeded(cropped)
+            return exportCopy(session: session, sdrImage: cropped, pointSize: globalRect.size, snapshot: snapshot)
         case .pin:
-            let exportStyle = session.selectionView.activeExportStyle
-            let hasBakedShadow = exportStyle.shadowEnabled
-            let hasBakedCornerRadius = exportStyle.cornerRadius > 0
-            pinManager.addPin(
-                image: cropped,
-                frame: globalRect,
-                hasBakedShadow: hasBakedShadow,
-                hasBakedCornerRadius: hasBakedCornerRadius
+            return exportPin(session: session, sdrImage: cropped, globalRect: globalRect, snapshot: snapshot)
+        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture, .recordScreen:
+            return nil
+        }
+    }
+
+    private func exportCopy(
+        session: CaptureSession,
+        sdrImage: CGImage,
+        pointSize: CGSize,
+        snapshot: CaptureExportSourceSnapshot?
+    ) -> String? {
+        if let snapshot, snapshot.hdrImage != nil, case .hdrPassthrough = snapshot.representation(
+            destination: .inlineCopy,
+            targetFormat: nil
+        ) {
+            let expectedChangeCount = pasteboardService.changeCount
+            startHDRInlineCopy(snapshot: snapshot, expectedChangeCount: expectedChangeCount)
+            return nil
+        }
+        if let snapshot {
+            presentHDRDowngradeHintIfNeeded(
+                session: session,
+                snapshot: snapshot,
+                destination: .inlineCopy,
+                targetFormat: nil
             )
-            triggerAutoSaveIfNeeded(cropped)
-        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
-            break
+        }
+        supersedePendingClipboardExportsForNewCopy()
+        guard pasteboardService.writeImage(sdrImage, pointSize: pointSize) else {
+            return L10n.tr("common.clipboardWriteFailed")
+        }
+        if let snapshot {
+            triggerAutoSaveIfNeeded(source: snapshot)
+        } else {
+            triggerAutoSaveIfNeeded(sdrImage)
         }
         return nil
     }
 
-    // The auto-save entry point is forwarded to ExportPostProcessor via CaptureManager.triggerAutoSaveIfNeeded.
+    private func exportPin(
+        session: CaptureSession,
+        sdrImage: CGImage,
+        globalRect: CGRect,
+        snapshot: CaptureExportSourceSnapshot?
+    ) -> String? {
+        if let snapshot {
+            presentHDRDowngradeHintIfNeeded(
+                session: session,
+                snapshot: snapshot,
+                destination: .pin,
+                targetFormat: nil
+            )
+        }
+        let exportStyle = session.selectionView.activeExportStyle
+        pinManager.addPin(
+            image: sdrImage,
+            frame: globalRect,
+            hasBakedShadow: exportStyle.shadowEnabled,
+            hasBakedCornerRadius: exportStyle.cornerRadius > 0
+        )
+        if let snapshot {
+            triggerAutoSaveIfNeeded(source: snapshot)
+        } else {
+            triggerAutoSaveIfNeeded(sdrImage)
+        }
+        return nil
+    }
+
+    private func startHDRInlineCopy(
+        snapshot: CaptureExportSourceSnapshot,
+        expectedChangeCount: Int
+    ) {
+        supersedePendingClipboardExportsForNewCopy()
+        let requestID = clipboardExportRequestID
+        let service = pasteboardService
+        let heicEncoder = hdrInlineHEICEncoder ?? { try ImageExportEncoder.encodeHDRHEIC($0) }
+        inlineCopyTask = Task { [weak self] in
+            let result = await service.writeHDRAndSDRImages(
+                sdrImage: snapshot.sdrImage,
+                expectedChangeCount: expectedChangeCount,
+                heicEncoder: heicEncoder,
+                shouldCommit: { [weak self] in
+                    guard let self else { return false }
+                    return clipboardExportRequestID == requestID
+                },
+                hdrImageProvider: {
+                    try snapshot.render(destination: .inlineCopy, targetFormat: .heic).image
+                }
+            )
+            guard let self, !Task.isCancelled, clipboardExportRequestID == requestID else { return }
+            switch result {
+            case .written:
+                triggerAutoSaveIfNeeded(source: snapshot)
+            case .encodeFailed, .writeFailed:
+                onCaptureError?(L10n.tr("capture.hdr.copyFailed"))
+            case .cancelled:
+                break
+            }
+        }
+    }
+
+    func invalidateInlineCopyForNewExport() {
+        clipboardExportRequestID &+= 1
+        inlineCopyTask?.cancel()
+        inlineCopyTask = nil
+    }
+
+    func supersedePendingClipboardExportsForNewCopy() {
+        invalidateInlineCopyForNewExport()
+        cancelPendingFileCopies()
+    }
+
+    func triggerAutoSaveIfNeeded(source: CaptureExportSourceSnapshot) {
+        exportPostProcessor.autoSaveIfNeeded(source: source) { [weak self] result in
+            self?.onStatusMessage?(ExportPostProcessor.statusMessage(for: result))
+        }
+    }
 
     func handleOCR(from session: CaptureSession) {
         guard activeSession === session, !session.isSaveInProgress, !session.isFinished else { return }
@@ -149,7 +321,7 @@ extension CaptureManager {
             session.selectionView.showHint(L10n.tr("common.selectRegionFirst"))
             return
         }
-        guard let cropped = session.croppedImage() else {
+        guard let cropped = session.sdrCroppedImage() else {
             session.selectionView.showHint(L10n.tr("common.cannotGenerateSelectionImage"))
             return
         }
@@ -208,6 +380,7 @@ extension CaptureManager {
         if hadCaptureSave {
             imageSaveService.cancelActiveSave()
         }
+        invalidateInlineCopyForNewExport()
         barcodeRequestID &+= 1
         barcodeTask?.cancel()
         barcodeTask = nil

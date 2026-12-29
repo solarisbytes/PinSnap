@@ -214,7 +214,7 @@ struct CaptureExportTests {
         #expect(cropped.height == 80)
 
         let store = try TempScreenshotFileStore(directoryURL: makeTempDir(), maxRetainedFiles: 3)
-        let inside = store.directoryURL.appendingPathComponent("ok.png")
+        let inside = store.directoryURL.appendingPathComponent("PinSnap-ok.png")
         try Data([1]).write(to: inside)
         let outside = try makeTempDir().appendingPathComponent("keep.png")
         try Data([1]).write(to: outside)

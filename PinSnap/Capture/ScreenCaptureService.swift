@@ -21,9 +21,32 @@ protocol ScreenCapturing: Sendable {
         screenPixelSize: CGSize,
         excludingWindowNumbers: [Int]
     ) async throws -> CGImage
+
+    /// Captures a full-display frame for HDR-capable callers. Default implementation returns SDR-only so existing
+    /// test doubles and scroll capture mocks compile and behave unchanged.
+    func captureFullFrame(
+        displayID: CGDirectDisplayID,
+        pixelSize: CGSize,
+        excludingWindowNumbers: [Int],
+        hdrPreset: HDRStreamPreset
+    ) async throws -> CapturedFrame
 }
 
 extension ScreenCapturing {
+    func captureFullFrame(
+        displayID: CGDirectDisplayID,
+        pixelSize: CGSize,
+        excludingWindowNumbers: [Int],
+        hdrPreset _: HDRStreamPreset
+    ) async throws -> CapturedFrame {
+        let image = try await captureFullScreen(
+            displayID: displayID,
+            pixelSize: pixelSize,
+            excludingWindowNumbers: excludingWindowNumbers
+        )
+        return .sdrOnly(image)
+    }
+
     func captureFullScreen(displayID: CGDirectDisplayID, pixelSize: CGSize) async throws -> CGImage {
         try await captureFullScreen(displayID: displayID, pixelSize: pixelSize, excludingWindowNumbers: [])
     }
@@ -49,6 +72,31 @@ extension ScreenCapturing {
     }
 }
 
+private enum ScreenStreamConfigurationSpec: Sendable {
+    case sdr(width: Int, height: Int, sourceRect: CGRect)
+    case hdr(HDRStreamConfigurationValues)
+
+    func makeConfiguration() -> SCStreamConfiguration {
+        switch self {
+        case let .sdr(width, height, sourceRect):
+            return ScreenCaptureFilterCache.makeStreamConfiguration(
+                width: width,
+                height: height,
+                sourceRect: sourceRect
+            )
+        case let .hdr(values):
+            if #available(macOS 15.0, *) {
+                return values.makeStreamConfiguration()
+            }
+            return ScreenCaptureFilterCache.makeStreamConfiguration(
+                width: values.width,
+                height: values.height,
+                sourceRect: values.sourceRect
+            )
+        }
+    }
+}
+
 private actor ScreenCaptureFilterCache {
     struct Entry {
         let displayID: CGDirectDisplayID
@@ -63,12 +111,10 @@ private actor ScreenCaptureFilterCache {
     func captureImage(
         displayID: CGDirectDisplayID,
         excludingWindowNumbers: Set<Int>,
-        width: Int,
-        height: Int,
-        sourceRect: CGRect
+        spec: ScreenStreamConfigurationSpec
     ) async throws -> CGImage {
         try Task.checkCancellation()
-        let configuration = makeStreamConfiguration(width: width, height: height, sourceRect: sourceRect)
+        let configuration = spec.makeConfiguration()
         if let cached = validEntry(for: displayID, excluding: excludingWindowNumbers) {
             do {
                 return try await SCScreenshotManager.captureImage(
@@ -131,7 +177,7 @@ private actor ScreenCaptureFilterCache {
         return filter
     }
 
-    private func makeStreamConfiguration(
+    fileprivate nonisolated static func makeStreamConfiguration(
         width: Int,
         height: Int,
         sourceRect: CGRect
@@ -165,10 +211,116 @@ struct ScreenCaptureService: ScreenCapturing {
         try await filterCache.captureImage(
             displayID: displayID,
             excludingWindowNumbers: Set(excludingWindowNumbers.filter { $0 > 0 }),
-            width: Int(pixelSize.width.rounded()),
-            height: Int(pixelSize.height.rounded()),
-            sourceRect: .zero
+            spec: .sdr(
+                width: Int(pixelSize.width.rounded()),
+                height: Int(pixelSize.height.rounded()),
+                sourceRect: .zero
+            )
         )
+    }
+
+    func captureFullFrame(
+        displayID: CGDirectDisplayID,
+        pixelSize: CGSize,
+        excludingWindowNumbers: [Int] = [],
+        hdrPreset: HDRStreamPreset = .localDisplay
+    ) async throws -> CapturedFrame {
+        guard #available(macOS 15.0, *),
+              HDRCaptureEligibility.isSystemSupported(
+                  osMajorVersion: HDRCaptureEligibility.currentOSMajorVersion,
+                  isAppleSilicon: HDRCaptureEligibility.currentIsAppleSilicon
+              )
+        else {
+            return try await .sdrOnly(captureFullScreen(
+                displayID: displayID,
+                pixelSize: pixelSize,
+                excludingWindowNumbers: excludingWindowNumbers
+            ))
+        }
+        let excluded = Set(excludingWindowNumbers.filter { $0 > 0 })
+        let values = HDRStreamConfigurationValues.make(
+            preset: hdrPreset,
+            sourceRect: .zero,
+            width: max(1, Int(pixelSize.width.rounded())),
+            height: max(1, Int(pixelSize.height.rounded()))
+        )
+        let hdrCandidate: CGImage
+        do {
+            hdrCandidate = try await filterCache.captureImage(
+                displayID: displayID,
+                excludingWindowNumbers: excluded,
+                spec: .hdr(values)
+            )
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            return try await fallbackSDRFrame(
+                displayID: displayID,
+                pixelSize: pixelSize,
+                excludingWindowNumbers: excludingWindowNumbers
+            )
+        }
+        try Task.checkCancellation()
+        return try await finalizeHDRFrame(
+            hdrCandidate: hdrCandidate,
+            displayID: displayID,
+            pixelSize: pixelSize,
+            excludingWindowNumbers: excludingWindowNumbers
+        )
+    }
+
+    private func finalizeHDRFrame(
+        hdrCandidate: CGImage,
+        displayID: CGDirectDisplayID,
+        pixelSize: CGSize,
+        excludingWindowNumbers: [Int]
+    ) async throws -> CapturedFrame {
+        guard let sourceHeadroom = HDRFrameProcessor.validatedSourceHeadroom(for: hdrCandidate),
+              let derivedSDR = try? await deriveSDRCompanion(from: hdrCandidate, sourceHeadroom: sourceHeadroom)
+        else {
+            try Task.checkCancellation()
+            return try await fallbackSDRFrame(
+                displayID: displayID,
+                pixelSize: pixelSize,
+                excludingWindowNumbers: excludingWindowNumbers
+            )
+        }
+        try Task.checkCancellation()
+        return CapturedFrame(
+            hdrImage: hdrCandidate,
+            sdrImage: derivedSDR,
+            sourceHeadroom: sourceHeadroom,
+            sourceColorSpaceSummary: HDRFrameProcessor.sourceColorSpaceSummary(
+                for: hdrCandidate,
+                headroom: sourceHeadroom
+            )
+        )
+    }
+
+    private func fallbackSDRFrame(
+        displayID: CGDirectDisplayID,
+        pixelSize: CGSize,
+        excludingWindowNumbers: [Int]
+    ) async throws -> CapturedFrame {
+        let sdr = try await captureFullScreen(
+            displayID: displayID,
+            pixelSize: pixelSize,
+            excludingWindowNumbers: excludingWindowNumbers
+        )
+        try Task.checkCancellation()
+        return .sdrOnly(sdr)
+    }
+
+    private func deriveSDRCompanion(from hdrImage: CGImage, sourceHeadroom: Float) async throws -> CGImage? {
+        let toneMapTask = Task.detached(priority: .userInitiated) {
+            try HDRFrameProcessor.makeToneMappedSDRImage(from: hdrImage, sourceHeadroom: sourceHeadroom)
+        }
+        return try await withTaskCancellationHandler {
+            let result = try? await toneMapTask.value
+            if Task.isCancelled { throw CancellationError() }
+            return result
+        } onCancel: {
+            toneMapTask.cancel()
+        }
     }
 
     func captureRegion(
@@ -203,9 +355,11 @@ struct ScreenCaptureService: ScreenCapturing {
         return try await filterCache.captureImage(
             displayID: displayID,
             excludingWindowNumbers: Set(excludingWindowNumbers.filter { $0 > 0 }),
-            width: max(1, Int(pixelRect.width.rounded())),
-            height: max(1, Int(pixelRect.height.rounded())),
-            sourceRect: sourceRect
+            spec: .sdr(
+                width: max(1, Int(pixelRect.width.rounded())),
+                height: max(1, Int(pixelRect.height.rounded())),
+                sourceRect: sourceRect
+            )
         )
     }
 }

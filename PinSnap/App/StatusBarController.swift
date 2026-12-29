@@ -19,6 +19,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let recaptureCopyItem = NSMenuItem()
     private let recapturePinItem = NSMenuItem()
     private let cancelCaptureItem = NSMenuItem(title: L10n.tr("menu.cancelCapture"), action: nil, keyEquivalent: "")
+    private let recordScreenItem = NSMenuItem(title: L10n.tr("menu.recordScreen"), action: nil, keyEquivalent: "")
+    private let stopRecordingItem = NSMenuItem(title: L10n.tr("menu.stopRecording"), action: nil, keyEquivalent: "")
+    private let recordCursorItem = NSMenuItem(title: L10n.tr("menu.recordCursor"), action: nil, keyEquivalent: "")
     private let togglePinsVisibilityItem = NSMenuItem()
     private let reopenClosedPinItem = NSMenuItem()
     private let closeAllPinsItem = NSMenuItem(title: L10n.tr("menu.pins.closeAll"), action: nil, keyEquivalent: "")
@@ -50,6 +53,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     var onRecaptureCopy: (() -> Void)?
     var onRecapturePin: (() -> Void)?
     var onCancelCapture: (() -> Void)?
+    var onRecordScreen: (() -> Void)?
+    var onStopRecording: (() -> Void)?
+    var onToggleRecordCursor: (() -> Void)?
     var onTogglePinsVisibility: (() -> Void)?
     var onReopenClosedPin: (() -> Void)?
     var onCloseAllPins: (() -> Void)?
@@ -168,6 +174,16 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             cancelCaptureItem.title = L10n.tr("menu.cancelCapture")
             cancelCaptureItem.isEnabled = state.hasActiveSession
         }
+        recordScreenItem.title = menuTitle(
+            base: L10n.tr("menu.recordScreen"),
+            action: .recordScreen,
+            state: state
+        )
+        stopRecordingItem.isHidden = !state.isRecordingActive
+        stopRecordingItem.isEnabled = state.isRecordingActive
+        recordCursorItem.title = L10n.tr("menu.recordCursor")
+        recordCursorItem.state = state.recordingShowsCursor ? .on : .off
+        recordCursorItem.isEnabled = !state.isRecordingActive
     }
 
     private func refreshPinMenuItems(state: StatusMenuState) {
@@ -241,6 +257,9 @@ extension StatusBarController {
         addMenuItem(recaptureCopyItem, action: #selector(recaptureCopyClicked))
         addMenuItem(recapturePinItem, action: #selector(recapturePinClicked))
         addMenuItem(cancelCaptureItem, action: #selector(cancelCaptureClicked))
+        addMenuItem(recordScreenItem, action: #selector(recordScreenClicked))
+        addMenuItem(stopRecordingItem, action: #selector(stopRecordingClicked))
+        addMenuItem(recordCursorItem, action: #selector(recordCursorClicked))
     }
 
     private func setupPreferenceItems() {
@@ -337,6 +356,12 @@ extension StatusBarController {
     private func recapturePinClicked() { onRecapturePin?() }
     @objc
     private func cancelCaptureClicked() { onCancelCapture?() }
+    @objc
+    private func recordScreenClicked() { onRecordScreen?() }
+    @objc
+    private func stopRecordingClicked() { onStopRecording?() }
+    @objc
+    private func recordCursorClicked() { onToggleRecordCursor?() }
     @objc
     private func togglePinsVisibilityClicked() { onTogglePinsVisibility?() }
     @objc

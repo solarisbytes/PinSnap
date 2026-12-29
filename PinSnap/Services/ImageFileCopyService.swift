@@ -10,14 +10,15 @@ enum FileCopyOutcome: Equatable, Sendable {
 }
 
 /// Shared "copy as file object" service for screenshots, pin re-annotation, code cards, and scroll captures.
-/// Handles pasteboard changeCount snapshots, temporary PNG cleanup, cancellation generations, and fallback checks after
-/// the setting is disabled.
+/// Handles pasteboard changeCount snapshots, temporary PNG/HEIC cleanup, cancellation generations, and fallback
+/// checks after the setting is disabled.
 @MainActor
 final class ImageFileCopyService {
     private let pasteboardService: PasteboardService
     private var generation: UInt64 = 0
     private var activeWriterTask: Task<URL?, Never>?
     var temporaryPNGWriter: (@MainActor (CGImage) async -> URL?)?
+    var temporaryFormatWriter: (@MainActor (CGImage, ImageExportFormat) async -> URL?)?
 
     init(pasteboardService: PasteboardService) {
         self.pasteboardService = pasteboardService
@@ -25,20 +26,29 @@ final class ImageFileCopyService {
 
     func copyAsFile(
         _ image: CGImage,
+        format: ImageExportFormat = .png,
         writer: (@MainActor (CGImage) async -> URL?)? = nil,
+        expectedChangeCount: Int? = nil,
         shouldCommit: @escaping @MainActor () -> Bool = { true }
     ) async -> FileCopyOutcome {
         generation &+= 1
         let requestID = generation
         activeWriterTask?.cancel()
-        let expectedChangeCount = pasteboardService.changeCount
+        let targetFormat: ImageExportFormat = format == .heic ? .heic : .png
+        let baselineChangeCount = expectedChangeCount ?? pasteboardService.changeCount
         let write: @MainActor (CGImage) async -> URL? = if let writer {
             writer
-        } else if let temporaryPNGWriter {
+        } else if let temporaryFormatWriter {
+            { image in await temporaryFormatWriter(image, targetFormat) }
+        } else if targetFormat == .png, let temporaryPNGWriter {
             temporaryPNGWriter
         } else {
             { [pasteboardService] image in
-                await pasteboardService.writeTemporaryPNGAsync(image)
+                await pasteboardService.writeTemporaryImageAsync(
+                    image,
+                    format: targetFormat,
+                    hdrHEIC: targetFormat == .heic
+                )
             }
         }
         let writerTask = Task { @MainActor in
@@ -55,19 +65,19 @@ final class ImageFileCopyService {
         }
         guard !Task.isCancelled, generation == requestID, shouldCommit() else {
             if let url {
-                pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
+                pasteboardService.tempFileStore.removeTemporaryFile(at: url)
             }
             return .cancelled
         }
         guard let url else { return .encodeFailed }
-        switch pasteboardService.writeImageFileURLIfUnchanged(url, expectedChangeCount: expectedChangeCount) {
+        switch pasteboardService.writeImageFileURLIfUnchanged(url, expectedChangeCount: baselineChangeCount) {
         case .written:
             return .written
         case .superseded:
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
+            pasteboardService.tempFileStore.removeTemporaryFile(at: url)
             return .superseded
         case .failed:
-            pasteboardService.tempFileStore.removeTemporaryPNG(at: url)
+            pasteboardService.tempFileStore.removeTemporaryFile(at: url)
             return .writeFailed
         }
     }

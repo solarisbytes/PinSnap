@@ -138,6 +138,26 @@ struct ReleasePolicyScriptTests {
         #expect(networkResult.status != 0)
         #expect(networkResult.stderr.contains("network.client"))
 
+        var missingNetworkServer = fixture.valid
+        missingNetworkServer.removeValue(forKey: "com.apple.security.network.server")
+        let missingNetworkServerResult = try runPolicy(
+            app: fixture.app,
+            root: fixture.root,
+            entitlements: missingNetworkServer
+        )
+        #expect(missingNetworkServerResult.status != 0)
+        #expect(missingNetworkServerResult.stderr.contains("network.server"))
+
+        var falseNetworkServer = fixture.valid
+        falseNetworkServer["com.apple.security.network.server"] = false
+        let falseNetworkServerResult = try runPolicy(
+            app: fixture.app,
+            root: fixture.root,
+            entitlements: falseNetworkServer
+        )
+        #expect(falseNetworkServerResult.status != 0)
+        #expect(falseNetworkServerResult.stderr.contains("network.server"))
+
         var debugEntitled = fixture.valid
         debugEntitled["com.apple.security.get-task-allow"] = true
         let taskAllow = try runPolicy(app: fixture.app, root: fixture.root, entitlements: debugEntitled)
@@ -205,7 +225,8 @@ struct ReleasePolicyScriptTests {
             .write(to: contents.appendingPathComponent("Info.plist"))
         let valid: [String: Any] = [
             "com.apple.security.app-sandbox": true,
-            "com.apple.security.network.client": true
+            "com.apple.security.network.client": true,
+            "com.apple.security.network.server": true
         ]
         return PolicyBundleFixture(root: root, app: app, valid: valid)
     }

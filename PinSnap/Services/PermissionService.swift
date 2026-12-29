@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 
 @MainActor
-protocol ScreenCapturePermissionProviding: AnyObject {
+protocol ScreenCapturePermissionProviding: AnyObject, Sendable {
     var isGranted: Bool { get }
     @discardableResult
     func requestAccess() -> Bool

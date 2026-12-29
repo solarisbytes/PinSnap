@@ -14,6 +14,9 @@ struct AppSettingsSnapshot: Equatable {
     var defaultDirectoryChange: SaveDirectoryChange = .unchanged
     var appLanguage: AppLanguage = .system
     var whiteboardPreferences: WhiteboardPreferences = .default
+    var hdrCaptureEnabled: Bool = false
+    var mcpServerEnabled: Bool = false
+    var mcpServerPort: Int = MCPPreferences.defaultPort
 }
 
 enum SettingsTab: String, CaseIterable {
@@ -44,6 +47,25 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     private var onApplySnapshot: ((AppSettingsSnapshot) -> Bool)?
     var onRecordingStateChanged: ((Bool) -> Void)?
     var onClose: (() -> Void)?
+    var onCopyMCPConfig: (() -> Void)? {
+        get { generalTabView.onCopyMCPConfig }
+        set { generalTabView.onCopyMCPConfig = newValue }
+    }
+
+    var onRotateMCPToken: (() -> Void)? {
+        get { generalTabView.onRotateMCPToken }
+        set { generalTabView.onRotateMCPToken = newValue }
+    }
+
+    var onMCPPermissionCheck: (() -> Void)? {
+        get { generalTabView.onMCPPermissionCheck }
+        set { generalTabView.onMCPPermissionCheck = newValue }
+    }
+
+    var onMCPRetry: (() -> Void)? {
+        get { generalTabView.onMCPRetry }
+        set { generalTabView.onMCPRetry = newValue }
+    }
 
     init(
         snapshot: AppSettingsSnapshot,
@@ -58,7 +80,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         shortcutsTabView = SettingsShortcutsTabView(shortcuts: snapshot.shortcuts)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 540, height: 544),
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 660),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -106,6 +128,18 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         statusLabel.stringValue = ""
     }
 
+    func setMCPServerEnabledInUI(_ enabled: Bool) {
+        generalTabView.mcpServerEnabled = enabled
+    }
+
+    func updateMCPStatus(text: String, screenRecordingGranted: Bool, isError: Bool = false) {
+        generalTabView.updateMCPStatus(text: text, screenRecordingGranted: screenRecordingGranted, isError: isError)
+    }
+
+    func showMCPStatusMessage(_ message: String) {
+        statusLabel.stringValue = message
+    }
+
     func windowWillClose(_: Notification) {
         shortcutsTabView.cancelAllRecording()
         onClose?()
@@ -121,10 +155,13 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         generalTabView.copyAsFileEnabled = snapshot.copyAsFileEnabled
         generalTabView.autoCheckUpdatesEnabled = snapshot.autoCheckUpdatesEnabled
         generalTabView.appLanguage = snapshot.appLanguage
+        generalTabView.mcpServerEnabled = snapshot.mcpServerEnabled
+        generalTabView.mcpServerPort = snapshot.mcpServerPort
         capturePinTabView.delayedCaptureSeconds = snapshot.delayedCaptureSeconds
         capturePinTabView.defaultPinShadowEnabled = snapshot.defaultPinShadowEnabled
         capturePinTabView.defaultPinCornerRadius = snapshot.defaultPinCornerRadius
         capturePinTabView.whiteboardPreferences = snapshot.whiteboardPreferences
+        capturePinTabView.hdrCaptureEnabled = snapshot.hdrCaptureEnabled
         capturePinTabView.ignoredBundleIDs = snapshot.ignoredBundleIDs
         saveTabView.preferences = snapshot.savePreferences
         shortcutsTabView.reload(shortcuts: snapshot.shortcuts)
@@ -221,7 +258,8 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             defaultPinCornerRadius: PinGeometry.defaultCornerRadius,
             savePreferences: defaultSave,
             appLanguage: .system,
-            whiteboardPreferences: .default
+            whiteboardPreferences: .default,
+            hdrCaptureEnabled: false
         ))
     }
 
@@ -229,6 +267,11 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     private func saveClicked(_: NSButton) {
         guard let onApplySnapshot else { return }
         shortcutsTabView.cancelAllRecording()
+        guard generalTabView.isMCPPortValid else {
+            generalTabView.showMCPPortValidationError()
+            statusLabel.stringValue = L10n.tr("settings.mcp.invalidPort")
+            return
+        }
         let shortcuts = shortcutsTabView.currentShortcuts()
         if let conflict = ShortcutStore.findConflict(in: shortcuts) {
             let alert = NSAlert()
@@ -254,7 +297,10 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             savePreferences: saveTabView.preferences,
             defaultDirectoryChange: saveTabView.directoryChange,
             appLanguage: generalTabView.appLanguage,
-            whiteboardPreferences: capturePinTabView.whiteboardPreferences
+            whiteboardPreferences: capturePinTabView.whiteboardPreferences,
+            hdrCaptureEnabled: capturePinTabView.hdrCaptureEnabled,
+            mcpServerEnabled: generalTabView.mcpServerEnabled,
+            mcpServerPort: generalTabView.mcpServerPort
         )
         if onApplySnapshot(snapshot) {
             close()

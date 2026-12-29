@@ -34,6 +34,40 @@ final class SettingsGeneralTabView: NSView {
         action: nil
     )
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let mcpCheckbox = NSButton(
+        checkboxWithTitle: L10n.tr("settings.mcp.enable"),
+        target: nil,
+        action: nil
+    )
+    private let mcpPortField = NSTextField(string: "\(MCPPreferences.defaultPort)")
+    private let mcpPortErrorLabel = NSTextField(wrappingLabelWithString: "")
+    private let mcpStatusLabel = NSTextField(wrappingLabelWithString: "")
+    private let mcpRetryButton = NSButton(
+        title: L10n.tr("settings.mcp.retry"),
+        target: nil,
+        action: nil
+    )
+    private let mcpPermissionLabel = NSTextField(labelWithString: "")
+    private let mcpCopyButton = NSButton(
+        title: L10n.tr("settings.mcp.copyConfig"),
+        target: nil,
+        action: nil
+    )
+    private let mcpRotateButton = NSButton(
+        title: L10n.tr("settings.mcp.rotateToken"),
+        target: nil,
+        action: nil
+    )
+    private let mcpPermissionButton = NSButton(
+        title: L10n.tr("settings.mcp.checkPermission"),
+        target: nil,
+        action: nil
+    )
+
+    var onCopyMCPConfig: (() -> Void)?
+    var onRotateMCPToken: (() -> Void)?
+    var onMCPPermissionCheck: (() -> Void)?
+    var onMCPRetry: (() -> Void)?
 
     private let launchAtLoginService: LaunchAtLoginProviding
     var onStatusMessage: ((String) -> Void)?
@@ -71,6 +105,39 @@ final class SettingsGeneralTabView: NSView {
         set { autoCheckUpdatesCheckbox.state = newValue ? .on : .off }
     }
 
+    var mcpServerEnabled: Bool {
+        get { mcpCheckbox.state == .on }
+        set { mcpCheckbox.state = newValue ? .on : .off }
+    }
+
+    var mcpServerPort: Int {
+        get {
+            let text = mcpPortField.stringValue.trimmingCharacters(in: .whitespaces)
+            return Int(text) ?? MCPPreferences.defaultPort
+        }
+        set { mcpPortField.stringValue = "\(newValue)" }
+    }
+
+    var isMCPPortValid: Bool {
+        let text = mcpPortField.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, text.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let port = Int(text) else { return false }
+        return MCPPreferences.validPortRange.contains(port)
+    }
+
+    func showMCPPortValidationError() {
+        mcpPortErrorLabel.stringValue = L10n.tr("settings.mcp.invalidPort")
+        mcpPortErrorLabel.isHidden = false
+    }
+
+    func updateMCPStatus(text: String, screenRecordingGranted: Bool, isError: Bool = false) {
+        mcpStatusLabel.stringValue = text
+        mcpRetryButton.isHidden = !isError
+        mcpPermissionLabel.stringValue = screenRecordingGranted
+            ? L10n.tr("settings.mcp.permissionGranted")
+            : L10n.tr("settings.mcp.permissionMissing")
+    }
+
     init(launchAtLoginService: LaunchAtLoginProviding) {
         self.launchAtLoginService = launchAtLoginService
         super.init(frame: .zero)
@@ -93,7 +160,7 @@ final class SettingsGeneralTabView: NSView {
     }
 
     private func buildUI() {
-        let stack = SettingsFormSupport.makeFormStack(in: self)
+        let stack = SettingsFormSupport.makeFormStack(in: self, scrollable: true)
 
         launchAtLoginCheckbox.target = self
         launchAtLoginCheckbox.action = #selector(launchAtLoginToggled(_:))
@@ -124,6 +191,102 @@ final class SettingsGeneralTabView: NSView {
             languagePopUp.addItem(withTitle: lang.displayTitle)
         }
         stack.addArrangedSubview(SettingsFormSupport.popUpRow(L10n.tr("settings.language.label"), popUp: languagePopUp))
+
+        buildMCPSection(in: stack)
+    }
+
+    private func buildMCPSection(in stack: NSStackView) {
+        SettingsFormSupport.addFullWidth(UIComponentFactory.horizontalBoxSeparator(), to: stack)
+        let heading = UIComponentFactory.label(L10n.tr("settings.mcp.section"))
+        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        stack.addArrangedSubview(heading)
+        stack.addArrangedSubview(mcpCheckbox)
+
+        let privacyLabel = UIComponentFactory.noteLabel(L10n.tr("settings.mcp.privacyNote"))
+        SettingsFormSupport.addFullWidth(privacyLabel, to: stack)
+
+        mcpPortField.target = self
+        mcpPortField.action = #selector(mcpPortEdited)
+        mcpPortField.translatesAutoresizingMaskIntoConstraints = false
+        mcpPortField.widthAnchor.constraint(equalToConstant: 96).isActive = true
+        stack.addArrangedSubview(SettingsFormSupport.fieldRow(
+            L10n.tr("settings.mcp.portLabel"),
+            view: mcpPortField
+        ))
+        mcpPortErrorLabel.font = .systemFont(ofSize: 11)
+        mcpPortErrorLabel.textColor = .systemOrange
+        mcpPortErrorLabel.isHidden = true
+        SettingsFormSupport.addFullWidth(mcpPortErrorLabel, to: stack)
+        buildMCPStatusAndButtons(in: stack)
+    }
+
+    private func buildMCPStatusAndButtons(in stack: NSStackView) {
+        mcpStatusLabel.font = .systemFont(ofSize: 11)
+        mcpStatusLabel.textColor = .secondaryLabelColor
+        mcpRetryButton.bezelStyle = .rounded
+        mcpRetryButton.controlSize = .small
+        mcpRetryButton.target = self
+        mcpRetryButton.action = #selector(mcpRetryClicked)
+        mcpRetryButton.isHidden = true
+        let statusRow = NSStackView(views: [mcpStatusLabel, mcpRetryButton])
+        statusRow.orientation = .horizontal
+        statusRow.spacing = 8
+        stack.addArrangedSubview(statusRow)
+
+        for button in [mcpCopyButton, mcpRotateButton] {
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+        }
+        mcpCopyButton.target = self
+        mcpCopyButton.action = #selector(copyMCPClicked)
+        mcpRotateButton.target = self
+        mcpRotateButton.action = #selector(rotateMCPClicked)
+        let buttonRow = NSStackView(views: [mcpCopyButton, mcpRotateButton])
+        buttonRow.orientation = .horizontal
+        buttonRow.spacing = 8
+        stack.addArrangedSubview(buttonRow)
+        let tokenNote = UIComponentFactory.noteLabel(L10n.tr("settings.mcp.tokenNote"))
+        SettingsFormSupport.addFullWidth(tokenNote, to: stack)
+
+        mcpPermissionLabel.font = .systemFont(ofSize: 11)
+        mcpPermissionButton.bezelStyle = .rounded
+        mcpPermissionButton.controlSize = .small
+        mcpPermissionButton.target = self
+        mcpPermissionButton.action = #selector(mcpPermissionClicked)
+        let permissionRow = NSStackView(views: [mcpPermissionLabel, mcpPermissionButton])
+        permissionRow.orientation = .horizontal
+        permissionRow.spacing = 8
+        stack.addArrangedSubview(permissionRow)
+        updateMCPStatus(text: L10n.tr("settings.mcp.statusOff"), screenRecordingGranted: false)
+    }
+
+    @objc
+    private func mcpPortEdited() {
+        if isMCPPortValid {
+            mcpPortErrorLabel.isHidden = true
+        } else {
+            showMCPPortValidationError()
+        }
+    }
+
+    @objc
+    private func mcpRetryClicked() {
+        onMCPRetry?()
+    }
+
+    @objc
+    private func copyMCPClicked() {
+        onCopyMCPConfig?()
+    }
+
+    @objc
+    private func rotateMCPClicked() {
+        onRotateMCPToken?()
+    }
+
+    @objc
+    private func mcpPermissionClicked() {
+        onMCPPermissionCheck?()
     }
 
     @objc

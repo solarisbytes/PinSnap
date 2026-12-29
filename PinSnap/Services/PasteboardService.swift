@@ -3,145 +3,6 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Optional temporary PNG file storage for the pasteboard, used only when the user explicitly enables "copy as file
-/// object".
-final class TempScreenshotFileStore {
-    let directoryURL: URL
-    let maxRetainedFiles: Int
-    private let fileManager: FileManager
-
-    init(
-        directoryURL: URL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PinSnapClipboard", isDirectory: true),
-        maxRetainedFiles: Int = 5,
-        fileManager: FileManager = .default
-    ) {
-        self.directoryURL = directoryURL
-        self.maxRetainedFiles = max(1, maxRetainedFiles)
-        self.fileManager = fileManager
-    }
-
-    func writeTemporaryPNG(_ image: CGImage) -> URL? {
-        Self.writeTemporaryPNG(
-            image,
-            directoryURL: directoryURL,
-            maxRetainedFiles: maxRetainedFiles,
-            fileManager: fileManager
-        )
-    }
-
-    static func writeTemporaryPNG(
-        _ image: CGImage,
-        directoryURL: URL,
-        maxRetainedFiles: Int,
-        fileManager: FileManager = .default
-    ) -> URL? {
-        do {
-            try ensureSafeDirectory(at: directoryURL, fileManager: fileManager)
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
-            let suffix = UUID().uuidString.prefix(8).lowercased()
-            let filename = "PinSnap-\(formatter.string(from: Date()))-\(suffix).png"
-            let url = directoryURL.appendingPathComponent(filename)
-            guard let data = CFDataCreateMutable(nil, 0),
-                  let destination = CGImageDestinationCreateWithData(
-                      data,
-                      UTType.png.identifier as CFString,
-                      1,
-                      nil
-                  )
-            else {
-                return nil
-            }
-            CGImageDestinationAddImage(destination, image, nil)
-            guard CGImageDestinationFinalize(destination) else {
-                return nil
-            }
-            try (data as Data).write(to: url, options: .atomic)
-            pruneOldFiles(
-                in: directoryURL,
-                maxRetainedFiles: maxRetainedFiles,
-                protecting: url,
-                fileManager: fileManager
-            )
-            return url
-        } catch {
-            return nil
-        }
-    }
-
-    private static func ensureSafeDirectory(at directoryURL: URL, fileManager: FileManager) throws {
-        var isDirectory: ObjCBool = false
-        if fileManager.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory) {
-            let values = try directoryURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-            guard values.isSymbolicLink != true, values.isDirectory == true else {
-                throw CocoaError(.fileWriteNoPermission)
-            }
-        } else {
-            try fileManager.createDirectory(
-                at: directoryURL,
-                withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
-            )
-        }
-    }
-
-    /// Deletes only PNG files inside this temporary directory for rollback of canceled/failed file copies, avoiding
-    /// leftovers or deleting unrelated paths.
-    func removeTemporaryPNG(at url: URL) {
-        let standardizedDir = directoryURL.resolvingSymlinksInPath().standardizedFileURL
-        let standardizedFile = url.resolvingSymlinksInPath().standardizedFileURL
-        guard standardizedFile.deletingLastPathComponent().path == standardizedDir.path,
-              standardizedFile.pathExtension.lowercased() == "png"
-        else { return }
-        try? fileManager.removeItem(at: standardizedFile)
-    }
-
-    func pruneOldFiles(protecting protectedURL: URL? = nil) {
-        Self.pruneOldFiles(
-            in: directoryURL,
-            maxRetainedFiles: maxRetainedFiles,
-            protecting: protectedURL,
-            fileManager: fileManager
-        )
-    }
-
-    private static func pruneOldFiles(
-        in directoryURL: URL,
-        maxRetainedFiles: Int,
-        protecting protectedURL: URL?,
-        fileManager: FileManager
-    ) {
-        guard let urls = try? fileManager.contentsOfDirectory(
-            at: directoryURL,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else { return }
-        let sorted = urls.sorted { lhs, rhs in
-            if let protectedURL {
-                if lhs.standardizedFileURL == protectedURL.standardizedFileURL { return true }
-                if rhs.standardizedFileURL == protectedURL.standardizedFileURL { return false }
-            }
-            let lDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                ?? .distantPast
-            let rDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                ?? .distantPast
-            if lDate != rDate { return lDate > rDate }
-            return lhs.lastPathComponent > rhs.lastPathComponent
-        }
-        guard sorted.count > maxRetainedFiles else { return }
-        for stale in sorted.dropFirst(maxRetainedFiles) {
-            try? fileManager.removeItem(at: stale)
-        }
-    }
-
-    func cleanupAll() {
-        guard fileManager.fileExists(atPath: directoryURL.path) else { return }
-        try? fileManager.removeItem(at: directoryURL)
-    }
-}
-
 enum PasteboardPinPayload {
     case image(CGImage)
     case color(hex: String, color: SRGBColor)
@@ -160,6 +21,13 @@ enum PasteboardFileWriteResult {
     case failed
 }
 
+enum HDRClipboardWriteResult: Equatable, Sendable {
+    case written
+    case encodeFailed
+    case writeFailed
+    case cancelled
+}
+
 @MainActor
 final class PasteboardService {
     /// Limits decoded pixels and input bytes for untrusted pasteboard images to prevent decompression bombs from
@@ -173,6 +41,8 @@ final class PasteboardService {
     private let changeCountProvider: (() -> Int)?
     let tempFileStore: TempScreenshotFileStore
     private(set) var lastReadErrorMessage: String?
+    /// Test seam to simulate pasteboard file-URL write failures/supersession without touching real clipboard.
+    var fileURLWriteOverride: ((URL, Int) -> PasteboardFileWriteResult)?
 
     var changeCount: Int { changeCountProvider?() ?? pasteboard.changeCount }
 
@@ -201,15 +71,24 @@ final class PasteboardService {
         return pasteboard.writeObjects([nsImage])
     }
 
-    /// Asynchronously encodes a PNG to the temporary directory and returns a file URL; never touches the pasteboard so
-    /// canceled results can be discarded safely.
-    func writeTemporaryPNGAsync(_ image: CGImage) async -> URL? {
-        guard image.width > 0, image.height > 0, !Task.isCancelled else { return nil }
+    /// Writes temporary PNG or HEIC image data without touching the pasteboard. When HEIC is selected with
+    /// `hdrHEIC` true, encodes via the ISO gain-map HDR HEIC encoder so extension and bytes always match.
+    func writeTemporaryImageAsync(
+        _ image: CGImage,
+        format: ImageExportFormat,
+        hdrHEIC: Bool? = nil
+    ) async -> URL? {
+        guard format == .png || format == .heic,
+              image.width > 0, image.height > 0, !Task.isCancelled
+        else { return nil }
         let directoryURL = tempFileStore.directoryURL
         let maxRetained = tempFileStore.maxRetainedFiles
+        let useHDRHEIC = hdrHEIC ?? (format == .heic)
         let writerTask = Task.detached(priority: .userInitiated) {
-            TempScreenshotFileStore.writeTemporaryPNG(
+            TempScreenshotFileStore.writeTemporary(
                 image,
+                format: format,
+                hdrHEIC: useHDRHEIC,
                 directoryURL: directoryURL,
                 maxRetainedFiles: maxRetained
             )
@@ -220,10 +99,14 @@ final class PasteboardService {
             writerTask.cancel()
         }
         if Task.isCancelled, let url {
-            tempFileStore.removeTemporaryPNG(at: url)
+            tempFileStore.removeTemporaryFile(at: url)
             return nil
         }
         return url
+    }
+
+    func writeTemporaryPNGAsync(_ image: CGImage) async -> URL? {
+        await writeTemporaryImageAsync(image, format: .png, hdrHEIC: false)
     }
 
     /// Writes the file URL only if the pasteboard has not changed since background encoding began, so late results do
@@ -233,6 +116,9 @@ final class PasteboardService {
         _ url: URL,
         expectedChangeCount: Int
     ) -> PasteboardFileWriteResult {
+        if let fileURLWriteOverride {
+            return fileURLWriteOverride(url, expectedChangeCount)
+        }
         guard changeCount == expectedChangeCount else { return .superseded }
         pasteboard.clearContents()
         return pasteboard.writeObjects([url as NSURL]) ? .written : .failed

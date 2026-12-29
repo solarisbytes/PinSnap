@@ -96,6 +96,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
     case delayedCapture
     case openWhiteboard
     case openCodeCard
+    case recordScreen
 
     var id: String { rawValue }
 
@@ -112,6 +113,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .delayedCapture: 9
         case .openWhiteboard: 10
         case .openCodeCard: 11
+        case .recordScreen: 12
         }
     }
 
@@ -128,6 +130,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .delayedCapture: L10n.tr("hotkey.delayedCapture")
         case .openWhiteboard: L10n.tr("hotkey.openWhiteboard")
         case .openCodeCard: L10n.tr("hotkey.openCodeCard")
+        case .recordScreen: L10n.tr("record.shortcut.title")
         }
     }
 
@@ -137,7 +140,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
         case .pin: .defaultPin
         case .captureLastRegionCopy, .captureLastRegionPin, .captureOCR,
              .togglePinsVisibility, .restoreAllMouseEvents, .reopenLastClosedPin,
-             .delayedCapture, .openWhiteboard, .openCodeCard:
+             .delayedCapture, .openWhiteboard, .openCodeCard, .recordScreen:
             nil
         }
     }

@@ -27,7 +27,7 @@ verify_app_policy() {
         return 1
     fi
 
-    local entitlements_file sandbox_value task_allow_value network_value
+    local entitlements_file sandbox_value task_allow_value network_value network_server_value
     entitlements_file="$(mktemp "${TMPDIR:-/tmp}/pinsnap-entitlements.XXXXXX")"
     if ! codesign -d --xml --entitlements - "$app_path" 2>/dev/null > "$entitlements_file"; then
         rm -f "$entitlements_file"
@@ -37,6 +37,7 @@ verify_app_policy() {
     sandbox_value="$(/usr/bin/plutil -extract 'com\.apple\.security\.app-sandbox' raw -o - "$entitlements_file" 2>/dev/null || true)"
     task_allow_value="$(/usr/bin/plutil -extract 'com\.apple\.security\.get-task-allow' raw -o - "$entitlements_file" 2>/dev/null || true)"
     network_value="$(/usr/bin/plutil -extract 'com\.apple\.security\.network\.client' raw -o - "$entitlements_file" 2>/dev/null || true)"
+    network_server_value="$(/usr/bin/plutil -extract 'com\.apple\.security\.network\.server' raw -o - "$entitlements_file" 2>/dev/null || true)"
     rm -f "$entitlements_file"
     if [[ "$sandbox_value" != "true" ]]; then
         echo "error: Release is missing App Sandbox" >&2
@@ -48,6 +49,10 @@ verify_app_policy() {
     fi
     if [[ "$network_value" != "true" ]]; then
         echo "error: Release is missing network.client required for update checks" >&2
+        return 1
+    fi
+    if [[ "$network_server_value" != "true" ]]; then
+        echo "error: Release is missing network.server required for local loopback MCP listener" >&2
         return 1
     fi
 

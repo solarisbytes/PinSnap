@@ -184,6 +184,7 @@ struct SavePreferences: Equatable, Sendable {
     var compressionQuality: Double = 0.9
     var fileNameTemplate: String = SaveFileNameTemplate.defaultTemplate
     var autoSaveEnabled: Bool = false
+    var preferHDRHEIC: Bool = true
     var defaultDirectoryDisplayPath: String?
 
     static let `default` = SavePreferences()
@@ -221,6 +222,7 @@ final class SavePreferencesStore {
         static let compressionQuality = "save.compressionQuality"
         static let fileNameTemplate = "save.fileNameTemplate"
         static let autoSaveEnabled = "save.autoSaveEnabled"
+        static let preferHDRHEIC = "save.preferHDRHEIC"
         static let defaultDirectoryBookmark = "save.defaultDirectoryBookmark"
         static let defaultDirectoryDisplayPath = "save.defaultDirectoryDisplayPath"
     }
@@ -286,6 +288,9 @@ final class SavePreferencesStore {
         if defaults.object(forKey: Key.autoSaveEnabled) != nil {
             prefs.autoSaveEnabled = defaults.bool(forKey: Key.autoSaveEnabled)
         }
+        if defaults.object(forKey: Key.preferHDRHEIC) != nil {
+            prefs.preferHDRHEIC = defaults.bool(forKey: Key.preferHDRHEIC)
+        }
         prefs.defaultDirectoryDisplayPath = defaults.string(forKey: Key.defaultDirectoryDisplayPath)
         return prefs
     }
@@ -297,6 +302,7 @@ final class SavePreferencesStore {
         let trimmed = preferences.fileNameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
         defaults.set(trimmed.isEmpty ? SaveFileNameTemplate.defaultTemplate : trimmed, forKey: Key.fileNameTemplate)
         defaults.set(preferences.autoSaveEnabled, forKey: Key.autoSaveEnabled)
+        defaults.set(preferences.preferHDRHEIC, forKey: Key.preferHDRHEIC)
     }
 
     func makeDefaultDirectoryBookmarkData(for directoryURL: URL) throws -> Data {

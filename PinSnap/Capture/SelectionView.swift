@@ -47,11 +47,28 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var hintText: String?
     private var hintGeneration = 0
 
-    // Annotation state (bound to the original screenshot's local AppKit point coordinate system)
-    var history = AnnotationHistory()
+    /// Annotation state (bound to the original screenshot's local AppKit point coordinate system)
+    var history = AnnotationHistory() {
+        didSet {
+            if history.annotations.isEmpty != oldValue.annotations.isEmpty {
+                onHDRQualificationMayHaveChanged?()
+            }
+        }
+    }
+
     var annotationState = AnnotationToolState(tool: .select)
     var activeColorFormat: ColorFormat = .hexUpper
-    var activeExportStyle: ExportStyle = .none
+    var activeExportStyle: ExportStyle = .none {
+        didSet {
+            if activeExportStyle.isDefault != oldValue.isDefault {
+                onHDRQualificationMayHaveChanged?()
+            }
+        }
+    }
+
+    var onHDRQualificationMayHaveChanged: (() -> Void)?
+    var isRecordingActiveProvider: (() -> Bool)?
+    var onRecordingActiveCaptureBlocked: (() -> Void)?
     var aspectRatio: SelectionAspectRatio = .free
     var sizeUnit: SizeDisplayUnit = .px
     var isCleanedUp = false
@@ -102,6 +119,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var onOCR: (() -> Void)?
     var onBarcode: (() -> Void)?
     var onScrollCapture: (() -> Void)?
+    var onRecordScreen: (() -> Void)?
     var onPickColor: ((String) -> Void)?
 
     init(

@@ -46,6 +46,7 @@ extension AppDelegate {
         !captureManager.hasActiveSession
             && !captureManager.isCapturingTransition
             && !captureManager.scrollCaptureCoordinator.isActive
+            && !recordingCoordinator.isSessionActive
     }
 
     func startDelayedCapture(seconds: Int?) {
@@ -91,6 +92,7 @@ extension AppDelegate {
 
     func notifyScrollExclusionsChanged() {
         captureManager.scrollCaptureCoordinator.excludedWindowsDidChange()
+        recordingCoordinator.excludedWindowsDidChange()
     }
 
     func setupScrollCaptureCallbacks(excludedWindowNumbers: @escaping () -> [Int]) {

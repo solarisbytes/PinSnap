@@ -72,6 +72,10 @@ extension SelectionView {
             self?.commitActiveTextIfNeeded()
             self?.onScrollCapture?()
         }
+        toolbarView.onRecordScreen = { [weak self] in
+            self?.commitActiveTextIfNeeded()
+            self?.onRecordScreen?()
+        }
         toolbarView.onSavePNG = { [weak self] in
             self?.commitActiveTextIfNeeded()
             self?.onSavePNG?()
