@@ -95,6 +95,13 @@ final class SecondaryScreenOverlayView: NSView {
         let localSelection = primary.selectionRect.map {
             $0.offsetBy(dx: offset.x, dy: offset.y)
         }
+        if primary.isContentZoomed, let localSelection, let patch = primary.contentPatchImage() {
+            context.saveGState()
+            context.clip(to: localSelection)
+            context.interpolationQuality = .high
+            patch.draw(in: localSelection, from: .zero, operation: .sourceOver, fraction: 1)
+            context.restoreGState()
+        }
         drawDimMask(selectionInThisTile: localSelection)
     }
 
@@ -165,7 +172,11 @@ final class SecondaryScreenOverlayView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        primarySelectionView?.scrollWheel(with: event)
+        guard let primary = primarySelectionView else { return }
+        if primary.handleContentZoomScroll(with: event, atPrimaryLocal: primaryLocalPoint(from: event)) {
+            return
+        }
+        primary.scrollWheel(with: event)
     }
 
     override func rightMouseDown(with event: NSEvent) {

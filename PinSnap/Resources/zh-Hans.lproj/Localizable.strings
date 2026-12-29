@@ -472,6 +472,7 @@
 "selection.hint.resetStyle" = "已恢复默认标注样式与单位";
 "selection.hint.colorFormat" = "取色格式：%@";
 "selection.hint.opacity" = "标注不透明度：%d%%";
+"selection.hint.contentZoom" = "框内缩放：%d%%";
 "selection.hint.replayBounds" = "历史回放仅支持在裁剪区域内编辑";
 "pin.annotation.renderFailed" = "标注渲染失败，未应用修改";
 "pin.text.truncatedBanner" = "仅显示部分内容，右键可复制完整文本";

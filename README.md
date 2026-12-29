@@ -47,7 +47,7 @@ Default global shortcuts (customizable in **Settings → Shortcuts**):
 | Annotate a pinned image | `Space` (or right-click pin → **Annotate**) |
 | Cancel capture / close | `Esc` |
 
-During capture, use the floating toolbar below the selection to draw shapes, arrows, mosaics, or apply blur, trigger OCR, start scrolling capture, save, or pin the result.
+During capture, use the floating toolbar below the selection to draw shapes, arrows, mosaics, or apply blur, trigger OCR, start scrolling capture, save, or pin the result. Inside the selection, scrolling zooms the content and takes precedence over opacity-scroll adjustment; resizing/moving the outer frame or starting scrolling capture resets content zoom to 1×.
 
 Handy in-capture shortcuts (only active while not typing in a text field):
 
@@ -57,6 +57,8 @@ Handy in-capture shortcuts (only active while not typing in a text field):
 | `W` `A` `S` `D` | Nudge color sampling point by 1 physical pixel (before making a selection) |
 | `,` / `.` | Step backward / forward through in-memory capture history |
 | `U` | Toggle `px` / `pt` size unit |
+| Scroll wheel / two-finger scroll inside selection | Zoom captured content (1×–8×) around the pointer while keeping the outer selection frame fixed |
+| `0` | Reset in-selection content zoom to 1× |
 | Arrow keys / `Shift + Arrow` | Nudge selection / nudge by a larger step |
 | `Option + Arrow` / `Option + Shift + Arrow` | Expand / shrink selection from that edge |
 | `⌘Z` / `⌘⇧Z` / `⌘S` | Undo / redo / save |

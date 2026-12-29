@@ -171,8 +171,9 @@ extension SelectionView {
     }
 
     func handleColorPickKey() {
-        let point = resolvedMagnifierCursorPoint()
-        let override = activeMagnifierSourceOverride()
+        let displayPoint = resolvedMagnifierCursorPoint()
+        let point = contentSourcePointForInteraction(atDisplayPoint: displayPoint)
+        let override = activeMagnifierSourceOverride(for: point)
         let targetImage = override?.image ?? sourceImage
         let targetRect = override?.originRect ?? CGRect(origin: .zero, size: screenSize)
         let relativeCursor = CGPoint(x: point.x - targetRect.minX, y: point.y - targetRect.minY)
@@ -186,7 +187,7 @@ extension SelectionView {
         magnifierPixelOffsetX = sample.effectiveOffsetX
         magnifierPixelOffsetY = sample.effectiveOffsetY
         if isMagnifierEnabled {
-            refreshMagnifier(at: point)
+            refreshMagnifier(at: displayPoint)
         }
         if let color = ColorConversion.sRGBPixelColor(in: targetImage, x: sample.pixelX, y: sample.pixelY) {
             onPickColor?(color.formatted(as: activeColorFormat))

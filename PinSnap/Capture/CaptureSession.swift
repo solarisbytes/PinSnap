@@ -174,6 +174,9 @@ final class CaptureSession {
 
     func croppedImage() -> CGImage? {
         guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
+        if selectionView.isContentZoomed {
+            return selectionView.renderContentCroppedImage()
+        }
         let context = coordinateContext
         if let replay = context.replayState {
             let relativeAnnotations = selectionView.annotations.map {

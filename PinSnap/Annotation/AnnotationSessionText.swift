@@ -23,6 +23,7 @@ extension AnnotationSessionHost where Self: NSView {
             origin = sessionNewTextOrigin(at: point, fontSize: activeFontSize)
             initialText = ""
         }
+        activeTextOrigin = origin
         let displayFontSize = AnnotationEditing.textFieldFontSize(fontSize, viewScale: sessionTextViewScale)
         let placement = makeSessionTextFieldFrame(origin: origin, displayFontSize: displayFontSize)
         let field = NSTextField(frame: placement.frame)
@@ -36,7 +37,6 @@ extension AnnotationSessionHost where Self: NSView {
         field.delegate = self
         placement.view.addSubview(field)
         activeTextField = field
-        activeTextOrigin = origin
         sessionPrepareForTextInput(at: point)
         let hostWindow = placement.view.window ?? window
         hostWindow?.makeKeyAndOrderFront(nil)

@@ -134,6 +134,71 @@ enum RenderEngine {
         return applyExportStyle(to: cropped, style: exportStyle, scale: scale)
     }
 
+    /// Renders a sub-rectangle of a screen image (and its annotations) directly into a fixed output pixel canvas
+    /// with a single sampling pass, without intermediate crop-rect integer rounding.
+    static func renderContentRegion(
+        image: CGImage,
+        baseScreenSize: CGSize,
+        sourceRect: CGRect,
+        targetPixelSize: CGSize,
+        annotations: [AnnotationItem],
+        exportStyle: ExportStyle = .none,
+        pointScale: CGFloat = 1
+    ) -> CGImage? {
+        guard sourceRect.width > 0, sourceRect.height > 0,
+              baseScreenSize.width > 0, baseScreenSize.height > 0,
+              let context = targetPixelContext(targetPixelSize, for: image)
+        else { return nil }
+        let width = context.width
+        let height = context.height
+
+        let baseScaleX = CGFloat(image.width) / baseScreenSize.width
+        let baseScaleY = CGFloat(image.height) / baseScreenSize.height
+        let outputScaleX = CGFloat(width) / sourceRect.width
+        let outputScaleY = CGFloat(height) / sourceRect.height
+        context.interpolationQuality = .high
+        context.translateBy(x: -sourceRect.minX * outputScaleX, y: -sourceRect.minY * outputScaleY)
+        context.scaleBy(x: outputScaleX / baseScaleX, y: outputScaleY / baseScaleY)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        if !annotations.isEmpty {
+            AnnotationRenderer.drawAnnotations(
+                annotations,
+                in: context,
+                baseImage: image,
+                screenSize: baseScreenSize
+            )
+        }
+        guard let rendered = context.makeImage() else { return nil }
+        guard !exportStyle.isDefault else { return rendered }
+        return applyExportStyle(to: rendered, style: exportStyle, scale: max(1, pointScale))
+    }
+
+    /// Draws an intermediate source patch into a fixed-size output canvas, applying the optional export style.
+    static func renderResized(
+        image: CGImage,
+        targetPixelSize: CGSize,
+        exportStyle: ExportStyle = .none,
+        pointScale: CGFloat = 1
+    ) -> CGImage? {
+        guard let context = targetPixelContext(targetPixelSize, for: image) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        guard let resized = context.makeImage() else { return nil }
+        guard !exportStyle.isDefault else { return resized }
+        return applyExportStyle(to: resized, style: exportStyle, scale: max(1, pointScale))
+    }
+
+    private static func targetPixelContext(
+        _ targetPixelSize: CGSize,
+        for image: CGImage
+    ) -> CGContext? {
+        guard let width = Int(exactly: targetPixelSize.width.rounded()),
+              let height = Int(exactly: targetPixelSize.height.rounded()),
+              width > 0, height > 0
+        else { return nil }
+        return makeRGBContext(width: width, height: height, for: image)
+    }
+
     /// Applies rounded corners, outer border, and soft outer shadow to the cropped image, preserving alpha and
     /// expanding the canvas to prevent clipping.
     static func applyExportStyle(

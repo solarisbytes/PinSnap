@@ -472,6 +472,7 @@ You can also download the zip in a browser and install it manually.";
 "selection.hint.resetStyle" = "Default annotation styles and unit restored";
 "selection.hint.colorFormat" = "Color format: %@";
 "selection.hint.opacity" = "Annotation opacity: %d%%";
+"selection.hint.contentZoom" = "Content zoom: %d%%";
 "selection.hint.replayBounds" = "History replay only allows editing within the cropped region";
 "pin.annotation.renderFailed" = "Annotation rendering failed; changes were not applied";
 "pin.text.truncatedBanner" = "Showing partial content. Right-click to copy the full text.";

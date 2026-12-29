@@ -5,7 +5,9 @@ extension SelectionView: AnnotationSessionHost {
     var sessionInteractionBounds: CGRect { interactionBounds }
 
     var sessionTextViewScale: CGFloat {
-        bounds.width > 0 && screenSize.width > 0 ? bounds.width / screenSize.width : 1
+        let baseScale: CGFloat = bounds.width > 0 && screenSize.width > 0 ? bounds.width / screenSize.width : 1
+        let zoomScale = activeTextOrigin.map { contentScaleFactor(atSourcePoint: $0) } ?? 1
+        return baseScale * zoomScale
     }
 
     func sessionPersistStylePreferences() {
@@ -43,10 +45,11 @@ extension SelectionView: AnnotationSessionHost {
         origin: CGPoint,
         displayFontSize: CGFloat
     ) -> (view: NSView, frame: CGRect) {
-        let host = overlayHost(forPrimaryLocalPoint: origin)
+        let displayOrigin = contentDisplayPoint(forSourcePoint: origin)
+        let host = overlayHost(forPrimaryLocalPoint: displayOrigin)
         let hostOrigin = CGPoint(
-            x: origin.x - host.originInPrimaryLocal.x,
-            y: origin.y - host.originInPrimaryLocal.y
+            x: displayOrigin.x - host.originInPrimaryLocal.x,
+            y: displayOrigin.y - host.originInPrimaryLocal.y
         )
         let fieldWidth = min(max(host.bounds.maxX - hostOrigin.x - 16, 120), 320)
         let fieldHeight = max(displayFontSize + 12, 28)

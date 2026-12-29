@@ -35,7 +35,14 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     let imagePixelSize: CGSize
     let screenSize: CGSize
 
-    var selectionRect: CGRect?
+    var selectionRect: CGRect? {
+        didSet {
+            if selectionRect != oldValue { resetContentZoom() }
+        }
+    }
+
+    var contentSourceRect: CGRect?
+    var contentPatchCache: ContentPatchCache?
     var dragMode: DragMode?
     var hintText: String?
     private var hintGeneration = 0

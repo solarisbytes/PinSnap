@@ -13,6 +13,7 @@ extension CaptureSession {
                 return
             }
         }
+        selectionView.resetContentZoom()
         triggerSelectionAction { session in
             if let onRequestScrollCapture = session.onRequestScrollCapture {
                 onRequestScrollCapture(session)
@@ -27,7 +28,9 @@ extension CaptureSession {
     func makeHistoryEntry() -> CaptureHistoryEntry? {
         guard let local = selectionView.selectionRect, selectionView.hasValidSelection else { return nil }
         let context = coordinateContext
-        let croppedBase: CGImage? = if let replay = context.replayState {
+        let croppedBase: CGImage? = if selectionView.isContentZoomed {
+            selectionView.renderContentBaseImage()
+        } else if let replay = context.replayState {
             RenderEngine.renderCrop(
                 image: replay.entry.croppedBaseImage,
                 pixelRect: context.pixelCropRect(for: local)
@@ -46,9 +49,11 @@ extension CaptureSession {
             )
         }
         guard let croppedBase else { return nil }
-        let relativeAnnotations = selectionView.annotations.map {
-            AnnotationEditing.translated($0, by: CGPoint(x: -local.minX, y: -local.minY))
-        }
+        let relativeAnnotations = selectionView.isContentZoomed
+            ? selectionView.contentSelectionRelativeAnnotations()
+            : selectionView.annotations.map {
+                AnnotationEditing.translated($0, by: CGPoint(x: -local.minX, y: -local.minY))
+            }
         let globalRect = coordinateContext.globalRect(fromPrimaryLocal: local)
         return CaptureHistoryEntry(
             croppedBaseImage: croppedBase,

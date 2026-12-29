@@ -41,6 +41,13 @@ extension SelectionView {
                 patchCache: effectPatchCache
             )
         }
+        if isContentZoomed, let selection = selectionRect, let patch = contentPatchImage() {
+            context.saveGState()
+            context.clip(to: selection)
+            context.interpolationQuality = .high
+            patch.draw(in: selection, from: .zero, operation: .sourceOver, fraction: 1)
+            context.restoreGState()
+        }
         if let selection = selectionRect, selection.width > 0, selection.height > 0 {
             drawSelectionMask(for: selection)
         } else {
@@ -62,7 +69,9 @@ extension SelectionView {
         border.stroke()
         drawHandles(in: selection)
         drawSizeLabel(for: selection)
-        if let selectedItem = selectedAnnotation { drawAnnotationSelection(for: selectedItem) }
+        if let selectedItem = selectedAnnotation {
+            drawAnnotationSelection(for: contentDisplayAnnotation(selectedItem))
+        }
     }
 
     private func pendingDraftAnnotation() -> AnnotationItem? {

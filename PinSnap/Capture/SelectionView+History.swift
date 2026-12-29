@@ -5,6 +5,7 @@ struct LiveCaptureDraft {
     let history: AnnotationHistory
     let selectedAnnotationID: UUID?
     let exportStyle: ExportStyle
+    var contentSourceRect: CGRect?
 }
 
 @MainActor
@@ -62,7 +63,8 @@ extension SelectionView {
                 selectionRect: selectionRect,
                 history: history,
                 selectedAnnotationID: selectedAnnotationID,
-                exportStyle: activeExportStyle
+                exportStyle: activeExportStyle,
+                contentSourceRect: contentSourceRect
             )
             let lastIndex = store.count - 1
             enterHistoryReplay(index: lastIndex, entry: store.entries[lastIndex], liveDraft: liveDraft)
@@ -100,6 +102,8 @@ extension SelectionView {
             baseRect: baseRect,
             liveDraft: liveDraft
         )
+        contentSourceRect = nil
+        contentPatchCache = nil
         selectionRect = baseRect
         history = AnnotationHistory(initialAnnotations: restoredAnnotations)
         selectedAnnotationID = nil
@@ -112,6 +116,7 @@ extension SelectionView {
     private func exitHistoryReplay(restoring liveDraft: LiveCaptureDraft) {
         replayState = nil
         selectionRect = liveDraft.selectionRect
+        contentSourceRect = liveDraft.contentSourceRect
         history = liveDraft.history
         selectedAnnotationID = liveDraft.selectedAnnotationID
         syncAfterReplayTransition(exportStyle: liveDraft.exportStyle)

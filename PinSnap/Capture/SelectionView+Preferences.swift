@@ -103,11 +103,11 @@ extension SelectionView {
         return CGPoint(x: bounds.midX, y: bounds.midY)
     }
 
-    func activeMagnifierSourceOverride() -> (image: CGImage, originRect: CGRect)? {
+    func activeMagnifierSourceOverride(for point: CGPoint? = nil) -> (image: CGImage, originRect: CGRect)? {
         if let replay = replayState {
             return (replay.entry.croppedBaseImage, replay.baseRect)
         }
-        if let layout = multiScreenLayout, let cursor = lastMagnifierCursorPoint {
+        if let layout = multiScreenLayout, let cursor = point ?? lastMagnifierCursorPoint {
             let globalCursor = CGPoint(x: cursor.x + layout.primaryFrame.minX, y: cursor.y + layout.primaryFrame.minY)
             if let tile = layout.tile(containingGlobalPoint: globalCursor) {
                 let localOrigin = CGPoint(
@@ -121,6 +121,7 @@ extension SelectionView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        if handleContentZoomScroll(with: event) { return }
         if sessionHandleOpacityScrollWheel(with: event) { return }
         super.scrollWheel(with: event)
     }

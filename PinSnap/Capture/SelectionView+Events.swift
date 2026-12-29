@@ -35,13 +35,14 @@ extension SelectionView {
     }
 
     func handleMouseDown(at point: CGPoint, clickCount: Int = 1, isShiftPressed: Bool = false) {
-        if let current = selectionRect,
-           handleActiveToolMouseDown(at: point, in: current, isShiftPressed: isShiftPressed) { return }
+        let annotationPoint = contentSourcePointForInteraction(atDisplayPoint: point)
+        if let current = selectionRect, current.contains(point),
+           handleActiveToolMouseDown(at: annotationPoint, in: current, isShiftPressed: isShiftPressed) { return }
         guard let current = selectionRect else {
             beginNewSelection(at: point)
             return
         }
-        if activeTool == .select, handleSelectAnnotationMouseDown(at: point, clickCount: clickCount) {
+        if activeTool == .select, handleSelectAnnotationMouseDown(at: annotationPoint, clickCount: clickCount) {
             return
         }
         selectedAnnotationID = nil
@@ -57,7 +58,11 @@ extension SelectionView {
         if activeTool == .eraser {
             selectedAnnotationID = nil
             let baseline = history.annotations
-            if let hitID = AnnotationEditing.hitTest(point: point, in: history.annotations) {
+            if let hitID = AnnotationEditing.hitTest(
+                point: point,
+                in: history.annotations,
+                tolerance: 6 / contentScaleFactor
+            ) {
                 history.previewRemove(id: hitID)
             }
             beginDragInteraction(.eraseAnnotations(baseline: baseline, lastPoint: point))
@@ -98,11 +103,14 @@ extension SelectionView {
     }
 
     private func handleSelectAnnotationMouseDown(at point: CGPoint, clickCount: Int) -> Bool {
+        let zoomScale = contentScaleFactor
         let action = AnnotationSessionLogic.selectAction(
             at: point,
             clickCount: clickCount,
             selected: selectedAnnotation,
-            items: history.annotations
+            items: history.annotations,
+            tolerance: 6 / zoomScale,
+            handleHitRadius: 7 / zoomScale
         )
         switch action {
         case let .resize(id, handle, original):
@@ -171,7 +179,7 @@ extension SelectionView {
         notifySceneSync()
     }
 
-    private func unifiedPoint(from event: NSEvent) -> CGPoint {
+    func unifiedPoint(from event: NSEvent) -> CGPoint {
         if let layout = multiScreenLayout {
             let global: CGPoint = if let window {
                 window.convertPoint(toScreen: event.locationInWindow)
@@ -200,26 +208,27 @@ extension SelectionView {
     private func applyDrag(_ mode: DragMode, at point: CGPoint, isShiftPressed: Bool) {
         let activeBounds = interactionBounds
         if applySelectionDrag(mode, at: point, in: activeBounds) { return }
+        let annotationPoint = contentSourcePoint(fromDisplayPoint: point)
         switch mode {
         case let .drawAnnotation(tool, start, _, points, _):
-            let updated = AnnotationSessionLogic.drawPoints(tool: tool, existing: points, next: point)
+            let updated = AnnotationSessionLogic.drawPoints(tool: tool, existing: points, next: annotationPoint)
             dragMode = .drawAnnotation(
                 tool: tool,
                 start: start,
-                current: point,
+                current: annotationPoint,
                 points: updated,
                 isShiftPressed: isShiftPressed
             )
         case let .eraseAnnotations(baseline, lastPoint):
-            eraseAlongSegment(from: lastPoint, to: point)
-            dragMode = .eraseAnnotations(baseline: baseline, lastPoint: point)
+            eraseAlongSegment(from: lastPoint, to: annotationPoint)
+            dragMode = .eraseAnnotations(baseline: baseline, lastPoint: annotationPoint)
         case let .moveAnnotation(id, startMouse, original, _):
-            let delta = CGPoint(x: point.x - startMouse.x, y: point.y - startMouse.y)
+            let delta = CGPoint(x: annotationPoint.x - startMouse.x, y: annotationPoint.y - startMouse.y)
             history.previewReplace(id: id, with: AnnotationEditing.moved(original, by: delta, in: activeBounds))
         case let .resizeAnnotation(id, handle, original, _):
             history.previewReplace(
                 id: id,
-                with: AnnotationEditing.resized(original, handle: handle, to: point, in: activeBounds)
+                with: AnnotationEditing.resized(original, handle: handle, to: annotationPoint, in: activeBounds)
             )
         default:
             break

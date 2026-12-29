@@ -14,12 +14,18 @@ enum AnnotationSessionLogic {
         at point: CGPoint,
         clickCount: Int,
         selected: AnnotationItem?,
-        items: [AnnotationItem]
+        items: [AnnotationItem],
+        tolerance: CGFloat = 6,
+        handleHitRadius: CGFloat = 7
     ) -> AnnotationSelectHitAction {
-        if let selected, let handle = AnnotationEditing.hitTestHandle(at: point, for: selected) {
+        if let selected, let handle = AnnotationEditing.hitTestHandle(
+            at: point,
+            for: selected,
+            hitRadius: handleHitRadius
+        ) {
             return .resize(id: selected.id, handle: handle, original: selected)
         }
-        guard let hitID = AnnotationEditing.hitTest(point: point, in: items),
+        guard let hitID = AnnotationEditing.hitTest(point: point, in: items, tolerance: tolerance),
               let hitItem = items.first(where: { $0.id == hitID })
         else {
             return .none

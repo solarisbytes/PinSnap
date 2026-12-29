@@ -35,6 +35,10 @@ extension SelectionView {
         switch keyCode {
         case kVK_ANSI_C: handleColorPickKey()
         case kVK_ANSI_U: toggleSizeUnit()
+        case kVK_ANSI_0:
+            guard isContentZoomed else { return true }
+            resetContentZoom()
+            showHint(L10n.format("selection.hint.contentZoom", 100), duration: 0.9)
         case kVK_ANSI_Comma: stepHistoryBackward()
         case kVK_ANSI_Period: stepHistoryForward()
         case kVK_ANSI_W, kVK_ANSI_A, kVK_ANSI_S, kVK_ANSI_D:
