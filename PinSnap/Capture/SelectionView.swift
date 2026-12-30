@@ -258,7 +258,7 @@ extension SelectionView {
             x: primaryLocalPoint.x - toolbarHostOriginInPrimaryLocal.x,
             y: primaryLocalPoint.y - toolbarHostOriginInPrimaryLocal.y
         )
-        return toolbarView.frame.contains(local)
+        return toolbarView.containsToolbarPoint(toolbarView.convert(local, from: toolbarView.superview))
     }
 
     func pointInOverlayView(_ primaryLocalPoint: CGPoint, view: NSView) -> CGPoint {

@@ -31,7 +31,7 @@ enum ToolbarToolGroup: CaseIterable, Hashable, Sendable {
 /// Unified icon and label lookup for capture and pin annotation toolbar buttons/menus.
 enum ToolbarIconLibrary {
     static var symbolConfig: NSImage.SymbolConfiguration {
-        NSImage.SymbolConfiguration(pointSize: 13.5, weight: .regular)
+        NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
     }
 
     private static let symbolNames: [AnnotationTool: String] = [
@@ -43,7 +43,7 @@ enum ToolbarIconLibrary {
         .arrow: "arrow.up.right",
         .freehand: "pencil",
         .highlighter: "highlighter",
-        .text: "textformat",
+        .text: "textformat.abc",
         .stepCounter: "1.circle",
         .magnifier: "magnifyingglass.circle",
         .mosaic: "checkerboard.rectangle",
@@ -58,9 +58,38 @@ enum ToolbarIconLibrary {
         return image
     }
 
+    static func strokeWidthImage(_ thickness: CGFloat) -> NSImage? {
+        segmentImage(lineWidth: thickness, dashPattern: nil)
+    }
+
+    static func lineStyleImage(dashPattern: [CGFloat]?) -> NSImage? {
+        segmentImage(lineWidth: 1.8, dashPattern: dashPattern)
+    }
+
+    private static func segmentImage(lineWidth: CGFloat, dashPattern: [CGFloat]?) -> NSImage? {
+        let image = NSImage(size: NSSize(width: 20, height: 14), flipped: false) { _ in
+            NSColor.black.setStroke()
+            let path = NSBezierPath()
+            path.lineWidth = lineWidth
+            path.lineCapStyle = .round
+            if let dashPattern {
+                path.setLineDash(dashPattern, count: dashPattern.count, phase: 0)
+            }
+            path.move(to: NSPoint(x: 2, y: 7))
+            path.line(to: NSPoint(x: 18, y: 7))
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     static func icon(for tool: AnnotationTool, accessibilityDescription: String? = nil) -> NSImage? {
         if tool == .roundedRectangle {
             return makeRoundedRectangleImage(accessibilityDescription: accessibilityDescription)
+        }
+        if tool == .text {
+            return makeTextImage(accessibilityDescription: accessibilityDescription)
         }
         return symbolImage(symbolName(for: tool), accessibilityDescription: accessibilityDescription)
     }
@@ -114,6 +143,28 @@ enum ToolbarIconLibrary {
         return "\(tooltip(for: activeTool)) · \(L10n.tr("toolbar.group.hint"))"
     }
 
+    /// Locale-independent Latin "A" glyph (SF Symbols textformat variants localize to CJK characters).
+    private static func makeTextImage(accessibilityDescription: String?) -> NSImage {
+        let size = NSSize(width: 16, height: 16)
+        let image = NSImage(size: size, flipped: false) { _ in
+            NSColor.black.setStroke()
+            let path = NSBezierPath()
+            path.lineWidth = 1.45
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.move(to: NSPoint(x: 3, y: 2.8))
+            path.line(to: NSPoint(x: 8, y: 13.2))
+            path.line(to: NSPoint(x: 13, y: 2.8))
+            path.move(to: NSPoint(x: 5.2, y: 6.6))
+            path.line(to: NSPoint(x: 10.8, y: 6.6))
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = accessibilityDescription
+        return image
+    }
+
     /// Four-sided symmetric rounded rectangle template image (SF Symbols only provides top-rounded rectangles).
     private static func makeRoundedRectangleImage(accessibilityDescription: String?) -> NSImage {
         let size = CGSize(width: 16, height: 16)
@@ -149,14 +200,33 @@ enum ToolbarTooltipPolicy {
         anchorRect: CGRect,
         in visibleFrame: CGRect,
         gap: CGFloat = 6,
-        margin: CGFloat = 6
+        margin: CGFloat = 6,
+        avoidingRect: CGRect? = nil
     ) -> CGRect {
-        FloatingPlacement.frameAboveOrBelow(
+        guard let avoidingRect else {
+            return FloatingPlacement.frameAboveOrBelow(
+                size: tooltipSize,
+                anchor: anchorRect,
+                in: visibleFrame,
+                gap: gap,
+                margin: margin
+            )
+        }
+        let placementAnchor = CGRect(
+            x: anchorRect.minX,
+            y: avoidingRect.minY,
+            width: anchorRect.width,
+            height: avoidingRect.height
+        )
+        return FloatingPlacement.frameBelowOrAbove(
             size: tooltipSize,
-            anchor: anchorRect,
+            anchor: placementAnchor,
             in: visibleFrame,
             gap: gap,
-            margin: margin
+            margin: margin,
+            alignment: .center,
+            preferBelow: true,
+            clampsSize: true
         )
     }
 }
@@ -216,6 +286,17 @@ final class ToolbarTooltipController {
         pendingShowWorkItem = nil
     }
 
+    private func enclosingToolbarRectOnScreen(for anchor: NSView, in hostWindow: NSWindow) -> CGRect? {
+        var ancestor: NSView? = anchor
+        while let view = ancestor {
+            if let toolbar = view as? ToolbarView {
+                return hostWindow.convertToScreen(toolbar.convert(toolbar.bounds, to: nil))
+            }
+            ancestor = view.superview
+        }
+        return nil
+    }
+
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
 
@@ -267,10 +348,12 @@ final class ToolbarTooltipController {
         let anchorOnScreen = hostWindow.convertToScreen(anchorInWindow)
         let visibleFrame = hostWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
             ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let avoidingRect = enclosingToolbarRectOnScreen(for: anchor, in: hostWindow)
         let frame = ToolbarTooltipPolicy.preferredFrame(
             tooltipSize: size,
             anchorRect: anchorOnScreen,
-            in: visibleFrame
+            in: visibleFrame,
+            avoidingRect: avoidingRect
         )
         tooltipPanel.level = NSWindow.Level(rawValue: hostWindow.level.rawValue + 1)
         tooltipPanel.setFrame(frame, display: true)

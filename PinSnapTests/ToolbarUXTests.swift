@@ -126,15 +126,25 @@ struct ToolbarUXTests {
     func compactToolbarWidth() {
         let captureToolbar = ToolbarView(frame: .zero, mode: .capture)
         captureToolbar.selectedTool = .select
-        captureToolbar.layoutSubtreeIfNeeded()
         #expect(captureToolbar.fittingSize.width < 600)
         #expect(captureToolbar.fittingSize.height < 50)
 
         let pinToolbar = ToolbarView(frame: .zero, mode: .pinAnnotation)
         pinToolbar.selectedTool = .select
-        pinToolbar.layoutSubtreeIfNeeded()
         #expect(pinToolbar.fittingSize.width < 460)
         #expect(pinToolbar.fittingSize.height < 50)
+
+        captureToolbar.frame.size = captureToolbar.fittingSize
+        captureToolbar.layoutSubtreeIfNeeded()
+        #expect(captureToolbar.confirmButton.title.isEmpty && captureToolbar.confirmButton.isProminent)
+        #expect(captureToolbar.confirmButton.frame.size == CGSize(width: 32, height: 30))
+        #expect(captureToolbar.optionsContainer.isHidden)
+        let mainWidth = captureToolbar.stackView.fittingSize.width
+        captureToolbar.selectedTool = .arrow
+        #expect(!captureToolbar.optionsContainer.isHidden)
+        #expect(abs(captureToolbar.stackView.fittingSize.width - mainWidth) < 0.5)
+        captureToolbar.selectedTool = .select
+        #expect(captureToolbar.optionsContainer.isHidden)
     }
 
     @MainActor
@@ -195,7 +205,7 @@ struct ToolbarUXTests {
     }
 
     @MainActor
-    @Test("ToolbarIconButton suppresses hover when disabled and recenters transform when resized")
+    @Test("ToolbarIconButton suppresses hover when disabled and stays unscaled on hover")
     func disabledHoverAndResizeTransform() throws {
         let button = ToolbarIconButton(frame: .zero)
         var lastHoverEvent: Bool?
@@ -204,12 +214,10 @@ struct ToolbarUXTests {
         button.setHoveredForTesting(true)
         #expect(button.isHovered)
 
-        // Resizing while hovered must recenter the layer transform around the new bounds.
-        button.frame = CGRect(x: 0, y: 0, width: 30, height: 26)
+        button.frame = CGRect(x: 0, y: 0, width: 30, height: 30)
         button.layout()
         let transform = try #require(button.layer?.transform)
-        #expect(transform.m41 != 0 || transform.m42 != 0)
-        #expect(abs(transform.m11 - 1.05) < 0.001)
+        #expect(CATransform3DEqualToTransform(transform, CATransform3DIdentity))
 
         // Disabling clears active hover and notifies listeners.
         button.isEnabled = false
@@ -233,7 +241,7 @@ struct ToolbarUXTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
-        let toolbar = ToolbarView(frame: CGRect(x: 10, y: 10, width: 560, height: 40), mode: .capture)
+        let toolbar = ToolbarView(frame: CGRect(x: 10, y: 10, width: 600, height: 44), mode: .capture)
         let otherView = NSView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
         window.contentView?.addSubview(toolbar)
         window.contentView?.addSubview(otherView)

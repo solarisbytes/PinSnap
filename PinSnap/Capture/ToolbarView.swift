@@ -64,11 +64,14 @@ final class ToolbarView: NSView {
     var onPin: (() -> Void)?
     var onCancel: (() -> Void)?
     var onConfirmCopy: (() -> Void)?
+    var onPreferredSizeDidChange: (() -> Void)?
 
     static let customPaletteDefaultsKey = "annotation.customPaletteHex"
 
-    let stackView = NSStackView()
+    let stackView = ToolbarIconStackView()
     let optionsStack = NSStackView()
+    let optionsContainer = NSView()
+    let mainBarContainer = NSView()
     let paletteStack = NSStackView()
     let tooltipController = ToolbarTooltipController()
 
@@ -83,6 +86,7 @@ final class ToolbarView: NSView {
     let undoButton = ToolbarIconButton()
     let redoButton = ToolbarIconButton()
     let moreButton = ToolbarIconButton()
+    let confirmButton = ToolbarIconButton()
     let widthSegment = NSSegmentedControl()
     let lineStyleSegment = NSSegmentedControl()
     let arrowStyleSegment = NSSegmentedControl()
@@ -109,7 +113,7 @@ final class ToolbarView: NSView {
         self.mode = mode
         let initialSize = frameRect.width >= 1 && frameRect.height >= 1
             ? frameRect.size
-            : CGSize(width: 560, height: 60)
+            : CGSize(width: 590, height: 40)
         super.init(frame: CGRect(origin: frameRect.origin, size: initialSize))
         loadCustomPalette()
         setupUI()
@@ -138,8 +142,20 @@ final class ToolbarView: NSView {
     }
 
     func cleanup() {
+        onPreferredSizeDidChange = nil
         resetHoverStates()
         tooltipController.cleanup()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        containsToolbarPoint(point) ? super.hitTest(point) : nil
+    }
+
+    func containsToolbarPoint(_ point: NSPoint) -> Bool {
+        for container in [optionsContainer, mainBarContainer] where !container.isHiddenOrHasHiddenAncestor {
+            if convert(container.bounds, from: container).contains(point) { return true }
+        }
+        return false
     }
 
     func dismissTransientUI() {
@@ -161,18 +177,16 @@ extension ToolbarView {
     }
 
     private func setupUI() {
+        appearance = NSAppearance(named: .darkAqua)
         wantsLayer = true
-        layer?.cornerRadius = 9
-        layer?.backgroundColor = NSColor(white: 0.14, alpha: 0.94).cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
+        layer?.backgroundColor = NSColor.clear.cgColor
         layer?.masksToBounds = false
 
         let root = NSStackView()
         root.orientation = .vertical
-        root.alignment = .leading
-        root.spacing = 4
-        root.edgeInsets = NSEdgeInsets(top: 5, left: 6, bottom: 5, right: 6)
+        root.alignment = .trailing
+        root.spacing = 8
+        root.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         root.translatesAutoresizingMaskIntoConstraints = false
         addSubview(root)
         NSLayoutConstraint.activate([
@@ -181,15 +195,20 @@ extension ToolbarView {
             root.topAnchor.constraint(equalTo: topAnchor),
             root.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
-        setupToolRow(in: root)
-        setupOptionsRow(in: root)
+
+        configureCapsuleContainer(optionsContainer, cornerRadius: 12)
+        configureCapsuleContainer(mainBarContainer, cornerRadius: 13)
+        root.addArrangedSubview(optionsContainer)
+        root.addArrangedSubview(mainBarContainer)
+        setupToolRow(in: mainBarContainer)
+        setupOptionsRow(in: optionsContainer)
     }
 
-    private func setupToolRow(in root: NSStackView) {
+    private func setupToolRow(in container: NSView) {
         stackView.orientation = .horizontal
         stackView.alignment = .centerY
         stackView.spacing = 3
-        root.addArrangedSubview(stackView)
+        pinStack(stackView, to: container, insets: NSEdgeInsets(top: 5, left: 6, bottom: 5, right: 6))
 
         let slots: [ToolSlot] = [
             .direct(.select),
@@ -236,7 +255,7 @@ extension ToolbarView {
         let button = makeIconButton(
             image: ToolbarIconLibrary.icon(for: initialTool, accessibilityDescription: tooltip),
             tooltip: tooltip,
-            width: 30
+            width: 32
         )
         button.showsDropdownIndicator = true
         button.tag = ToolbarToolGroup.allCases.firstIndex(of: group) ?? 0
@@ -291,14 +310,17 @@ extension ToolbarView {
         let cancelTip = mode == .pinAnnotation ? L10n.tr("toolbar.cancelAnnotation") : L10n.tr("toolbar.cancel")
         let doneTip = mode == .pinAnnotation ? L10n.tr("toolbar.doneAnnotation") : L10n.tr("toolbar.done")
         addActionIcon(symbol: "xmark", tooltip: cancelTip, action: #selector(cancelClicked))
-        let doneButton = makeIconButton(
+        configureIconButton(
+            confirmButton,
             image: ToolbarIconLibrary.symbolImage("checkmark", accessibilityDescription: doneTip),
-            tooltip: doneTip
+            tooltip: doneTip,
+            width: 32,
+            height: 30
         )
-        doneButton.normalTintColor = .systemGreen
-        doneButton.target = self
-        doneButton.action = #selector(doneClicked)
-        stackView.addArrangedSubview(doneButton)
+        confirmButton.isProminent = true
+        confirmButton.target = self
+        confirmButton.action = #selector(doneClicked)
+        stackView.addArrangedSubview(confirmButton)
     }
 
     private func addActionIcon(symbol: String, tooltip: String, action: Selector) {
@@ -314,8 +336,8 @@ extension ToolbarView {
     func makeIconButton(
         image: NSImage?,
         tooltip: String,
-        width: CGFloat = 28,
-        height: CGFloat = 26
+        width: CGFloat = 30,
+        height: CGFloat = 30
     ) -> ToolbarIconButton {
         let button = ToolbarIconButton()
         configureIconButton(button, image: image, tooltip: tooltip, width: width, height: height)
@@ -326,8 +348,8 @@ extension ToolbarView {
         _ button: ToolbarIconButton,
         symbol: String,
         tooltip: String,
-        width: CGFloat = 28,
-        height: CGFloat = 26
+        width: CGFloat = 30,
+        height: CGFloat = 30
     ) {
         configureIconButton(
             button,
@@ -352,6 +374,7 @@ extension ToolbarView {
         height: CGFloat
     ) {
         button.image = image
+        button.preferredButtonSize = CGSize(width: width, height: height)
         button.tooltipText = tooltip
         button.normalTintColor = .white
         button.onHoverChanged = { [weak self] hoveredButton, isHovered in

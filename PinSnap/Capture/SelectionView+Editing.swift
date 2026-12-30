@@ -43,6 +43,7 @@ extension SelectionView {
         sessionBindSharedToolbar()
         toolbarView.onSelectAspectRatio = { [weak self] ratio in self?.setAspectRatio(ratio) }
         toolbarView.onToggleSizeUnit = { [weak self] in self?.toggleSizeUnit() }
+        toolbarView.onPreferredSizeDidChange = { [weak self] in self?.layoutToolbar() }
         toolbarView.onEditExactSize = { [weak self] in self?.beginExactSizeInput() }
         bindToolbarActions()
         addSubview(toolbarView)

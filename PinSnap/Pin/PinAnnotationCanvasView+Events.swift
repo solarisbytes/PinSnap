@@ -5,6 +5,7 @@ extension PinAnnotationCanvasView {
     func bindToolbar() {
         sessionBindSharedToolbar()
         toolbarView.onCancel = { [weak self] in self?.onCancel?() }
+        toolbarView.onPreferredSizeDidChange = { [weak self] in self?.onToolbarSizeDidChange?() }
         toolbarView.onConfirmCopy = { [weak self] in
             self?.commitActiveTextIfNeeded()
             self?.onConfirm?()

@@ -1,6 +1,6 @@
 import AppKit
 
-/// Interactive toolbar button with hover elevation, capsule background, active accent, and optional corner badges.
+/// Interactive toolbar button with hover feedback, accent states, and optional corner badges.
 @MainActor
 final class ToolbarIconButton: NSButton {
     var tooltipText: String = "" {
@@ -10,6 +10,13 @@ final class ToolbarIconButton: NSButton {
     var isActiveHighlight = false {
         didSet {
             guard oldValue != isActiveHighlight else { return }
+            updateAppearance(animated: false)
+        }
+    }
+
+    var isProminent = false {
+        didSet {
+            guard oldValue != isProminent else { return }
             updateAppearance(animated: false)
         }
     }
@@ -26,6 +33,13 @@ final class ToolbarIconButton: NSButton {
             statusDotLayer.isHidden = !showsStatusDot
             updateBadgeLayout()
         }
+    }
+
+    /// Paired with explicit width/height constraints by ToolbarView; overrides NSButton's 34pt minimum fitting size.
+    var preferredButtonSize = CGSize(width: 30, height: 30)
+
+    override var fittingSize: NSSize {
+        preferredButtonSize
     }
 
     var normalTintColor: NSColor = .white {
@@ -75,11 +89,12 @@ final class ToolbarIconButton: NSButton {
     private func setupLayers() {
         bezelStyle = .regularSquare
         isBordered = false
+        title = ""
         imagePosition = .imageOnly
         wantsLayer = true
         toolTip = nil
 
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 8
         layer?.masksToBounds = false
         layer?.borderWidth = 0
         layer?.shadowColor = NSColor.black.cgColor
@@ -87,7 +102,11 @@ final class ToolbarIconButton: NSButton {
         layer?.shadowRadius = 3
         layer?.shadowOpacity = 0
 
-        dropdownLayer.fillColor = NSColor(white: 1, alpha: 0.72).cgColor
+        dropdownLayer.fillColor = NSColor.clear.cgColor
+        dropdownLayer.strokeColor = NSColor(white: 1, alpha: 0.72).cgColor
+        dropdownLayer.lineWidth = 1.1
+        dropdownLayer.lineCap = .round
+        dropdownLayer.lineJoin = .round
         dropdownLayer.isHidden = true
         layer?.addSublayer(dropdownLayer)
 
@@ -114,15 +133,14 @@ final class ToolbarIconButton: NSButton {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
-        // NSButton is flipped (y = 0 at top), so bottom-right is (width - 2.5, height - 2.5).
-        let cornerPath = CGMutablePath()
-        let right = bounds.width - 2.5
-        let bottom = bounds.height - 2.5
-        cornerPath.move(to: CGPoint(x: right, y: bottom))
-        cornerPath.addLine(to: CGPoint(x: right - 4.5, y: bottom))
-        cornerPath.addLine(to: CGPoint(x: right, y: bottom - 4.5))
-        cornerPath.closeSubpath()
-        dropdownLayer.path = cornerPath
+        // NSButton is flipped (y = 0 at top); bottom-right coordinates use larger y values.
+        let chevronPath = CGMutablePath()
+        let right = bounds.width - 3
+        let bottom = bounds.height - 3
+        chevronPath.move(to: CGPoint(x: right - 6, y: bottom - 4.2))
+        chevronPath.addLine(to: CGPoint(x: right - 3, y: bottom - 1.6))
+        chevronPath.addLine(to: CGPoint(x: right, y: bottom - 4.2))
+        dropdownLayer.path = chevronPath
 
         statusDotLayer.frame = CGRect(x: bounds.width - 7, y: 2, width: 5, height: 5)
         CATransaction.commit()
@@ -225,7 +243,7 @@ final class ToolbarIconButton: NSButton {
             layer.shadowOpacity = 0
             layer.transform = CATransform3DIdentity
             contentTintColor = normalTintColor.withAlphaComponent(0.32)
-            dropdownLayer.fillColor = NSColor(white: 1, alpha: 0.25).cgColor
+            dropdownLayer.strokeColor = NSColor(white: 1, alpha: 0.25).cgColor
             return
         }
 
@@ -235,73 +253,127 @@ final class ToolbarIconButton: NSButton {
         layer.borderColor = style.border.cgColor
         layer.shadowOpacity = style.shadowOpacity
         contentTintColor = style.tint
-        dropdownLayer.fillColor = NSColor(white: 1, alpha: style.dropdownAlpha).cgColor
-
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        if isPressed {
-            layer.transform = Self.centeredTransform(scale: 0.95, translateY: 0, around: center)
-        } else if isHovered {
-            layer.transform = Self.centeredTransform(scale: 1.05, translateY: 0.8, around: center)
-        } else {
-            layer.transform = CATransform3DIdentity
-        }
+        dropdownLayer.strokeColor = NSColor(white: 1, alpha: style.dropdownAlpha).cgColor
+        layer.transform = CATransform3DIdentity
     }
 
     private func visualStyle() -> VisualStyle {
-        if isActiveHighlight {
-            let alpha: CGFloat = if isPressed {
-                0.78
-            } else if isHovered {
-                0.98
-            } else {
-                0.88
-            }
-            return VisualStyle(
-                background: NSColor.controlAccentColor.withAlphaComponent(alpha),
-                borderWidth: isHovered ? 1 : 0,
-                border: NSColor(white: 1, alpha: isHovered ? 0.26 : 0),
-                shadowOpacity: isHovered && !isPressed ? 0.28 : 0,
-                tint: .white,
-                dropdownAlpha: 0.9
-            )
-        }
+        if isProminent { return prominentVisualStyle() }
+        if isActiveHighlight { return activeVisualStyle() }
         if isPressed {
-            return VisualStyle(
-                background: NSColor(white: 1, alpha: 0.24),
-                borderWidth: 1,
-                border: NSColor(white: 1, alpha: 0.22),
-                shadowOpacity: 0,
-                tint: normalTintColor,
-                dropdownAlpha: 0.92
-            )
+            return flatStyle(background: NSColor(white: 1, alpha: 0.2), tint: normalTintColor, dropdownAlpha: 0.85)
         }
         if isHovered {
-            return VisualStyle(
-                background: NSColor(white: 1, alpha: 0.16),
-                borderWidth: 1,
-                border: NSColor(white: 1, alpha: 0.18),
-                shadowOpacity: 0.26,
-                tint: normalTintColor,
-                dropdownAlpha: 0.92
+            return flatStyle(
+                background: NSColor(white: 1, alpha: 0.11),
+                tint: normalTintColor.withAlphaComponent(0.96),
+                dropdownAlpha: 0.8
             )
         }
-        return VisualStyle(
+        return flatStyle(
             background: .clear,
-            borderWidth: 0,
-            border: .clear,
-            shadowOpacity: 0,
-            tint: normalTintColor.withAlphaComponent(0.86),
-            dropdownAlpha: 0.62
+            tint: normalTintColor.withAlphaComponent(0.84),
+            dropdownAlpha: 0.56
         )
     }
 
-    private static func centeredTransform(
-        scale: CGFloat,
-        translateY: CGFloat,
-        around center: CGPoint
-    ) -> CATransform3D {
-        var transform = CATransform3DMakeTranslation(center.x, center.y + translateY, 0)
-        transform = CATransform3DScale(transform, scale, scale, 1)
-        return CATransform3DTranslate(transform, -center.x, -center.y, 0)
+    private func prominentVisualStyle() -> VisualStyle {
+        let alpha: CGFloat = if isPressed {
+            0.78
+        } else if isHovered {
+            0.9
+        } else {
+            1
+        }
+        return flatStyle(
+            background: NSColor.controlAccentColor.withAlphaComponent(alpha),
+            tint: .white,
+            dropdownAlpha: 0.9
+        )
+    }
+
+    private func flatStyle(background: NSColor, tint: NSColor, dropdownAlpha: CGFloat) -> VisualStyle {
+        VisualStyle(
+            background: background,
+            borderWidth: 0,
+            border: .clear,
+            shadowOpacity: 0,
+            tint: tint,
+            dropdownAlpha: dropdownAlpha
+        )
+    }
+
+    private func activeVisualStyle() -> VisualStyle {
+        let alpha: CGFloat = isPressed ? 0.34 : (isHovered ? 0.3 : 0.24)
+        let activeTint = NSColor.controlAccentColor.blended(withFraction: 0.22, of: .white)
+            ?? NSColor.controlAccentColor
+        return VisualStyle(
+            background: NSColor.controlAccentColor.withAlphaComponent(alpha),
+            borderWidth: 1,
+            border: NSColor.controlAccentColor.withAlphaComponent(0.22),
+            shadowOpacity: 0,
+            tint: activeTint,
+            dropdownAlpha: 0.8
+        )
+    }
+}
+
+/// NSStackView's internal button fitting overrides explicit 30pt heights during layout; re-apply slot size after super.
+final class ToolbarIconStackView: NSStackView {
+    override func layout() {
+        super.layout()
+        for case let button as ToolbarIconButton in arrangedSubviews {
+            let size = button.preferredButtonSize
+            let origin = NSPoint(x: button.frame.midX - size.width / 2, y: (bounds.height - size.height) / 2)
+            let target = NSRect(origin: origin, size: size)
+            if button.frame != target { button.frame = target }
+        }
+    }
+}
+
+final class ToolbarColorSwatchButton: NSButton {
+    private let colorLayer = CALayer()
+    private let ringLayer = CALayer()
+
+    init(color: SRGBColor) {
+        super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+
+        colorLayer.cornerRadius = 8
+        colorLayer.backgroundColor = color.cgColor
+        colorLayer.borderWidth = 1
+        colorLayer.borderColor = NSColor(white: 1, alpha: 0.24).cgColor
+        layer?.addSublayer(colorLayer)
+
+        ringLayer.cornerRadius = 11
+        ringLayer.backgroundColor = NSColor.clear.cgColor
+        ringLayer.borderWidth = 1.8
+        ringLayer.borderColor = NSColor.white.cgColor
+        ringLayer.isHidden = true
+        layer?.addSublayer(ringLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        nil
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ringLayer.frame = bounds.insetBy(dx: 1, dy: 1)
+        colorLayer.frame = bounds.insetBy(dx: 4, dy: 4)
+        CATransaction.commit()
+    }
+
+    func setSelected(_ selected: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ringLayer.isHidden = !selected
+        CATransaction.commit()
     }
 }
