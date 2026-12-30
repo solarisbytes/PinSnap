@@ -88,6 +88,36 @@ struct ToolbarEdgeCaseTests {
         }
     }
 
+    @Test("Dropdown chevron is a right-angle corner arrow anchored at bottom-right")
+    func dropdownChevronAnchorsRightAngleToBottomRight() throws {
+        let button = ToolbarIconButton(frame: CGRect(x: 0, y: 0, width: 34, height: 30))
+        button.showsDropdownIndicator = true
+        button.layout()
+        let path = try #require(button.dropdownLayer.path)
+        var points: [CGPoint] = []
+        path.applyWithBlock { element in
+            switch element.pointee.type {
+            case .moveToPoint, .addLineToPoint:
+                points.append(element.pointee.points[0])
+            default:
+                break
+            }
+        }
+
+        try #require(points.count == 3)
+        let inset: CGFloat = 1.8
+        let armLength: CGFloat = 4.4
+        let tolerance: CGFloat = 0.001
+        let expectedTip = CGPoint(x: button.bounds.width - inset, y: button.bounds.height - inset)
+        let left = points[0]
+        let tip = points[1]
+        let up = points[2]
+        #expect(abs(tip.x - expectedTip.x) < tolerance && abs(tip.y - expectedTip.y) < tolerance)
+        #expect(abs(left.y - tip.y) < tolerance && left.x < tip.x)
+        #expect(abs(up.x - tip.x) < tolerance && up.y < tip.y)
+        #expect(abs(tip.x - left.x - armLength) < tolerance && abs(tip.y - up.y - armLength) < tolerance)
+    }
+
     @Test("Standalone pin annotation panel routes mouse clicks to its toolbar buttons")
     func pinAnnotationToolbarPanelRoutesClicks() throws {
         let hostVisible = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)

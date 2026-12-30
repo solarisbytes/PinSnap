@@ -107,7 +107,7 @@ final class ToolbarIconButton: NSButton {
 
         dropdownLayer.fillColor = NSColor.clear.cgColor
         dropdownLayer.strokeColor = HUDStyle.primaryText.withAlphaComponent(0.72).cgColor
-        dropdownLayer.lineWidth = 1.1
+        dropdownLayer.lineWidth = 1.2
         dropdownLayer.lineCap = .round
         dropdownLayer.lineJoin = .round
         dropdownLayer.isHidden = true
@@ -136,13 +136,14 @@ final class ToolbarIconButton: NSButton {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
-        // NSButton is flipped (y = 0 at top); keep the chevron inset from the bottom-right edge.
+        // NSButton is flipped (y = 0 at top); draw a 90° chevron pointing into the bottom-right corner.
+        let inset: CGFloat = 1.8
+        let tip = CGPoint(x: bounds.width - inset, y: bounds.height - inset)
+        let armLength: CGFloat = 4.4
         let chevronPath = CGMutablePath()
-        let right = bounds.width - 3
-        let bottom = bounds.height - 5
-        chevronPath.move(to: CGPoint(x: right - 7, y: bottom - 4))
-        chevronPath.addLine(to: CGPoint(x: right - 3.5, y: bottom))
-        chevronPath.addLine(to: CGPoint(x: right, y: bottom - 4))
+        chevronPath.move(to: CGPoint(x: tip.x - armLength, y: tip.y))
+        chevronPath.addLine(to: tip)
+        chevronPath.addLine(to: CGPoint(x: tip.x, y: tip.y - armLength))
         dropdownLayer.path = chevronPath
 
         statusDotLayer.frame = CGRect(x: bounds.width - 7, y: 2, width: 5, height: 5)
