@@ -61,7 +61,7 @@ extension SelectionView {
         maskPath.appendRect(bounds)
         maskPath.appendRect(selection)
         maskPath.windingRule = .evenOdd
-        NSColor(white: 0, alpha: 0.45).setFill()
+        HUDStyle.dimMask.setFill()
         maskPath.fill()
         let border = NSBezierPath(rect: selection)
         border.lineWidth = 1
@@ -80,7 +80,7 @@ extension SelectionView {
     }
 
     private func drawIdleMask() {
-        NSColor(white: 0, alpha: 0.45).setFill()
+        HUDStyle.dimMask.setFill()
         NSBezierPath(rect: bounds).fill()
         guard let snap = hoveredSnapRect else { return }
         let highlight = NSBezierPath(rect: snap)

@@ -243,7 +243,7 @@ final class CodeEditorTextView: NSTextView {
     private func drawBlurBadge(in band: NSRect) {
         let badgeText = L10n.tr("codeCard.line.blurBadge") as NSString
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 9.5, weight: .semibold),
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
             .foregroundColor: blurBadgeColor
         ]
         let textSize = badgeText.size(withAttributes: attrs)

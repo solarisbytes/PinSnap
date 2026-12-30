@@ -97,12 +97,7 @@ private final class StatusToastView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
-        NSColor(white: 0.1, alpha: 0.88).setFill()
-        path.fill()
-        NSColor(white: 1.0, alpha: 0.16).setStroke()
-        path.lineWidth = 1
-        path.stroke()
+        HUDStyle.drawSurface(in: rect, cornerRadius: HUDStyle.Radius.large, fill: HUDStyle.surfaceTranslucent)
 
         let text = message as NSString
         let size = text.size(withAttributes: attributes)

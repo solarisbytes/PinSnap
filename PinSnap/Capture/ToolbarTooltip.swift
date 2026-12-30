@@ -86,10 +86,8 @@ enum ToolbarIconLibrary {
 
     static func icon(for tool: AnnotationTool, accessibilityDescription: String? = nil) -> NSImage? {
         if tool == .roundedRectangle {
+            // SF Symbols has no four-sided rounded-rectangle glyph; keep the template path.
             return makeRoundedRectangleImage(accessibilityDescription: accessibilityDescription)
-        }
-        if tool == .text {
-            return makePreviewTextImage(accessibilityDescription: accessibilityDescription)
         }
         return symbolImage(symbolName(for: tool), accessibilityDescription: accessibilityDescription)
     }
@@ -279,14 +277,14 @@ final class ToolbarTooltipController {
         if let panel { return panel }
 
         let content = NSView()
-        content.wantsLayer = true
-        content.layer?.cornerRadius = 6
-        content.layer?.backgroundColor = NSColor(white: 0.10, alpha: 0.96).cgColor
-        content.layer?.borderWidth = 1
-        content.layer?.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
+        HUDStyle.applySurface(
+            to: content,
+            cornerRadius: HUDStyle.Radius.small,
+            fill: HUDStyle.surfaceStrong
+        )
 
-        label.font = .systemFont(ofSize: 11.5, weight: .medium)
-        label.textColor = NSColor(white: 0.96, alpha: 1)
+        label.font = HUDStyle.Font.caption
+        label.textColor = HUDStyle.primaryText
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(label)

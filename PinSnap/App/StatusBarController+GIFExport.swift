@@ -1,6 +1,11 @@
 import AppKit
 
 extension StatusBarController {
+    func menuTitle(base: String, action: HotKeyAction, state: StatusMenuState) -> String {
+        guard let shortcut = state.shortcuts[action] else { return base }
+        return "\(base) (\(shortcut.displayString))"
+    }
+
     func refreshPinMenuItems(state: StatusMenuState) {
         let visibilityBase = state.arePinsHidden
             ? L10n.tr("menu.pins.showAll")

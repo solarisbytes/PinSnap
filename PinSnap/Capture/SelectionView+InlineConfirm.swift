@@ -10,11 +10,7 @@ final class InlineConfirmBar: NSView {
 
     init(message: String, confirmTitle: String, cancelTitle: String) {
         super.init(frame: NSRect(x: 0, y: 0, width: 384, height: 68))
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0.12, alpha: 0.96).cgColor
-        layer?.cornerRadius = 8
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor(white: 1, alpha: 0.16).cgColor
+        HUDStyle.applySurface(to: self, cornerRadius: HUDStyle.Radius.medium, fill: HUDStyle.surfaceStrong)
 
         let label = NSTextField(labelWithString: message)
         label.textColor = .white

@@ -68,8 +68,8 @@ final class ToolbarView: NSView {
     let optionsContainer = NSView()
     let mainBarContainer = NSView()
     let paletteStack = NSStackView()
-    let paletteSeparator = UIComponentFactory.verticalSeparator(color: NSColor(white: 1, alpha: 0.12), length: 18)
-    let resetSeparator = UIComponentFactory.verticalSeparator(color: NSColor(white: 1, alpha: 0.12), length: 18)
+    let paletteSeparator = UIComponentFactory.verticalSeparator(color: HUDStyle.separator, length: 18)
+    let resetSeparator = UIComponentFactory.verticalSeparator(color: HUDStyle.separator, length: 18)
     let tooltipController = ToolbarTooltipController()
 
     var directToolButtons: [AnnotationTool: ToolbarIconButton] = [:]
@@ -168,8 +168,8 @@ extension ToolbarView {
         mainBarContainer.translatesAutoresizingMaskIntoConstraints = false
         addSubview(optionsContainer)
         addSubview(mainBarContainer)
-        configureCapsuleContainer(optionsContainer, cornerRadius: 12)
-        configureCapsuleContainer(mainBarContainer, cornerRadius: 13)
+        configureCapsuleContainer(optionsContainer, cornerRadius: HUDStyle.Radius.large)
+        configureCapsuleContainer(mainBarContainer, cornerRadius: HUDStyle.Radius.large)
         setupToolRow(in: mainBarContainer)
         setupOptionsRow(in: optionsContainer)
 

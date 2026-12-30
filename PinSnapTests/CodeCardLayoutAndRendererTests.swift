@@ -70,7 +70,7 @@ struct CodeCardLayoutAndRendererTests {
 
         var paddedDark = darkStyle
         paddedDark.padding = 32
-        paddedDark.backgroundStyle = .gradient(.hyper)
+        paddedDark.backgroundStyle = .solid(hex: "#112233")
         let paddedRender = try #require(
             CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: paddedDark), scale: 2.0)
         )
@@ -98,7 +98,7 @@ struct CodeCardLayoutAndRendererTests {
     func cornerRadiusAndBakedShadowSemantics() throws {
         var padded = CodeCardStyle.default
         padded.padding = 32
-        padded.backgroundStyle = .gradient(.hyper)
+        padded.backgroundStyle = .solid(hex: "#112233")
         padded.cornerRadius = 12
         let paddedRender = try #require(
             CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: padded), scale: 2.0)
@@ -115,10 +115,10 @@ struct CodeCardLayoutAndRendererTests {
         let sharpCorner = try #require(ColorConversion.sRGBPixelColor(in: sharpRender.image, x: 0, y: 0))
         #expect(sharpCorner.alpha > 0.99)
 
-        var zeroPadGradient = padded
-        zeroPadGradient.padding = 0
+        var zeroPad = padded
+        zeroPad.padding = 0
         let zeroPadRender = try #require(
-            CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: zeroPadGradient), scale: 2.0)
+            CodeCardRenderer.render(document: CodeCardDocument(code: "let a = 1", style: zeroPad), scale: 2.0)
         )
         #expect(zeroPadRender.metrics.hasBakedShadow == false)
         let zeroPadCorner = try #require(ColorConversion.sRGBPixelColor(in: zeroPadRender.image, x: 0, y: 0))

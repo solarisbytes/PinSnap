@@ -7,7 +7,7 @@ enum HUDCardStyle {
         material: NSVisualEffectView.Material = .hudWindow,
         blendingMode: NSVisualEffectView.BlendingMode = .withinWindow,
         cornerRadius: CGFloat = 12,
-        borderColor: NSColor = NSColor.labelColor.withAlphaComponent(0.14)
+        borderColor: NSColor = HUDStyle.border
     ) {
         view.material = material
         view.blendingMode = blendingMode

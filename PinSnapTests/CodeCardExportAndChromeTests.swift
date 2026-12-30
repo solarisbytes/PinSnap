@@ -4,45 +4,36 @@ import Foundation
 import Testing
 
 struct CodeCardExportAndChromeTests {
-    @Test("Forced dark/light window chrome uses matching code colors and keeps text/background contrast high")
-    func forcedChromeUsesContrastingContentTheme() throws {
-        var style = CodeCardStyle.default
-        style.windowChromeStyle = .light
-        style.themeID = .xcodeDark
-        style.showLineNumbers = false
-        let darkThemeLightChrome = try #require(CodeCardRenderer.render(
+    @Test("Dark and light themes keep code text and background contrast high")
+    func themeContrast() throws {
+        var darkStyle = CodeCardStyle.default
+        darkStyle.themeID = .xcodeDark
+        darkStyle.showLineNumbers = false
+        let darkRender = try #require(CodeCardRenderer.render(
             document: CodeCardDocument(
                 code: String(repeating: "let value = 12345 ", count: 6),
                 language: .plainText,
-                style: style
+                style: darkStyle
             ),
             scale: 2.0
         ))
-        let lightRange = codeAreaBrightnessRange(
-            darkThemeLightChrome.image,
-            metrics: darkThemeLightChrome.metrics,
-            scale: 2.0
-        )
-        #expect(lightRange.min < 150, "Dark-theme text should render as dark text on a white window")
-        #expect(lightRange.max > 650)
+        let darkRange = codeAreaBrightnessRange(darkRender.image, metrics: darkRender.metrics, scale: 2.0)
+        #expect(darkRange.max > 650)
 
-        style.windowChromeStyle = .dark
-        style.themeID = .xcodeLight
-        let lightThemeDarkChrome = try #require(CodeCardRenderer.render(
+        var lightStyle = CodeCardStyle.default
+        lightStyle.themeID = .xcodeLight
+        lightStyle.showLineNumbers = false
+        let lightRender = try #require(CodeCardRenderer.render(
             document: CodeCardDocument(
                 code: String(repeating: "let value = 12345 ", count: 6),
                 language: .plainText,
-                style: style
+                style: lightStyle
             ),
             scale: 2.0
         ))
-        let darkRange = codeAreaBrightnessRange(
-            lightThemeDarkChrome.image,
-            metrics: lightThemeDarkChrome.metrics,
-            scale: 2.0
-        )
-        #expect(darkRange.max > 650, "Light-theme text should render as light text on a dark window")
-        #expect(darkRange.min < 200)
+        let lightRange = codeAreaBrightnessRange(lightRender.image, metrics: lightRender.metrics, scale: 2.0)
+        #expect(lightRange.min < 150)
+        #expect(lightRange.max > 650)
     }
 
     @Test(

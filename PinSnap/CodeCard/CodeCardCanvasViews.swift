@@ -190,28 +190,6 @@ final class CodeCardShellView: NSView {
 }
 
 @MainActor
-final class CodeCardTrafficLightsView: NSView {
-    override var isFlipped: Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        let colors = ["#FF5F56", "#FFBD2E", "#27C93F"]
-        let diameter: CGFloat = 12
-        let spacing: CGFloat = 8
-        for (index, hex) in colors.enumerated() {
-            let color = ColorConversion.parseHex(hex)?.color.nsColor ?? .systemRed
-            color.setFill()
-            NSBezierPath(ovalIn: NSRect(
-                x: CGFloat(index) * (diameter + spacing),
-                y: 0,
-                width: diameter,
-                height: diameter
-            )).fill()
-        }
-    }
-}
-
-@MainActor
 final class CodeCardBackgroundFrameView: NSView {
     var style: CodeCardStyle = .default {
         didSet { needsDisplay = true }
@@ -265,11 +243,9 @@ final class CodeCardBackgroundFrameView: NSView {
         case .transparent:
             drawCheckerboard(in: bounds, context: context)
         case let .solid(hex):
-            let color = ColorConversion.parseHex(hex)?.color ?? SRGBColor(red: 0.12, green: 0.16, blue: 0.23)
+            let color = ColorConversion.parseHex(hex)?.color ?? SRGBColor(red: 0.12, green: 0.12, blue: 0.14)
             context.setFillColor(color.cgColor)
             context.fill(bounds)
-        case let .gradient(preset):
-            preset.drawLinearGradient(in: bounds, context: context)
         }
     }
 
@@ -289,7 +265,7 @@ final class CodeCardBackgroundFrameView: NSView {
             blur: shadow.blur,
             color: NSColor.black.withAlphaComponent(shadow.strength).cgColor
         )
-        let windowBG = style.windowChromeStyle.resolvedWindowBackground(for: style.theme)
+        let windowBG = style.theme.windowBackground
         context.addPath(cardPath)
         context.setFillColor(windowBG.cgColor)
         context.fillPath()
@@ -297,48 +273,6 @@ final class CodeCardBackgroundFrameView: NSView {
     }
 
     private func drawCheckerboard(in rect: CGRect, context: CGContext) {
-        let cell: CGFloat = 10
-        let light = NSColor(white: 0.94, alpha: 1.0).cgColor
-        let dark = NSColor(white: 0.80, alpha: 1.0).cgColor
-        let cols = Int(ceil(rect.width / cell))
-        let rows = Int(ceil(rect.height / cell))
-        for row in 0 ..< rows {
-            for col in 0 ..< cols {
-                context.setFillColor((row + col).isMultiple(of: 2) ? light : dark)
-                context.fill(CGRect(
-                    x: rect.minX + CGFloat(col) * cell,
-                    y: rect.minY + CGFloat(row) * cell,
-                    width: cell,
-                    height: cell
-                ))
-            }
-        }
-    }
-}
-
-extension CodeCardGradientPreset {
-    func drawLinearGradient(in rect: CGRect, context: CGContext) {
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let gradient = CGGradient(
-                  colorsSpace: colorSpace,
-                  colors: [startColor.cgColor, endColor.cgColor] as CFArray,
-                  locations: [0.0, 1.0]
-              )
-        else {
-            context.setFillColor(startColor.cgColor)
-            context.fill(rect)
-            return
-        }
-        let radians = angleDegrees * .pi / 180.0
-        let dx = cos(radians)
-        let dy = -sin(radians)
-        let halfDiag = hypot(rect.width, rect.height) * 0.5
-        let center = CGPoint(x: rect.midX, y: rect.midY)
-        context.drawLinearGradient(
-            gradient,
-            start: CGPoint(x: center.x - dx * halfDiag, y: center.y - dy * halfDiag),
-            end: CGPoint(x: center.x + dx * halfDiag, y: center.y + dy * halfDiag),
-            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
-        )
+        HUDStyle.drawCheckerboard(in: rect, context: context)
     }
 }

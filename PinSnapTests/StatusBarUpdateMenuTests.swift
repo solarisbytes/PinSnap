@@ -88,6 +88,46 @@ struct StatusBarUpdateMenuTests {
         expectStaticTrayIcon(controller, icon: originalIcon)
     }
 
+    @Test("Pin and permission actions stay reachable through grouped submenus")
+    func groupedSubmenusDispatch() throws {
+        let controller = StatusBarController()
+        defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
+        controller.stateProvider = {
+            StatusMenuState(
+                shortcuts: [:],
+                permissionGranted: false,
+                hasActiveSession: false,
+                pinCount: 2
+            )
+        }
+        controller.refreshMenu()
+        let menu = try #require(controller.statusItem.menu)
+
+        let pinsItem = try #require(menu.items.first { $0.title == L10n.tr("menu.pins") })
+        let pinsSubmenu = try #require(pinsItem.submenu)
+        let closeAll = try #require(
+            pinsSubmenu.items.first { $0.title == L10n.format("menu.pins.closeAll.count", 2) }
+        )
+        var closeCalls = 0
+        controller.onCloseAllPins = { closeCalls += 1 }
+        if let action = closeAll.action {
+            #expect(NSApp.sendAction(action, to: closeAll.target, from: closeAll))
+        }
+        #expect(closeCalls == 1)
+
+        let permissionItem = try #require(
+            menu.items.first { $0.title == L10n.tr("menu.permission.denied") }
+        )
+        let permissionSubmenu = try #require(permissionItem.submenu)
+        let openSettings = try #require(
+            permissionSubmenu.items.first { $0.title == L10n.tr("menu.permission.openSettings") }
+        )
+        let recheck = try #require(
+            permissionSubmenu.items.first { $0.title == L10n.tr("menu.permission.recheck") }
+        )
+        #expect(openSettings.action != nil && recheck.action != nil)
+    }
+
     private func expectStaticTrayIcon(_ controller: StatusBarController, icon: NSImage) {
         #expect(controller.statusItem.button?.image === icon)
         #expect(controller.statusItem.button?.image?.isTemplate == true)

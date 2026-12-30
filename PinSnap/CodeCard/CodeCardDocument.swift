@@ -310,9 +310,7 @@ struct CodeCardStyle: Equatable, Sendable {
     static let defaultFontSize: CGFloat = 14, defaultPadding: CGFloat = 48
 
     var themeID: CodeCardThemeID = .xcodeDark
-    var backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper)
-    var windowChromeStyle: CodeCardWindowChromeStyle = .followTheme
-    var showTrafficLights = true
+    var backgroundStyle: CodeCardBackgroundStyle = .solid(hex: CodeCardBackgroundStyle.defaultSolidHex)
     var padding: CGFloat = CodeCardStyle.defaultPadding
     var cornerRadius: CGFloat = CodeCardStyle.defaultCornerRadius
     var fontSize: CGFloat = CodeCardStyle.defaultFontSize
@@ -344,8 +342,8 @@ struct CodeCardStyle: Equatable, Sendable {
     }
 
     static func normalized(
-        themeID: CodeCardThemeID = .xcodeDark, backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper),
-        windowChromeStyle: CodeCardWindowChromeStyle = .followTheme, showTrafficLights: Bool = true,
+        themeID: CodeCardThemeID = .xcodeDark,
+        backgroundStyle: CodeCardBackgroundStyle = .solid(hex: CodeCardBackgroundStyle.defaultSolidHex),
         padding: CGFloat = defaultPadding, cornerRadius: CGFloat = defaultCornerRadius,
         fontSize: CGFloat = defaultFontSize, fontName: String = defaultFontName,
         showLineNumbers: Bool = true, widthMode: CodeCardWidthMode = .auto,
@@ -356,11 +354,10 @@ struct CodeCardStyle: Equatable, Sendable {
         let trimmedFont = fontName.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedBackground: CodeCardBackgroundStyle = switch backgroundStyle {
         case let .solid(hex): .solid(hex: ColorConversion.parseHex(hex)?.hex ?? CodeCardBackgroundStyle.defaultSolidHex)
-        case .gradient, .transparent: backgroundStyle
+        case .transparent: .transparent
         }
         return CodeCardStyle(
-            themeID: themeID, backgroundStyle: resolvedBackground, windowChromeStyle: windowChromeStyle,
-            showTrafficLights: showTrafficLights, padding: clampedPadding,
+            themeID: themeID, backgroundStyle: resolvedBackground, padding: clampedPadding,
             cornerRadius: Self.clampedCornerRadius(cornerRadius),
             fontSize: fontSize.isFinite ? min(max(fontSize, minFontSize), maxFontSize) : defaultFontSize,
             fontName: trimmedFont.isEmpty ? defaultFontName : trimmedFont, showLineNumbers: showLineNumbers,

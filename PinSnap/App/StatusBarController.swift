@@ -33,6 +33,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         action: nil,
         keyEquivalent: ""
     )
+    private let pinsMenuItem = NSMenuItem(title: L10n.tr("menu.pins"), action: nil, keyEquivalent: "")
     let togglePinsVisibilityItem = NSMenuItem()
     let reopenClosedPinItem = NSMenuItem()
     let closeAllPinsItem = NSMenuItem(title: L10n.tr("menu.pins.closeAll"), action: nil, keyEquivalent: "")
@@ -137,6 +138,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private func refreshLocalizedPreferenceTitles() {
+        pinsMenuItem.title = L10n.tr("menu.pins")
         magnifierItem.title = L10n.tr("menu.magnifier")
         snappingItem.title = L10n.tr("menu.snapping")
         copyAsFileItem.title = L10n.tr("menu.copyAsFile")
@@ -200,11 +202,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         refreshGIFExportMenuItems(state: state)
     }
 
-    func menuTitle(base: String, action: HotKeyAction, state: StatusMenuState) -> String {
-        guard let shortcut = state.shortcuts[action] else { return base }
-        return "\(base) (\(shortcut.displayString))"
-    }
-
     func menuWillOpen(_: NSMenu) { refreshMenu() }
 }
 
@@ -259,10 +256,20 @@ extension StatusBarController {
     }
 
     private func setupPreferenceItems() {
-        addMenuItem(togglePinsVisibilityItem, action: #selector(togglePinsVisibilityClicked))
-        addMenuItem(reopenClosedPinItem, action: #selector(reopenClosedPinClicked))
-        addMenuItem(closeAllPinsItem, action: #selector(closeAllPinsClicked))
-        addMenuItem(restoreMouseItem, action: #selector(restoreMouseClicked))
+        let pinsSubmenu = NSMenu()
+        pinsSubmenu.autoenablesItems = false
+        for (item, action) in [
+            (togglePinsVisibilityItem, #selector(togglePinsVisibilityClicked)),
+            (reopenClosedPinItem, #selector(reopenClosedPinClicked)),
+            (closeAllPinsItem, #selector(closeAllPinsClicked)),
+            (restoreMouseItem, #selector(restoreMouseClicked))
+        ] {
+            item.action = action
+            item.target = self
+            pinsSubmenu.addItem(item)
+        }
+        pinsMenuItem.submenu = pinsSubmenu
+        menu.addItem(pinsMenuItem)
         menu.addItem(.separator())
         addMenuItem(magnifierItem, action: #selector(toggleMagnifierClicked))
         addMenuItem(snappingItem, action: #selector(toggleSnappingClicked))
@@ -307,16 +314,16 @@ extension StatusBarController {
     }
 
     private func setupPermissionAndQuitItems() {
-        permissionStatusItem.isEnabled = false
-        menu.addItem(permissionStatusItem)
-
+        let permissionSubmenu = NSMenu()
+        permissionSubmenu.autoenablesItems = false
         openSettingsItem.action = #selector(openPermissionSettingsClicked)
         openSettingsItem.target = self
-        menu.addItem(openSettingsItem)
-
+        permissionSubmenu.addItem(openSettingsItem)
         checkPermissionItem.action = #selector(checkPermissionClicked)
         checkPermissionItem.target = self
-        menu.addItem(checkPermissionItem)
+        permissionSubmenu.addItem(checkPermissionItem)
+        permissionStatusItem.submenu = permissionSubmenu
+        menu.addItem(permissionStatusItem)
         menu.addItem(.separator())
         quitItem.action = #selector(quitClicked)
         quitItem.keyEquivalentModifierMask = [.command]

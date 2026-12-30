@@ -70,7 +70,7 @@ struct CodeCardUIAndLifecycleTests {
         let undoManager = try #require(canvas.editorTextView.undoManager)
         #expect(!undoManager.canUndo)
         var style = CodeCardStyle.default
-        style.themeID = .dracula
+        style.themeID = .xcodeLight
         style.fontSize = 18
         canvas.updateStyle(style)
         #expect(!undoManager.canUndo)
@@ -196,16 +196,16 @@ struct CodeCardUIAndLifecycleTests {
         dock.apply(style: style, language: .auto, resolvedLanguage: .auto, annotations: CodeLineAnnotations())
         #expect(dock.paddingPopup.selectedItem?.representedObject as? String == "80")
 
-        var oceanStyle = CodeCardStyle.default
-        oceanStyle.backgroundStyle = .gradient(.ocean)
-        dock.apply(style: oceanStyle, language: .auto, resolvedLanguage: .auto, annotations: CodeLineAnnotations())
+        var solidStyle = CodeCardStyle.default
+        solidStyle.backgroundStyle = .solid(hex: "#112233")
+        dock.apply(style: solidStyle, language: .auto, resolvedLanguage: .auto, annotations: CodeLineAnnotations())
         var lastEmittedStyle: CodeCardStyle?
         var styleChanges = 0
         dock.onStyleChanged = { updated in
             styleChanges += 1
             lastEmittedStyle = updated
         }
-        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // solid
+        dock.backgroundPopoverController.selectBackgroundMode(index: 0) // solid
         dock.colorWell.activate(true)
         #expect(dock.colorWell.isActive)
 
@@ -215,13 +215,13 @@ struct CodeCardUIAndLifecycleTests {
 
         dock.colorWell.activate(true)
         styleChanges = 0
-        dock.backgroundPopoverController.selectBackgroundMode(index: 2) // transparent
+        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // transparent
         #expect(!dock.colorWell.isActive)
         #expect(styleChanges == 1)
 
-        // Switching back to gradient restores the last selected preset (.ocean)
+        // Switching back to solid restores the last selected color
         dock.backgroundPopoverController.selectBackgroundMode(index: 0)
-        #expect(lastEmittedStyle?.backgroundStyle == .gradient(.ocean))
+        #expect(lastEmittedStyle?.backgroundStyle == .solid(hex: "#112233"))
         dock.cleanup()
     }
 
@@ -349,7 +349,7 @@ extension CodeCardUIAndLifecycleTests {
         }
         #expect(latestStyle.cornerRadius == 0)
 
-        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // solid
+        dock.backgroundPopoverController.selectBackgroundMode(index: 0) // solid
         #expect(latestStyle.backgroundStyle == .solid(hex: CodeCardBackgroundStyle.defaultSolidHex))
         #expect(latestStyle.cornerRadius == 0)
 

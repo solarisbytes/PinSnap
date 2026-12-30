@@ -117,10 +117,8 @@ struct CodeCardAnnotationsAndSecurityTests {
 
         let store = CodeCardPreferencesStore(defaults: defaults)
         var style = CodeCardStyle.default
-        style.themeID = .tokyoNight
+        style.themeID = .xcodeLight
         style.backgroundStyle = .solid(hex: "#112233")
-        style.windowChromeStyle = .light
-        style.showTrafficLights = false
         style.padding = 200
         style.cornerRadius = 99
         style.fontSize = 6
@@ -132,10 +130,8 @@ struct CodeCardAnnotationsAndSecurityTests {
         store.save(style)
 
         let reloaded = store.load()
-        #expect(reloaded.themeID == .tokyoNight)
+        #expect(reloaded.themeID == .xcodeLight)
         #expect(reloaded.backgroundStyle == .solid(hex: "#112233"))
-        #expect(reloaded.windowChromeStyle == .light)
-        #expect(reloaded.showTrafficLights == false)
         #expect(reloaded.padding == CodeCardStyle.maxPadding)
         #expect(reloaded.cornerRadius == CodeCardStyle.maxCornerRadius)
         #expect(reloaded.fontSize == CodeCardStyle.minFontSize)

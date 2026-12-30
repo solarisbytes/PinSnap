@@ -29,7 +29,7 @@ extension AnnotationSessionHost where Self: NSView {
         let field = NSTextField(frame: placement.frame)
         field.font = .systemFont(ofSize: displayFontSize, weight: .semibold)
         field.textColor = color.nsColor
-        field.backgroundColor = NSColor(white: 0.1, alpha: 0.7)
+        field.backgroundColor = HUDStyle.surfaceStrong.withAlphaComponent(0.7)
         field.isBordered = true
         field.focusRingType = .none
         field.stringValue = initialText

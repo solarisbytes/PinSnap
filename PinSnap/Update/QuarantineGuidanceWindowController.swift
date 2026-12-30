@@ -21,7 +21,7 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
         settingsButton = NSButton(title: "", target: nil, action: nil)
         rollbackButton = NSButton(title: "", target: nil, action: nil)
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 660, height: 340),
+            contentRect: NSRect(x: 0, y: 0, width: 660, height: 360),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -52,7 +52,6 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
         continueButton.title = L10n.tr("update.quarantine.continue")
         settingsButton.title = L10n.tr("update.quarantine.openSettings")
         rollbackButton.title = L10n.tr("update.quarantine.rollback")
-        layoutButtons()
 
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
@@ -78,19 +77,7 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
         continuation.resume(returning: result)
     }
 
-    private func setupContent(in window: NSWindow) {
-        guard let contentView = window.contentView else { return }
-        let titleLabel = NSTextField(labelWithString: L10n.tr("update.quarantine.title"))
-        titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-        titleLabel.frame = NSRect(x: 24, y: 298, width: 612, height: 24)
-        contentView.addSubview(titleLabel)
-
-        messageLabel.font = .systemFont(ofSize: 12)
-        messageLabel.textColor = .secondaryLabelColor
-        messageLabel.maximumNumberOfLines = 0
-        messageLabel.frame = NSRect(x: 24, y: 210, width: 612, height: 80)
-        contentView.addSubview(messageLabel)
-
+    private func makeCommandScrollView() -> NSScrollView {
         commandTextView.isEditable = false
         commandTextView.isSelectable = true
         commandTextView.isRichText = false
@@ -106,19 +93,33 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
         commandTextView.autoresizingMask = [.width]
         commandTextView.textContainer?.widthTracksTextView = true
         commandTextView.textContainer?.containerSize = NSSize(width: 588, height: CGFloat.greatestFiniteMagnitude)
+        commandTextView.frame = NSRect(x: 0, y: 0, width: 588, height: 90)
 
-        let scrollView = NSScrollView(frame: NSRect(x: 24, y: 112, width: 612, height: 90))
+        let scrollView = NSScrollView()
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.documentView = commandTextView
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = true
         scrollView.borderType = .bezelBorder
-        contentView.addSubview(scrollView)
+        return scrollView
+    }
+
+    private func setupContent(in window: NSWindow) {
+        guard let contentView = window.contentView else { return }
+        let titleLabel = NSTextField(labelWithString: L10n.tr("update.quarantine.title"))
+        titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
+
+        messageLabel.font = .systemFont(ofSize: 12)
+        messageLabel.textColor = .secondaryLabelColor
+        messageLabel.maximumNumberOfLines = 0
+        messageLabel.lineBreakMode = .byWordWrapping
+
+        let scrollView = makeCommandScrollView()
 
         hintLabel.font = .systemFont(ofSize: 12)
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.maximumNumberOfLines = 0
-        hintLabel.frame = NSRect(x: 24, y: 68, width: 612, height: 38)
-        contentView.addSubview(hintLabel)
+        hintLabel.lineBreakMode = .byWordWrapping
 
         for (button, action) in [
             (continueButton, #selector(continueClicked)),
@@ -129,29 +130,35 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
             button.action = action
             button.bezelStyle = .rounded
             button.font = .systemFont(ofSize: 12)
-            contentView.addSubview(button)
         }
         continueButton.keyEquivalent = "\r"
         continueButton.bezelColor = .controlAccentColor
-    }
 
-    private func layoutButtons() {
-        let buttons = [settingsButton, rollbackButton, continueButton]
-        var widths = buttons.map { button -> CGFloat in
-            button.sizeToFit()
-            return ceil(button.frame.width) + 24
-        }
-        let totalWidth = widths.reduce(0, +) + CGFloat(buttons.count - 1) * 10
-        let availableWidth: CGFloat = 612
-        if totalWidth > availableWidth {
-            let scale = (availableWidth - CGFloat(buttons.count - 1) * 10) / widths.reduce(0, +)
-            widths = widths.map { floor($0 * scale) }
-        }
-        var originX: CGFloat = 24
-        for (button, width) in zip(buttons, widths) {
-            button.frame = NSRect(x: originX, y: 18, width: width, height: 32)
-            originX += width + 10
-        }
+        let buttonsRow = NSStackView(views: [settingsButton, rollbackButton, NSView(), continueButton])
+        buttonsRow.orientation = .horizontal
+        buttonsRow.alignment = .centerY
+        buttonsRow.spacing = 10
+
+        let stack = NSStackView(views: [titleLabel, messageLabel, scrollView, hintLabel, buttonsRow])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
+        let scrollHeight = scrollView.heightAnchor.constraint(equalToConstant: 90)
+        scrollHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -18),
+            scrollHeight,
+            scrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 60),
+            scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            messageLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            hintLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            buttonsRow.widthAnchor.constraint(equalTo: stack.widthAnchor)
+        ])
     }
 
     @objc

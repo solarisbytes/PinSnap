@@ -112,7 +112,7 @@ final class SecondaryScreenOverlayView: NSView {
             let clipped = selection.intersection(bounds)
             maskPath.appendRect(clipped)
             maskPath.windingRule = .evenOdd
-            NSColor(white: 0, alpha: 0.45).setFill()
+            HUDStyle.dimMask.setFill()
             maskPath.fill()
 
             let border = NSBezierPath(rect: selection)
@@ -121,7 +121,7 @@ final class SecondaryScreenOverlayView: NSView {
             border.stroke()
             return
         }
-        NSColor(white: 0, alpha: 0.45).setFill()
+        HUDStyle.dimMask.setFill()
         maskPath.fill()
     }
 

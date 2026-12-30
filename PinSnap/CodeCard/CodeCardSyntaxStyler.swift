@@ -12,7 +12,7 @@ enum CodeCardSyntaxStyler {
         forceTypography: Bool = false
     ) {
         let style = document.style
-        let theme = style.windowChromeStyle.resolvedContentTheme(for: style.theme)
+        let theme = style.theme
         let font = CodeCardFontCatalog.resolveNSFont(named: style.fontName, size: style.fontSize)
         let lineHeight = CodeCardLayout.lineHeight(for: style)
         let paragraph = makeParagraphStyle(lineHeight: lineHeight, font: font, tabWidth: style.tabWidth)
@@ -153,7 +153,7 @@ enum CodeCardSyntaxStyler {
         }
         guard shouldHint else { return }
         let prefixRange = NSRange(location: lineRange.location, length: 1)
-        let theme = document.style.windowChromeStyle.resolvedContentTheme(for: document.style.theme)
+        let theme = document.style.theme
         layoutManager.addTemporaryAttribute(
             .foregroundColor,
             value: theme.lineNumber.nsColor.withAlphaComponent(0.32),

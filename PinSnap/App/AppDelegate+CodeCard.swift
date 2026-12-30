@@ -158,7 +158,7 @@ extension AppDelegate {
                 )
                 autoSaveExportedImage(image)
             case .superseded:
-                statusBarController?.showTransientStatusTooltip(L10n.tr("codecard.copySuperseded"))
+                statusBarController?.showTransientStatusTooltip(L10n.tr("codeCard.copySuperseded"))
             case .encodeFailed:
                 showAlert(title: L10n.tr("common.copyFailedTitle"), message: L10n.tr("codecard.tempFileWriteFailed"))
             case .writeFailed:

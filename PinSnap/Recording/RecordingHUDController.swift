@@ -188,11 +188,11 @@ final class RecordingHUDController: RecordingHUDControlling {
 
     private func makeHUDContent(size: CGSize) -> NSView {
         let content = NSView(frame: CGRect(origin: .zero, size: size))
-        content.wantsLayer = true
-        content.layer?.cornerRadius = 10
-        content.layer?.backgroundColor = NSColor(white: 0.12, alpha: 0.94).cgColor
-        content.layer?.borderWidth = 1
-        content.layer?.borderColor = NSColor.systemRed.withAlphaComponent(0.8).cgColor
+        HUDStyle.applySurface(
+            to: content,
+            cornerRadius: HUDStyle.Radius.large,
+            borderColor: NSColor.systemRed.withAlphaComponent(0.8)
+        )
 
         timerLabel.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
         timerLabel.textColor = .white

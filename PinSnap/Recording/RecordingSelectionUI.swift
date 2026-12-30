@@ -68,12 +68,7 @@ final class RecordingSelectionToolbarView: NSView {
     }
 
     private func setupUI() {
-        wantsLayer = true
-        layer?.cornerRadius = 9
-        layer?.backgroundColor = NSColor(white: 0.14, alpha: 0.96).cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
-        layer?.masksToBounds = false
+        HUDStyle.applySurface(to: self, cornerRadius: HUDStyle.Radius.medium)
 
         configureButton(
             startButton,
@@ -88,7 +83,7 @@ final class RecordingSelectionToolbarView: NSView {
             cancelButton,
             title: L10n.tr("record.selection.cancel"),
             symbol: "xmark",
-            background: NSColor(white: 1, alpha: 0.12)
+            background: HUDStyle.hoverFill
         )
         cancelButton.target = self
         cancelButton.action = #selector(cancelClicked)
@@ -130,7 +125,7 @@ final class RecordingSelectionToolbarView: NSView {
         button.toolTip = title
         button.setAccessibilityLabel(title)
         button.wantsLayer = true
-        button.layer?.cornerRadius = 6
+        button.layer?.cornerRadius = HUDStyle.Radius.small
         button.layer?.backgroundColor = background.cgColor
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -166,60 +161,6 @@ enum RecordingSelectionCursor {
     }
 
     static func resizeCursor(for handle: SelectionHandle) -> NSCursor {
-        switch handle {
-        case .top, .bottom:
-            .resizeUpDown
-        case .left, .right:
-            .resizeLeftRight
-        case .topLeft, .topRight, .bottomLeft, .bottomRight:
-            cornerResizeCursor(for: handle)
-        }
-    }
-
-    private static func cornerResizeCursor(for handle: SelectionHandle) -> NSCursor {
-        if #available(macOS 15.0, *) {
-            switch handle {
-            case .topLeft: return .frameResize(position: .topLeft, directions: .all)
-            case .topRight: return .frameResize(position: .topRight, directions: .all)
-            case .bottomLeft: return .frameResize(position: .bottomLeft, directions: .all)
-            case .bottomRight: return .frameResize(position: .bottomRight, directions: .all)
-            default: return .crosshair
-            }
-        }
-        switch handle {
-        case .topLeft, .bottomRight:
-            return diagonalCursor(nwse: true)
-        case .topRight, .bottomLeft:
-            return diagonalCursor(nwse: false)
-        default:
-            return .crosshair
-        }
-    }
-
-    private static func diagonalCursor(nwse: Bool) -> NSCursor {
-        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.translateBy(x: rect.midX, y: rect.midY)
-            context.rotate(by: nwse ? -.pi / 4 : .pi / 4)
-            let arrow = NSBezierPath()
-            arrow.move(to: CGPoint(x: -7.5, y: 0))
-            arrow.line(to: CGPoint(x: -3.5, y: 3.5))
-            arrow.line(to: CGPoint(x: -3.5, y: 1.2))
-            arrow.line(to: CGPoint(x: 3.5, y: 1.2))
-            arrow.line(to: CGPoint(x: 3.5, y: 3.5))
-            arrow.line(to: CGPoint(x: 7.5, y: 0))
-            arrow.line(to: CGPoint(x: 3.5, y: -3.5))
-            arrow.line(to: CGPoint(x: 3.5, y: -1.2))
-            arrow.line(to: CGPoint(x: -3.5, y: -1.2))
-            arrow.line(to: CGPoint(x: -3.5, y: -3.5))
-            arrow.close()
-            NSColor.white.setStroke()
-            arrow.lineWidth = 2.0
-            arrow.stroke()
-            NSColor.black.setFill()
-            arrow.fill()
-            return true
-        }
-        return NSCursor(image: image, hotSpot: NSPoint(x: 10, y: 10))
+        OverlayDrawing.resizeCursor(for: handle)
     }
 }

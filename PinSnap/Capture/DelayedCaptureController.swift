@@ -154,12 +154,7 @@ private final class DelayedCaptureBadgeView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
-        NSColor(white: 0.1, alpha: 0.88).setFill()
-        path.fill()
-        NSColor(white: 1.0, alpha: 0.18).setStroke()
-        path.lineWidth = 1
-        path.stroke()
+        HUDStyle.drawSurface(in: rect, cornerRadius: HUDStyle.Radius.large, fill: HUDStyle.surfaceTranslucent)
 
         let title = L10n.format("delay.title", remaining) as NSString
         let titleAttrs: [NSAttributedString.Key: Any] = [
@@ -168,8 +163,8 @@ private final class DelayedCaptureBadgeView: NSView {
         ]
         let hint = L10n.tr("delay.hint") as NSString
         let hintAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11, weight: .regular),
-            .foregroundColor: NSColor(white: 0.85, alpha: 0.9)
+            .font: HUDStyle.Font.caption,
+            .foregroundColor: HUDStyle.primaryText
         ]
         let titleSize = title.size(withAttributes: titleAttrs)
         let hintSize = hint.size(withAttributes: hintAttrs)

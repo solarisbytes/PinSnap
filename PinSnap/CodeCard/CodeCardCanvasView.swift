@@ -8,7 +8,6 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     let leftResizeHandle = CodeCardResizeHandleView(side: .left)
     let rightResizeHandle = CodeCardResizeHandleView(side: .right)
     let shellView = CodeCardShellView()
-    let trafficLightsView = CodeCardTrafficLightsView()
     let titleField = NSTextField()
     let gutterView: CodeCardInlineGutterView
     let textView = CodeEditorTextView()
@@ -238,7 +237,6 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
             self?.buildAnnotationMenu(for: lines) ?? NSMenu()
         }
 
-        shellView.addSubview(trafficLightsView)
         shellView.addSubview(titleField)
         shellView.addSubview(gutterView)
         shellView.addSubview(textView)
@@ -296,7 +294,7 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
         diffBanner.edgeInsets = NSEdgeInsets(top: 5, left: 12, bottom: 5, right: 8)
         diffBanner.translatesAutoresizingMaskIntoConstraints = false
         diffBanner.wantsLayer = true
-        diffBanner.layer?.cornerRadius = 14
+        diffBanner.layer?.cornerRadius = HUDStyle.Radius.medium
         diffBanner.layer?.borderWidth = 1
         updateDiffBannerAppearance()
         diffBanner.isHidden = true

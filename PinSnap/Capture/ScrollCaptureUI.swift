@@ -175,8 +175,8 @@ final class ScrollPreviewPanel: NSPanel {
         HUDCardStyle.apply(
             to: container,
             blendingMode: .behindWindow,
-            cornerRadius: 10,
-            borderColor: NSColor(white: 1, alpha: 0.18)
+            cornerRadius: HUDStyle.Radius.large,
+            borderColor: HUDStyle.border
         )
         contentView = container
 
@@ -206,9 +206,11 @@ final class ScrollPreviewPanel: NSPanel {
 
     private func setupPreviewArea(in root: NSStackView) {
         let previewContainer = NSView()
-        previewContainer.wantsLayer = true
-        previewContainer.layer?.cornerRadius = 6
-        previewContainer.layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.85).cgColor
+        HUDStyle.applySurface(
+            to: previewContainer,
+            cornerRadius: HUDStyle.Radius.small,
+            fill: HUDStyle.surfaceTranslucent
+        )
         previewContainer.translatesAutoresizingMaskIntoConstraints = false
 
         imageView.imageScaling = .scaleProportionallyDown

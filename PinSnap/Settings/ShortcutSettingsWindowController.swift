@@ -37,7 +37,8 @@ enum SettingsTab: String, CaseIterable {
 
 @MainActor
 final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelegate {
-    private let tabView = NSTabView()
+    private let rootViewController = NSViewController()
+    private let tabController = NSTabViewController()
     private let generalTabView: SettingsGeneralTabView
     private let capturePinTabView = SettingsCapturePinTabView()
     let saveTabView: SettingsSaveTabView
@@ -89,6 +90,8 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
+        rootViewController.view = NSView(frame: NSRect(x: 0, y: 0, width: 540, height: 660))
+        window.contentViewController = rootViewController
 
         applySnapshotToViews(snapshot)
         buildContent(initialTab: initialTab)
@@ -111,16 +114,17 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     }
 
     func selectTab(_ tab: SettingsTab) {
-        if let item = tabView.tabViewItems.first(where: { ($0.identifier as? String) == tab.rawValue }) {
-            tabView.selectTabViewItem(item)
-        }
+        guard let index = tabController.tabViewItems.firstIndex(where: {
+            ($0.identifier as? String) == tab.rawValue
+        }) else { return }
+        tabController.selectedTabViewItemIndex = index
     }
 
     func reload(snapshot: AppSettingsSnapshot) {
         shortcutsTabView.cancelAllRecording()
         applySnapshotToViews(snapshot)
         window?.title = L10n.tr("settings.window.title")
-        for item in tabView.tabViewItems {
+        for item in tabController.tabViewItems {
             guard let raw = item.identifier as? String, let tab = SettingsTab(rawValue: raw) else { continue }
             item.label = tab.title
         }
@@ -168,8 +172,10 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     }
 
     private func buildContent(initialTab: SettingsTab) {
-        guard let contentView = window?.contentView else { return }
-        tabView.translatesAutoresizingMaskIntoConstraints = false
+        let contentView = rootViewController.view
+        tabController.tabStyle = .segmentedControlOnTop
+        rootViewController.addChild(tabController)
+        tabController.view.translatesAutoresizingMaskIntoConstraints = false
         addTab(.general, view: generalTabView)
         addTab(.capturePin, view: capturePinTabView)
         addTab(.save, view: saveTabView)
@@ -190,15 +196,15 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         let buttonsRow = buildButtonsRow()
         buttonsRow.translatesAutoresizingMaskIntoConstraints = false
 
-        contentView.addSubview(tabView)
+        contentView.addSubview(tabController.view)
         contentView.addSubview(statusLabel)
         contentView.addSubview(buttonsRow)
 
         NSLayoutConstraint.activate([
-            tabView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
-            tabView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
-            tabView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
-            tabView.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -8),
+            tabController.view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            tabController.view.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            tabController.view.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            tabController.view.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -8),
             statusLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
             statusLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
             statusLabel.bottomAnchor.constraint(equalTo: buttonsRow.topAnchor, constant: -8),
@@ -208,10 +214,12 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     }
 
     private func addTab(_ tab: SettingsTab, view: NSView) {
-        let item = NSTabViewItem(identifier: tab.rawValue)
+        let viewController = NSViewController()
+        viewController.view = view
+        let item = NSTabViewItem(viewController: viewController)
+        item.identifier = tab.rawValue
         item.label = tab.title
-        item.view = view
-        tabView.addTabViewItem(item)
+        tabController.addTabViewItem(item)
     }
 
     private func buildButtonsRow() -> NSStackView {

@@ -17,7 +17,7 @@ final class GIFExportProgressWindow: GIFExportProgressPresenting {
 
     init() {
         panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 122),
+            contentRect: NSRect(x: 0, y: 0, width: 380, height: 132),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
@@ -26,25 +26,44 @@ final class GIFExportProgressWindow: GIFExportProgressPresenting {
         panel.isReleasedWhenClosed = false
         panel.level = .floating
 
-        let contentView = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 122))
-        statusLabel.frame = NSRect(x: 20, y: 78, width: 340, height: 22)
-        contentView.addSubview(statusLabel)
+        let contentView = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 132))
+        statusLabel.font = .systemFont(ofSize: 13)
+        statusLabel.maximumNumberOfLines = 2
+        statusLabel.lineBreakMode = .byWordWrapping
 
-        progressIndicator.frame = NSRect(x: 20, y: 48, width: 340, height: 20)
         progressIndicator.style = .bar
         progressIndicator.isIndeterminate = false
         progressIndicator.minValue = 0
         progressIndicator.maxValue = 1
-        contentView.addSubview(progressIndicator)
+        progressIndicator.translatesAutoresizingMaskIntoConstraints = false
 
         let cancelButton = NSButton(
             title: L10n.tr("gif.progress.cancel"),
             target: self,
             action: #selector(cancelClicked)
         )
-        cancelButton.frame = NSRect(x: 258, y: 10, width: 102, height: 30)
         cancelButton.bezelStyle = .rounded
-        contentView.addSubview(cancelButton)
+
+        let buttonsRow = NSStackView(views: [NSView(), cancelButton])
+        buttonsRow.orientation = .horizontal
+        buttonsRow.alignment = .centerY
+
+        let stack = NSStackView(views: [statusLabel, progressIndicator, buttonsRow])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 18),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16),
+            statusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            progressIndicator.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            progressIndicator.heightAnchor.constraint(equalToConstant: 16),
+            buttonsRow.widthAnchor.constraint(equalTo: stack.widthAnchor)
+        ])
         panel.contentView = contentView
     }
 
@@ -94,7 +113,7 @@ final class GIFExportIntervalPanelSession {
         self.sourceDuration = sourceDuration
         self.onComplete = onComplete
         panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 430, height: 214),
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
@@ -102,43 +121,69 @@ final class GIFExportIntervalPanelSession {
         panel.title = L10n.tr("gif.interval.title")
         panel.isReleasedWhenClosed = false
         panel.level = .floating
+        panel.contentView = makeContentView()
+        panel.initialFirstResponder = startField
+    }
 
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: 430, height: 214))
-        messageLabel.frame = NSRect(x: 20, y: 140, width: 390, height: 56)
-        content.addSubview(messageLabel)
+    private func makeContentView() -> NSView {
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 240))
+        messageLabel.maximumNumberOfLines = 0
+        messageLabel.lineBreakMode = .byWordWrapping
+        messageLabel.stringValue = Self.baseMessage(sourceDuration: sourceDuration)
 
-        let startLabel = NSTextField(labelWithString: L10n.tr("gif.interval.start"))
-        startLabel.frame = NSRect(x: 20, y: 106, width: 200, height: 20)
-        content.addSubview(startLabel)
-        startField.frame = NSRect(x: 248, y: 102, width: 160, height: 24)
-        content.addSubview(startField)
+        startField.alignment = .right
+        durationField.alignment = .right
+        startField.translatesAutoresizingMaskIntoConstraints = false
+        durationField.translatesAutoresizingMaskIntoConstraints = false
+        startField.widthAnchor.constraint(equalToConstant: 160).isActive = true
+        durationField.widthAnchor.constraint(equalToConstant: 160).isActive = true
 
-        let durationLabel = NSTextField(labelWithString: L10n.tr("gif.interval.duration"))
-        durationLabel.frame = NSRect(x: 20, y: 72, width: 200, height: 20)
-        content.addSubview(durationLabel)
-        durationField.frame = NSRect(x: 248, y: 68, width: 160, height: 24)
-        content.addSubview(durationField)
+        let startRow = makeFieldRow(title: L10n.tr("gif.interval.start"), field: startField)
+        let durationRow = makeFieldRow(title: L10n.tr("gif.interval.duration"), field: durationField)
 
         let cancelButton = NSButton(
             title: L10n.tr("common.cancel"),
             target: self,
             action: #selector(cancelClicked)
         )
-        cancelButton.frame = NSRect(x: 224, y: 18, width: 86, height: 30)
         cancelButton.keyEquivalent = "\u{1b}"
-        content.addSubview(cancelButton)
-
         let continueButton = NSButton(
             title: L10n.tr("gif.interval.continue"),
             target: self,
             action: #selector(continueClicked)
         )
-        continueButton.frame = NSRect(x: 318, y: 18, width: 90, height: 30)
         continueButton.keyEquivalent = "\r"
-        content.addSubview(continueButton)
-        panel.contentView = content
-        panel.initialFirstResponder = startField
-        messageLabel.stringValue = Self.baseMessage(sourceDuration: sourceDuration)
+        let buttonsRow = NSStackView(views: [NSView(), cancelButton, continueButton])
+        buttonsRow.orientation = .horizontal
+        buttonsRow.alignment = .centerY
+        buttonsRow.spacing = 8
+
+        let stack = NSStackView(views: [messageLabel, startRow, durationRow, buttonsRow])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
+            messageLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            startRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            durationRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            buttonsRow.widthAnchor.constraint(equalTo: stack.widthAnchor)
+        ])
+        return content
+    }
+
+    private func makeFieldRow(title: String, field: NSTextField) -> NSStackView {
+        let label = NSTextField(labelWithString: title)
+        let row = NSStackView(views: [label, NSView(), field])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        return row
     }
 
     func show() {

@@ -53,14 +53,13 @@ enum CodeCardRenderer {
         let style = document.style
         let theme = style.theme
         let hasOuterClip = beginOuterClipIfNeeded(style: style, metrics: metrics, in: context)
-        drawBackground(style, size: metrics.canvasSize, colorSpace: colorSpace, in: context)
+        drawBackground(style, size: metrics.canvasSize, in: context)
         drawWindowShell(metrics: metrics, style: style, theme: theme, in: context)
-        drawTitleBar(title: document.title, metrics: metrics, style: style, theme: theme, in: context)
+        drawTitleBar(title: document.title, metrics: metrics, theme: theme, in: context)
 
-        let contentTheme = style.windowChromeStyle.resolvedContentTheme(for: theme)
-        let blurBands = drawLines(metrics: metrics, style: style, theme: contentTheme, in: context)
+        let blurBands = drawLines(metrics: metrics, style: style, theme: theme, in: context)
         if metrics.wasLineCountTruncated {
-            drawTruncationFooter(metrics: metrics, theme: contentTheme, in: context)
+            drawTruncationFooter(metrics: metrics, theme: theme, in: context)
         }
         if !blurBands.isEmpty {
             let target = BlurRenderTarget(
@@ -69,7 +68,7 @@ enum CodeCardRenderer {
                 scaleX: scaleX,
                 scaleY: scaleY,
                 colorSpace: colorSpace,
-                fallbackColor: style.windowChromeStyle.resolvedWindowBackground(for: theme)
+                fallbackColor: theme.windowBackground
             )
             applyGaussianBlur(bands: blurBands, in: context, target: target)
         }
@@ -94,7 +93,6 @@ enum CodeCardRenderer {
     private static func drawBackground(
         _ style: CodeCardStyle,
         size: CGSize,
-        colorSpace: CGColorSpace,
         in context: CGContext
     ) {
         let fullRect = CGRect(origin: .zero, size: size)
@@ -106,28 +104,9 @@ enum CodeCardRenderer {
         case .transparent:
             context.clear(fullRect)
         case let .solid(hex):
-            let color = ColorConversion.parseHex(hex)?.color ?? SRGBColor(red: 0.12, green: 0.16, blue: 0.23)
+            let color = ColorConversion.parseHex(hex)?.color ?? SRGBColor(red: 0.12, green: 0.12, blue: 0.14)
             context.setFillColor(color.cgColor)
             context.fill(fullRect)
-        case let .gradient(preset):
-            let colors = [preset.startColor.cgColor, preset.endColor.cgColor] as CFArray
-            let locations: [CGFloat] = [0.0, 1.0]
-            guard let gradient = CGGradient(colorsSpace: colorSpace, colors: colors, locations: locations) else {
-                context.setFillColor(preset.startColor.cgColor)
-                context.fill(fullRect)
-                return
-            }
-            let radians = preset.angleDegrees * .pi / 180.0
-            let dx = cos(radians)
-            let dy = sin(radians)
-            let halfDiag = hypot(size.width, size.height) * 0.5
-            let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-            context.drawLinearGradient(
-                gradient,
-                start: CGPoint(x: center.x - dx * halfDiag, y: center.y - dy * halfDiag),
-                end: CGPoint(x: center.x + dx * halfDiag, y: center.y + dy * halfDiag),
-                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
-            )
         }
     }
 
@@ -139,7 +118,7 @@ enum CodeCardRenderer {
     ) {
         let radius = clampedCornerRadius(style.cornerRadius, in: metrics.cardRect)
         let cardPath = CGPath(roundedRect: metrics.cardRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-        let windowBG = style.windowChromeStyle.resolvedWindowBackground(for: theme)
+        let windowBG = theme.windowBackground
 
         if style.padding > 0.5 {
             let shadow = CodeCardLayout.shadowSpec(for: style)
@@ -167,19 +146,15 @@ enum CodeCardRenderer {
     private static func drawTitleBar(
         title: String,
         metrics: CodeCardMetrics,
-        style: CodeCardStyle,
         theme: CodeCardTheme,
         in context: CGContext
     ) {
         let barRect = metrics.titleBarRect
-        if style.showTrafficLights {
-            drawTrafficLights(in: barRect, context: context)
-        }
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
         let titleFont = CTFontCreateWithName("HelveticaNeue-Medium" as CFString, 12.5, nil)
-        let titleColor = style.windowChromeStyle.resolvedTitleTextColor(for: theme).cgColor
-        let leftInset: CGFloat = style.showTrafficLights ? 78 : 16
+        let titleColor = theme.titleBarText.cgColor
+        let leftInset: CGFloat = 16
         let rightInset: CGFloat = 16
         let availableWidth = max(40, barRect.width - leftInset - rightInset)
         var ctLine = makeCTLine(trimmedTitle, font: titleFont, color: titleColor)

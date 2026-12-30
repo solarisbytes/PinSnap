@@ -97,7 +97,7 @@ final class ToolbarIconButton: NSButton {
         wantsLayer = true
         toolTip = nil
 
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = HUDStyle.Radius.medium
         layer?.masksToBounds = false
         layer?.borderWidth = 0
         layer?.shadowColor = NSColor.black.cgColor
@@ -106,7 +106,7 @@ final class ToolbarIconButton: NSButton {
         layer?.shadowOpacity = 0
 
         dropdownLayer.fillColor = NSColor.clear.cgColor
-        dropdownLayer.strokeColor = NSColor(white: 1, alpha: 0.72).cgColor
+        dropdownLayer.strokeColor = HUDStyle.primaryText.withAlphaComponent(0.72).cgColor
         dropdownLayer.lineWidth = 1.1
         dropdownLayer.lineCap = .round
         dropdownLayer.lineJoin = .round
@@ -116,7 +116,7 @@ final class ToolbarIconButton: NSButton {
         statusDotLayer.backgroundColor = NSColor.controlAccentColor.cgColor
         statusDotLayer.cornerRadius = 2.5
         statusDotLayer.borderWidth = 0.75
-        statusDotLayer.borderColor = NSColor(white: 0.12, alpha: 0.9).cgColor
+        statusDotLayer.borderColor = HUDStyle.surface.withAlphaComponent(0.9).cgColor
         statusDotLayer.isHidden = true
         layer?.addSublayer(statusDotLayer)
 
@@ -250,7 +250,7 @@ final class ToolbarIconButton: NSButton {
             layer.shadowOpacity = 0
             layer.transform = CATransform3DIdentity
             contentTintColor = normalTintColor.withAlphaComponent(0.32)
-            dropdownLayer.strokeColor = NSColor(white: 1, alpha: 0.25).cgColor
+            dropdownLayer.strokeColor = HUDStyle.border.cgColor
             return
         }
 
@@ -260,7 +260,7 @@ final class ToolbarIconButton: NSButton {
         layer.borderColor = style.border.cgColor
         layer.shadowOpacity = style.shadowOpacity
         contentTintColor = style.tint
-        dropdownLayer.strokeColor = NSColor(white: 1, alpha: style.dropdownAlpha).cgColor
+        dropdownLayer.strokeColor = HUDStyle.primaryText.withAlphaComponent(style.dropdownAlpha).cgColor
         layer.transform = CATransform3DIdentity
     }
 
@@ -268,11 +268,11 @@ final class ToolbarIconButton: NSButton {
         if isProminent { return prominentVisualStyle() }
         if isActiveHighlight { return activeVisualStyle() }
         if isPressed {
-            return flatStyle(background: NSColor(white: 1, alpha: 0.2), tint: normalTintColor, dropdownAlpha: 0.85)
+            return flatStyle(background: HUDStyle.pressedFill, tint: normalTintColor, dropdownAlpha: 0.85)
         }
         if isHovered {
             return flatStyle(
-                background: NSColor(white: 1, alpha: 0.11),
+                background: HUDStyle.hoverFill,
                 tint: normalTintColor.withAlphaComponent(0.96),
                 dropdownAlpha: 0.8
             )
@@ -339,7 +339,7 @@ final class ToolbarColorSwatchButton: NSButton {
         colorLayer.cornerRadius = 9
         colorLayer.backgroundColor = color.cgColor
         colorLayer.borderWidth = 1
-        colorLayer.borderColor = NSColor(white: 1, alpha: 0.22).cgColor
+        colorLayer.borderColor = HUDStyle.borderStrong.cgColor
         layer?.addSublayer(colorLayer)
 
         ringLayer.backgroundColor = NSColor.clear.cgColor

@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 struct CodeCardDockAndResizeTests {
-    @Test("Dock switches toggle background, dark mode, line numbers, and followTheme stays synced")
+    @Test("Dock switches toggle background, theme, and line numbers")
     func dockSwitchesAndMoreDotsSwitchWork() throws {
         let dock = CodeCardDockView(frame: NSRect(x: 0, y: 0, width: 820, height: 56))
         defer { dock.cleanup() }
@@ -13,60 +13,28 @@ struct CodeCardDockAndResizeTests {
         dock.onStyleChanged = { latestStyle = $0 }
 
         var initial = CodeCardStyle.default
-        initial.backgroundStyle = .gradient(.ocean)
+        initial.backgroundStyle = .solid(hex: "#112233")
         initial.themeID = .xcodeDark
-        initial.windowChromeStyle = .followTheme
         dock.apply(style: initial, language: .auto, resolvedLanguage: .auto, annotations: CodeLineAnnotations())
 
-        #expect(dock.backgroundSwitch.state == .on)
-        #expect(dock.darkModeSwitch.state == .on)
         #expect(dock.lineNumbersSwitch.state == .on)
-        #expect(dock.morePopoverController.trafficLightsSwitch.state == .on)
 
-        // Switching to a light theme under .followTheme must sync darkModeSwitch to .off immediately
         let lightItem = try #require(
             dock.themePopup.itemArray.first { ($0.representedObject as? String) == CodeCardThemeID.xcodeLight.rawValue }
         )
         dock.themePopup.select(lightItem)
         dock.themeChanged()
         #expect(latestStyle.themeID == .xcodeLight)
-        #expect(dock.darkModeSwitch.state == .off)
 
-        // Turning background switch off sets .transparent; turning it back on restores .gradient(.ocean)
-        dock.backgroundSwitch.state = .off
-        dock.backgroundSwitchChanged()
+        dock.backgroundPopoverController.selectBackgroundMode(index: 1)
         #expect(latestStyle.backgroundStyle == .transparent)
-        #expect(dock.bgSwatchButton.alphaValue < 1.0)
 
-        dock.backgroundSwitch.state = .on
-        dock.backgroundSwitchChanged()
-        #expect(latestStyle.backgroundStyle == .gradient(.ocean))
-        #expect(dock.bgSwatchButton.alphaValue == 1.0)
+        dock.backgroundPopoverController.selectBackgroundMode(index: 0)
+        #expect(latestStyle.backgroundStyle == .solid(hex: "#112233"))
 
-        // Selecting transparent from the popover syncs the switch to off
-        dock.backgroundPopoverController.selectBackgroundMode(index: 2)
-        #expect(dock.backgroundSwitch.state == .off)
-
-        // Dark mode switch toggles .dark / .light
-        dock.darkModeSwitch.state = .on
-        dock.darkModeSwitchChanged()
-        #expect(latestStyle.windowChromeStyle == .dark)
-        dock.darkModeSwitch.state = .off
-        dock.darkModeSwitchChanged()
-        #expect(latestStyle.windowChromeStyle == .light)
-
-        // Line numbers switch toggles showLineNumbers from outer dock
         dock.lineNumbersSwitch.state = .off
         dock.lineNumbersSwitchChanged()
         #expect(latestStyle.showLineNumbers == false)
-
-        // Traffic lights switch inside More popover toggles showTrafficLights
-        let dotsSwitch = dock.morePopoverController.trafficLightsSwitch
-        dotsSwitch.state = .off
-        if let action = dotsSwitch.action, let target = dotsSwitch.target {
-            NSApp.sendAction(action, to: target, from: dotsSwitch)
-        }
-        #expect(latestStyle.showTrafficLights == false)
     }
 
     @Test("More popover removes stale custom width item immediately when switching back to preset")
@@ -95,33 +63,26 @@ struct CodeCardDockAndResizeTests {
         #expect(!widthPopup.itemArray.contains { $0.tag == CodeCardMorePopoverController.customWidthItemTag })
     }
 
-    @Test("Background switch preserves prior gradient and solid styles across cold launch after transparent")
+    @Test("Background style preserves the last solid color across cold launch after transparent")
     func backgroundRestoreSurvivesColdLaunch() throws {
         let suite = "PinSnapTests.CodeCardBgRestore.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let store = CodeCardPreferencesStore(defaults: defaults)
-        var oceanStyle = CodeCardStyle.default
-        oceanStyle.backgroundStyle = .gradient(.ocean)
-        store.save(oceanStyle)
-        oceanStyle.backgroundStyle = .transparent
-        store.save(oceanStyle)
-
-        let controller1 = CodeCardWindowController(preferencesStore: store)
-        #expect(controller1.dockView.backgroundSwitch.state == .off)
-        #expect(controller1.dockView.lastNonTransparentBackgroundStyle == .gradient(.ocean))
-        controller1.close()
-
         var solidStyle = CodeCardStyle.default
         solidStyle.backgroundStyle = .solid(hex: "#112233")
         store.save(solidStyle)
         solidStyle.backgroundStyle = .transparent
         store.save(solidStyle)
 
-        let controller2 = CodeCardWindowController(preferencesStore: store)
-        #expect(controller2.dockView.lastNonTransparentBackgroundStyle == .solid(hex: "#112233"))
-        controller2.close()
+        let controller = CodeCardWindowController(preferencesStore: store)
+        #expect(controller.dockView.lastNonTransparentBackgroundStyle == .solid(hex: "#112233"))
+        var restored: CodeCardStyle?
+        controller.dockView.onStyleChanged = { restored = $0 }
+        controller.dockView.backgroundPopoverController.selectBackgroundMode(index: 0)
+        #expect(restored?.backgroundStyle == .solid(hex: "#112233"))
+        controller.close()
     }
 
     @Test("Dock fits within window minimum width in both English and Simplified Chinese")

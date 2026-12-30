@@ -3,7 +3,7 @@ import AppKit
 extension CodeCardDockView {
     func makeLabeledControl(_ title: String, control: NSView) -> NSStackView {
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 10, weight: .medium)
+        label.font = HUDStyle.Font.caption
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
 
@@ -25,31 +25,12 @@ extension CodeCardDockView {
         return column
     }
 
-    func configureBackgroundControls() -> NSStackView {
-        let toggle = configureMiniSwitch(
-            backgroundSwitch,
-            titleKey: "codeCard.dock.background",
-            action: #selector(backgroundSwitchChanged)
-        )
-
+    func configureBackgroundControls() -> NSView {
         bgSwatchButton.target = self
         bgSwatchButton.action = #selector(toggleBackgroundPopover)
         bgSwatchButton.toolTip = L10n.tr("codeCard.dock.background")
         bgSwatchButton.setAccessibilityLabel(L10n.tr("codeCard.dock.background"))
-
-        let stack = NSStackView(views: [toggle, bgSwatchButton])
-        stack.orientation = .horizontal
-        stack.alignment = .centerY
-        stack.spacing = 5
-        return stack
-    }
-
-    func configureDarkModeSwitch() -> NSSwitch {
-        configureMiniSwitch(
-            darkModeSwitch,
-            titleKey: "codeCard.dock.darkMode",
-            action: #selector(darkModeSwitchChanged)
-        )
+        return bgSwatchButton
     }
 
     func configureLineNumbersSwitch() -> NSSwitch {
@@ -74,10 +55,7 @@ extension CodeCardDockView {
         if !backgroundStyle.isTransparent {
             lastNonTransparentBackgroundStyle = backgroundStyle
         }
-        let isEnabled = !backgroundStyle.isTransparent
-        backgroundSwitch.state = isEnabled ? .on : .off
         bgSwatchButton.backgroundStyle = backgroundStyle
-        bgSwatchButton.alphaValue = isEnabled ? 1.0 : 0.45
     }
 
     func syncPaddingSegment(_ padding: CGFloat) {
@@ -107,7 +85,6 @@ extension CodeCardDockView {
 
     func emitStyle() {
         guard !isSyncing else { return }
-        darkModeSwitch.state = currentStyle.windowChromeStyle.resolvedIsDark(for: currentStyle.theme) ? .on : .off
         backgroundPopoverController.applyStyle(currentStyle)
         morePopoverController.apply(style: currentStyle, annotations: currentAnnotations)
         onStyleChanged?(currentStyle)
@@ -131,26 +108,6 @@ extension CodeCardDockView {
             // NSButton is flipped (isFlipped == true), so .minY anchors the popover above the dock.
             backgroundPopover.show(relativeTo: bgSwatchButton.bounds, of: bgSwatchButton, preferredEdge: .minY)
         }
-    }
-
-    @objc
-    func backgroundSwitchChanged() {
-        if backgroundSwitch.state == .on {
-            currentStyle.backgroundStyle = lastNonTransparentBackgroundStyle
-        } else {
-            if !currentStyle.backgroundStyle.isTransparent {
-                lastNonTransparentBackgroundStyle = currentStyle.backgroundStyle
-            }
-            currentStyle.backgroundStyle = .transparent
-        }
-        syncBackgroundControls(currentStyle.backgroundStyle)
-        emitStyle()
-    }
-
-    @objc
-    func darkModeSwitchChanged() {
-        currentStyle.windowChromeStyle = darkModeSwitch.state == .on ? .dark : .light
-        emitStyle()
     }
 
     @objc
@@ -222,7 +179,7 @@ extension CodeCardDockView {
 
 @MainActor
 final class CodeCardMiniBackgroundButton: NSButton {
-    var backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper) {
+    var backgroundStyle: CodeCardBackgroundStyle = .solid(hex: CodeCardBackgroundStyle.defaultSolidHex) {
         didSet { needsDisplay = true }
     }
 
@@ -243,13 +200,6 @@ final class CodeCardMiniBackgroundButton: NSButton {
         let rect = bounds.insetBy(dx: 2, dy: 2)
         let path = NSBezierPath(ovalIn: rect)
         switch backgroundStyle {
-        case let .gradient(preset):
-            if let context = NSGraphicsContext.current?.cgContext {
-                context.saveGState()
-                path.addClip()
-                preset.drawLinearGradient(in: rect, context: context)
-                context.restoreGState()
-            }
         case let .solid(hex):
             (ColorConversion.parseHex(hex)?.color.nsColor ?? .darkGray).setFill()
             path.fill()
@@ -265,21 +215,7 @@ final class CodeCardMiniBackgroundButton: NSButton {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         path.addClip()
-        let cell: CGFloat = 5
-        for row in 0 ..< 4 {
-            for col in 0 ..< 4 {
-                let color = (row + col).isMultiple(of: 2)
-                    ? NSColor(white: 0.94, alpha: 1)
-                    : NSColor(white: 0.72, alpha: 1)
-                color.setFill()
-                NSRect(
-                    x: rect.minX + CGFloat(col) * cell,
-                    y: rect.minY + CGFloat(row) * cell,
-                    width: cell,
-                    height: cell
-                ).fill()
-            }
-        }
+        HUDStyle.drawCheckerboard(in: rect, context: context, cell: 5)
         context.restoreGState()
     }
 }

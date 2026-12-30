@@ -46,8 +46,8 @@ final class ToolbarButtonSlotView: NSView {
     }
 }
 
-/// NSSegmentedControl with the V2 dark option-group track and soft light selection, retaining native target/action and
-/// accessibility behavior.
+/// Native segmented control with a fixed layout width and a geometry helper for compressed segments.
+/// Drawing is left to AppKit so the control matches the system appearance.
 @MainActor
 final class ToolbarOptionSegmentedControl: NSSegmentedControl {
     private var groupWidthConstraint: NSLayoutConstraint?
@@ -79,21 +79,6 @@ final class ToolbarOptionSegmentedControl: NSSegmentedControl {
         invalidateIntrinsicContentSize()
     }
 
-    override func draw(_: NSRect) {
-        NSColor(white: 1, alpha: 0.055).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
-
-        for index in 0 ..< segmentCount {
-            let rect = segmentFrame(for: index)
-            let isSelected = index == selectedSegment
-            if isSelected {
-                NSColor(white: 1, alpha: 0.16).setFill()
-                NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6).fill()
-            }
-            drawContent(for: index, in: rect, isSelected: isSelected)
-        }
-    }
-
     private var preferredGroupWidth: CGFloat {
         guard segmentCount > 0 else { return 0 }
         let itemWidths = (0 ..< segmentCount).map { CGFloat(max(0, width(forSegment: $0))) }
@@ -119,38 +104,6 @@ final class ToolbarOptionSegmentedControl: NSSegmentedControl {
             height: max(0, bounds.height - verticalInset * 2)
         )
     }
-
-    private func drawContent(for index: Int, in rect: NSRect, isSelected: Bool) {
-        guard let context = NSGraphicsContext.current?.cgContext, rect.width > 0, rect.height > 0 else { return }
-        context.saveGState()
-        context.clip(to: rect)
-        defer { context.restoreGState() }
-        if let image = image(forSegment: index) {
-            let imageSize = image.size
-            let scale = max(0, min(1, (rect.width - 4) / imageSize.width, (rect.height - 4) / imageSize.height))
-            let drawSize = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
-            let drawRect = NSRect(
-                x: rect.midX - drawSize.width / 2,
-                y: rect.midY - drawSize.height / 2,
-                width: drawSize.width,
-                height: drawSize.height
-            )
-            context.setAlpha(isSelected ? 1 : 0.72)
-            image.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1)
-            return
-        }
-        guard let text = label(forSegment: index), !text.isEmpty else { return }
-        let font = NSFont.systemFont(ofSize: 11, weight: .medium)
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: NSColor(white: 1, alpha: isSelected ? 0.98 : 0.72)
-        ]
-        let textSize = (text as NSString).size(withAttributes: attributes)
-        (text as NSString).draw(
-            at: NSPoint(x: rect.midX - textSize.width / 2, y: rect.midY - textSize.height / 2),
-            withAttributes: attributes
-        )
-    }
 }
 
 extension ToolbarView {
@@ -159,11 +112,11 @@ extension ToolbarView {
         container.layer?.cornerRadius = cornerRadius
         container.layer?.backgroundColor = NSColor.clear.cgColor
         container.layer?.borderWidth = 1
-        container.layer?.borderColor = NSColor(white: 1, alpha: 0.13).cgColor
-        container.layer?.shadowColor = NSColor.black.cgColor
-        container.layer?.shadowOpacity = 0.32
-        container.layer?.shadowRadius = 16
-        container.layer?.shadowOffset = CGSize(width: 0, height: -6)
+        container.layer?.borderColor = HUDStyle.border.cgColor
+        container.layer?.shadowColor = HUDStyle.shadowColor
+        container.layer?.shadowOpacity = 0.28
+        container.layer?.shadowRadius = 12
+        container.layer?.shadowOffset = CGSize(width: 0, height: -4)
         container.layer?.masksToBounds = false
 
         let blurView = NSVisualEffectView()
@@ -175,7 +128,7 @@ extension ToolbarView {
         blurView.layer?.masksToBounds = true
         let tintView = NSView()
         tintView.wantsLayer = true
-        tintView.layer?.backgroundColor = NSColor(white: 0.07, alpha: 0.68).cgColor
+        tintView.layer?.backgroundColor = HUDStyle.surfaceStrong.withAlphaComponent(0.72).cgColor
         tintView.layer?.cornerRadius = cornerRadius
         for subview in [blurView, tintView] {
             subview.translatesAutoresizingMaskIntoConstraints = false

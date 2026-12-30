@@ -42,7 +42,7 @@ enum UIComponentFactory {
 
     /// Vertical 1pt separator line suitable as a row item inside a horizontal NSStackView.
     static func verticalSeparator(
-        color: NSColor = NSColor(white: 1, alpha: 0.22),
+        color: NSColor = HUDStyle.borderStrong,
         length: CGFloat = 18
     ) -> NSView {
         let view = NSView()

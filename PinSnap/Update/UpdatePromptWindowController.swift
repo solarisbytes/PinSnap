@@ -36,7 +36,7 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
     init(installHandler: ((ValidatedReleaseUpdate) -> Void)? = nil) {
         self.installHandler = installHandler
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 300),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -196,41 +196,57 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         guard let contentView = window.contentView else { return }
 
         titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-        titleLabel.frame = NSRect(x: 24, y: 248, width: 432, height: 24)
-        contentView.addSubview(titleLabel)
-
         detailLabel.font = .systemFont(ofSize: 12)
         detailLabel.textColor = .secondaryLabelColor
-        detailLabel.frame = NSRect(x: 24, y: 188, width: 432, height: 60)
-        contentView.addSubview(detailLabel)
+        detailLabel.maximumNumberOfLines = 0
+        detailLabel.lineBreakMode = .byWordWrapping
 
         progressIndicator.style = .bar
         progressIndicator.isIndeterminate = false
         progressIndicator.minValue = 0
         progressIndicator.maxValue = 1
         progressIndicator.isHidden = true
-        progressIndicator.frame = NSRect(x: 24, y: 168, width: 432, height: 12)
-        contentView.addSubview(progressIndicator)
+        progressIndicator.translatesAutoresizingMaskIntoConstraints = false
 
-        notesScrollView.frame = NSRect(x: 24, y: 62, width: 432, height: 122)
+        notesScrollView.translatesAutoresizingMaskIntoConstraints = false
         if let textView = notesScrollView.documentView as? NSTextView {
             textView.isEditable = false
             textView.isSelectable = true
             textView.font = .systemFont(ofSize: 11)
         }
-        contentView.addSubview(notesScrollView)
 
         configureButton(actionButton, action: #selector(actionClicked))
         configureButton(releasePageButton, action: #selector(releasePageClicked))
         configureButton(closeButton, action: #selector(closeClicked))
         actionButton.bezelColor = .controlAccentColor
 
-        releasePageButton.frame = NSRect(x: 136, y: 18, width: 100, height: 30)
-        actionButton.frame = NSRect(x: 244, y: 18, width: 116, height: 30)
-        closeButton.frame = NSRect(x: 368, y: 18, width: 88, height: 30)
-        contentView.addSubview(releasePageButton)
-        contentView.addSubview(actionButton)
-        contentView.addSubview(closeButton)
+        let buttonsRow = NSStackView(views: [NSView(), releasePageButton, actionButton, closeButton])
+        buttonsRow.orientation = .horizontal
+        buttonsRow.alignment = .centerY
+        buttonsRow.spacing = 8
+
+        let stack = NSStackView(views: [titleLabel, detailLabel, progressIndicator, notesScrollView, buttonsRow])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.detachesHiddenViews = true
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
+        let notesHeight = notesScrollView.heightAnchor.constraint(equalToConstant: 120)
+        notesHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -18),
+            progressIndicator.heightAnchor.constraint(equalToConstant: 12),
+            progressIndicator.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            notesHeight,
+            notesScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 72),
+            notesScrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            detailLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            buttonsRow.widthAnchor.constraint(equalTo: stack.widthAnchor)
+        ])
     }
 
     private func updateProgressIndicator(_ progress: UpdateDownloadProgress?) {

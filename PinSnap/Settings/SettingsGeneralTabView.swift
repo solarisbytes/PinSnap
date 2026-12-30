@@ -197,27 +197,49 @@ final class SettingsGeneralTabView: NSView {
 
     private func buildMCPSection(in stack: NSStackView) {
         SettingsFormSupport.addFullWidth(UIComponentFactory.horizontalBoxSeparator(), to: stack)
-        let heading = UIComponentFactory.label(L10n.tr("settings.mcp.section"))
-        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        stack.addArrangedSubview(heading)
-        stack.addArrangedSubview(mcpCheckbox)
+
+        let content = NSStackView()
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = 10
+        content.translatesAutoresizingMaskIntoConstraints = false
+
+        content.addArrangedSubview(mcpCheckbox)
 
         let privacyLabel = UIComponentFactory.noteLabel(L10n.tr("settings.mcp.privacyNote"))
-        SettingsFormSupport.addFullWidth(privacyLabel, to: stack)
+        SettingsFormSupport.addFullWidth(privacyLabel, to: content)
 
         mcpPortField.target = self
         mcpPortField.action = #selector(mcpPortEdited)
         mcpPortField.translatesAutoresizingMaskIntoConstraints = false
         mcpPortField.widthAnchor.constraint(equalToConstant: 96).isActive = true
-        stack.addArrangedSubview(SettingsFormSupport.fieldRow(
+        content.addArrangedSubview(SettingsFormSupport.fieldRow(
             L10n.tr("settings.mcp.portLabel"),
             view: mcpPortField
         ))
         mcpPortErrorLabel.font = .systemFont(ofSize: 11)
         mcpPortErrorLabel.textColor = .systemOrange
         mcpPortErrorLabel.isHidden = true
-        SettingsFormSupport.addFullWidth(mcpPortErrorLabel, to: stack)
-        buildMCPStatusAndButtons(in: stack)
+        SettingsFormSupport.addFullWidth(mcpPortErrorLabel, to: content)
+        buildMCPStatusAndButtons(in: content)
+
+        let container = NSView()
+        container.autoresizingMask = [.width, .height]
+        container.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            content.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            content.topAnchor.constraint(equalTo: container.topAnchor, constant: 10),
+            content.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12)
+        ])
+
+        let box = NSBox()
+        box.translatesAutoresizingMaskIntoConstraints = false
+        box.title = L10n.tr("settings.mcp.section")
+        box.titlePosition = .atTop
+        box.boxType = .primary
+        box.contentView = container
+        SettingsFormSupport.addFullWidth(box, to: stack)
     }
 
     private func buildMCPStatusAndButtons(in stack: NSStackView) {

@@ -20,9 +20,7 @@ extension SelectionView {
         let initialHeight = sizeUnit == .px ? pixelSize.height : current.height
 
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 236, height: 36))
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor(white: 0.12, alpha: 0.95).cgColor
-        container.layer?.cornerRadius = 8
+        HUDStyle.applySurface(to: container, cornerRadius: HUDStyle.Radius.medium)
 
         let widthField = makeExactSizeField(value: initialWidth)
         let heightField = makeExactSizeField(value: initialHeight)

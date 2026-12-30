@@ -58,11 +58,7 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
 
         bindWindowShortcuts(window)
         buildContent(in: window)
-        let lastNonTransparent = preferencesStore.loadLastNonTransparentBackgroundStyle()
-        dockView.lastNonTransparentBackgroundStyle = lastNonTransparent
-        if case let .gradient(preset) = lastNonTransparent {
-            dockView.backgroundPopoverController.lastGradientPreset = preset
-        }
+        dockView.lastNonTransparentBackgroundStyle = preferencesStore.loadLastNonTransparentBackgroundStyle()
         bindCallbacks()
         syncAllViews()
         window.center()
@@ -128,7 +124,7 @@ final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
         canvasView.translatesAutoresizingMaskIntoConstraints = false
         dockView.translatesAutoresizingMaskIntoConstraints = false
 
-        statusLabel.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+        statusLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         statusLabel.textColor = .tertiaryLabelColor
         statusLabel.alignment = .right
         statusLabel.translatesAutoresizingMaskIntoConstraints = false

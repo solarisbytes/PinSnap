@@ -1,13 +1,11 @@
 import AppKit
 
-/// Floating Ray.so-style bottom pill dock with top-labeled controls plus
-/// a Pin icon button and primary Copy split button (Copy | chevron).
+/// Bottom control bar for the code card window with native controls plus
+/// a Pin button and a primary Copy split button (Copy | chevron).
 @MainActor
 final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     let themePopup = NSPopUpButton()
-    let backgroundSwitch = NSSwitch()
     let bgSwatchButton = CodeCardMiniBackgroundButton()
-    let darkModeSwitch = NSSwitch()
     let lineNumbersSwitch = NSSwitch()
     let paddingControl = NSSegmentedControl(
         labels: ["16", "32", "48", "64"],
@@ -27,7 +25,17 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     let morePopoverController = CodeCardMorePopoverController()
 
     var currentStyle: CodeCardStyle = .default
-    var lastNonTransparentBackgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper)
+    var lastNonTransparentBackgroundStyle: CodeCardBackgroundStyle = .solid(
+        hex: CodeCardBackgroundStyle
+            .defaultSolidHex
+    ) {
+        didSet {
+            if case let .solid(hex) = lastNonTransparentBackgroundStyle {
+                backgroundPopoverController.lastSolidHex = hex
+            }
+        }
+    }
+
     var currentAnnotations = CodeLineAnnotations()
     var selectedLanguage: CodeLanguage = .auto
     var isSyncing = false
@@ -71,7 +79,6 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
 
         selectItem(in: themePopup, rawValue: style.themeID.rawValue)
         syncBackgroundControls(style.backgroundStyle)
-        darkModeSwitch.state = style.windowChromeStyle.resolvedIsDark(for: style.theme) ? .on : .off
         lineNumbersSwitch.state = style.showLineNumbers ? .on : .off
         syncPaddingSegment(style.padding)
         updateLanguagePopup(resolved: resolvedLanguage)
@@ -102,8 +109,8 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     }
 
     private func buildUI() {
-        HUDCardStyle.apply(to: self)
-        layer?.shadowColor = NSColor.black.cgColor
+        HUDCardStyle.apply(to: self, cornerRadius: HUDStyle.Radius.large)
+        layer?.shadowColor = HUDStyle.shadowColor
         layer?.shadowOpacity = 0.22
         layer?.shadowRadius = 16
         layer?.shadowOffset = CGSize(width: 0, height: -4)
@@ -111,7 +118,6 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         let row = NSStackView(views: [
             makeLabeledControl(L10n.tr("codeCard.dock.theme"), control: configureThemePopup()),
             makeLabeledControl(L10n.tr("codeCard.dock.background"), control: configureBackgroundControls()),
-            makeLabeledControl(L10n.tr("codeCard.dock.darkMode"), control: configureDarkModeSwitch()),
             makeLabeledControl(L10n.tr("codeCard.style.lineNumbers"), control: configureLineNumbersSwitch()),
             makeLabeledControl(L10n.tr("codeCard.style.padding"), control: configurePaddingControl()),
             makeLabeledControl(L10n.tr("codeCard.dock.language"), control: configureLanguagePopup()),
@@ -228,7 +234,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
         let pill = NSView()
         pill.wantsLayer = true
         pill.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-        pill.layer?.cornerRadius = 7
+        pill.layer?.cornerRadius = HUDStyle.Radius.small
 
         copyButton.title = L10n.tr("codeCard.action.copyShort")
         copyButton.font = .systemFont(ofSize: 12, weight: .semibold)

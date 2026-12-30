@@ -3,22 +3,18 @@ import AppKit
 extension CodeCardCanvasView {
     func applyVisualStyling(forceTypography: Bool = false) {
         let style = currentDocument.style
-        let theme = style.windowChromeStyle.resolvedContentTheme(for: style.theme)
-        let windowBG = style.windowChromeStyle.resolvedWindowBackground(for: theme)
-        let titleColor = style.windowChromeStyle.resolvedTitleTextColor(for: theme)
-        let borderColor = style.windowChromeStyle.resolvedBorderColor(for: theme)
+        let theme = style.theme
 
         let safeCornerRadius = CodeCardStyle.clampedCornerRadius(style.cornerRadius)
         backgroundFrame.style = style
         shellView.layer?.cornerRadius = safeCornerRadius
-        shellView.layer?.backgroundColor = windowBG.cgColor
-        shellView.layer?.borderColor = borderColor.cgColor
-        trafficLightsView.isHidden = !style.showTrafficLights
+        shellView.layer?.backgroundColor = theme.windowBackground.cgColor
+        shellView.layer?.borderColor = theme.windowBorder.cgColor
 
-        titleField.textColor = titleColor.nsColor
+        titleField.textColor = theme.titleBarText.nsColor
         let placeholderAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: titleColor.nsColor.withAlphaComponent(0.42)
+            .foregroundColor: theme.titleBarText.nsColor.withAlphaComponent(0.42)
         ]
         titleField.placeholderAttributedString = NSAttributedString(
             string: L10n.tr("codeCard.title.inlinePlaceholder"),
@@ -101,9 +97,7 @@ extension CodeCardCanvasView {
         if cardRectChanged { backgroundFrame.cardRect = cardRect }
         if bgChanged || cardRectChanged { backgroundFrame.needsDisplay = true }
 
-        let lightsFrame = NSRect(x: 16, y: (titleBarHeight - 12) * 0.5, width: 52, height: 12)
-        _ = setFrameIfChanged(trafficLightsView, to: lightsFrame)
-        let titleLeft: CGFloat = currentDocument.style.showTrafficLights ? 76 : 20
+        let titleLeft: CGFloat = 20
         let titleH = min(18, max(14, titleBarHeight - 2))
         let titleFrame = NSRect(
             x: titleLeft, y: (titleBarHeight - titleH) * 0.5, width: max(80, cardWidth - titleLeft * 2), height: titleH

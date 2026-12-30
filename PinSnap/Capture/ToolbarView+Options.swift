@@ -19,13 +19,13 @@ extension ToolbarView {
         setupStyleSegments()
         setupTextAndMagnifierControls()
 
-        opacityLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        opacityLabel.textColor = NSColor(white: 1, alpha: 0.86)
+        opacityLabel.font = HUDStyle.Font.caption
+        opacityLabel.textColor = HUDStyle.primaryText
         opacityLabel.alignment = .center
         opacityLabel.drawsBackground = true
-        opacityLabel.backgroundColor = NSColor(white: 1, alpha: 0.06)
+        opacityLabel.backgroundColor = HUDStyle.subtleFill
         opacityLabel.wantsLayer = true
-        opacityLabel.layer?.cornerRadius = 7
+        opacityLabel.layer?.cornerRadius = HUDStyle.Radius.small
         opacityLabel.toolTip = L10n.tr("toolbar.opacity.tooltip")
         opacityLabel.translatesAutoresizingMaskIntoConstraints = false
         opacityLabel.setContentCompressionResistancePriority(
@@ -48,7 +48,7 @@ extension ToolbarView {
             width: 26,
             height: 26
         )
-        resetStyleButton.normalTintColor = NSColor(white: 1, alpha: 0.68)
+        resetStyleButton.normalTintColor = HUDStyle.secondaryText
         resetStyleButton.target = self
         resetStyleButton.action = #selector(resetStylesClicked)
         addIconButton(resetStyleButton, to: optionsStack)
@@ -57,12 +57,11 @@ extension ToolbarView {
     private func setupCustomColorButton() {
         configureIconButton(
             customColorButton,
-            symbol: "plus.circle",
+            symbol: "paintpalette",
             tooltip: L10n.tr("toolbar.customColor.addTooltip"),
             width: 26,
             height: 26
         )
-        customColorButton.image = ToolbarIconLibrary.customColorImage()
         customColorButton.target = self
         customColorButton.action = #selector(customColorClicked)
         addIconButton(customColorButton, to: paletteStack)
@@ -188,13 +187,14 @@ extension ToolbarView {
         action: Selector
     ) {
         control.segmentCount = labels.count
-        let labelFont = NSFont.systemFont(ofSize: 11, weight: .medium)
+        let labelFont = HUDStyle.Font.caption
         for (index, label) in labels.enumerated() {
             control.setLabel(label, forSegment: index)
             let textWidth = (label as NSString).size(withAttributes: [.font: labelFont]).width
             control.setWidth(max(34, ceil(textWidth) + 18), forSegment: index)
         }
-        control.controlSize = .regular
+        control.controlSize = .small
+        control.segmentStyle = .rounded
         control.selectedSegment = selected
         control.target = self
         control.action = action
@@ -215,6 +215,7 @@ extension ToolbarView {
             let button = ToolbarColorSwatchButton(color: color)
             button.frame = CGRect(x: 0, y: 0, width: 25, height: 26)
             button.tag = index
+            button.setAccessibilityLabel(color.hexString)
             button.target = self
             button.action = #selector(colorButtonClicked(_:))
             button.translatesAutoresizingMaskIntoConstraints = false
@@ -321,8 +322,8 @@ extension ToolbarView {
 
     func setToggleHighlight(_ button: NSButton, active: Bool) {
         button.layer?.backgroundColor = active
-            ? NSColor(white: 1, alpha: 0.16).cgColor
-            : NSColor(white: 1, alpha: 0.055).cgColor
+            ? HUDStyle.selectedFill.cgColor
+            : HUDStyle.subtleFill.cgColor
     }
 }
 
@@ -337,18 +338,18 @@ extension ToolbarView {
     }
 
     func makeSeparator() -> NSView {
-        UIComponentFactory.verticalSeparator(color: NSColor(white: 1, alpha: 0.12), length: 18)
+        UIComponentFactory.verticalSeparator(color: HUDStyle.separator, length: 18)
     }
 
     func configureTextActionButton(_ button: NSButton, title: String, tooltip: String) {
         button.bezelStyle = .regularSquare
         button.isBordered = false
         button.wantsLayer = true
-        button.layer?.cornerRadius = 6
+        button.layer?.cornerRadius = HUDStyle.Radius.small
         button.title = title
-        button.font = .systemFont(ofSize: 11, weight: .medium)
-        button.contentTintColor = NSColor(white: 1, alpha: 0.86)
-        button.layer?.backgroundColor = NSColor(white: 1, alpha: 0.055).cgColor
+        button.font = HUDStyle.Font.caption
+        button.contentTintColor = HUDStyle.primaryText
+        button.layer?.backgroundColor = HUDStyle.subtleFill.cgColor
         button.toolTip = tooltip
         button.setAccessibilityLabel(tooltip)
         button.translatesAutoresizingMaskIntoConstraints = false

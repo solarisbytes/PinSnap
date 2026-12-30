@@ -162,8 +162,8 @@ struct ToolbarLayoutBoundaryTests {
         }
     }
 
-    @Test("V2 layout specs use fixed icon slots, three main separators, and visible custom color artwork")
-    func v2VisualGeometrySpecsHold() {
+    @Test("Toolbar layout specs use fixed icon slots, three main separators, and visible custom color artwork")
+    func toolbarVisualGeometrySpecsHold() {
         let toolbar = ToolbarView(frame: .zero, mode: .capture)
         toolbar.selectedTool = .arrow
         toolbar.frame.size = toolbar.fittingSize

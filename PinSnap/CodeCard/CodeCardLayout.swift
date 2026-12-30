@@ -249,7 +249,7 @@ enum CodeCardLayout {
 
     static func titleBarHeight(for document: CodeCardDocument) -> CGFloat {
         let hasTitle = !document.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return (document.style.showTrafficLights || hasTitle) ? 38 : 18
+        return hasTitle ? 38 : 18
     }
 
     static func lineHeight(for style: CodeCardStyle) -> CGFloat {

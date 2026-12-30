@@ -105,11 +105,11 @@ final class ColorCardPinView: NSView {
 
         let textColor = color.contrastingTextColor
         let hexAttr: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: min(max(bounds.height * 0.16, 12), 28), weight: .semibold),
+            .font: NSFont.monospacedSystemFont(ofSize: min(max(bounds.height * 0.14, 11), 20), weight: .semibold),
             .foregroundColor: textColor
         ]
         let rgbAttr: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: min(max(bounds.height * 0.085, 10), 14), weight: .regular),
+            .font: NSFont.monospacedSystemFont(ofSize: min(max(bounds.height * 0.075, 10), 12), weight: .regular),
             .foregroundColor: textColor.withAlphaComponent(0.82)
         ]
 
@@ -201,7 +201,7 @@ final class TextCardPinView: NSView {
         scrollView.documentView = textView
         addSubview(scrollView)
 
-        truncationBanner.font = .systemFont(ofSize: 10, weight: .medium)
+        truncationBanner.font = .systemFont(ofSize: 11, weight: .medium)
         truncationBanner.textColor = NSColor(white: 0.35, alpha: 1.0)
         truncationBanner.alignment = .center
         truncationBanner.drawsBackground = true
@@ -293,12 +293,12 @@ final class PinHUDBadgeView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        let bg = NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6)
-        NSColor(white: 0.1, alpha: 0.85).setFill()
+        let bg = NSBezierPath(roundedRect: bounds, xRadius: HUDStyle.Radius.small, yRadius: HUDStyle.Radius.small)
+        HUDStyle.surfaceTranslucent.setFill()
         bg.fill()
 
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
+            .font: HUDStyle.Font.mono,
             .foregroundColor: NSColor.white
         ]
         let str = text as NSString

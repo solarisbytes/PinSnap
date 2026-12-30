@@ -73,24 +73,20 @@ final class MagnifierView: NSView {
         currentColor.formatted(as: colorFormat)
     }
 
-    static let primaryReadoutFont = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .semibold)
+    static let primaryReadoutFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold)
 
     var readoutHintText: String {
         canNudgePixel ? L10n.tr("magnifier.hint.withNudge") : L10n.tr("magnifier.hint.plain")
     }
 
-    static let panelSize = CGSize(width: 176, height: 214)
+    static let panelSize = CGSize(width: 184, height: 214)
 
     init(image: CGImage, screenSize: CGSize) {
         defaultSourceImage = image
         defaultScreenSize = screenSize
         activeSourceImage = image
         super.init(frame: CGRect(origin: .zero, size: Self.panelSize))
-        wantsLayer = true
-        layer?.cornerRadius = 8
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor(white: 1, alpha: 0.35).cgColor
+        HUDStyle.applySurface(to: self, cornerRadius: HUDStyle.Radius.medium, borderColor: HUDStyle.borderStrong)
         isHidden = true
     }
 
@@ -163,7 +159,7 @@ final class MagnifierView: NSView {
         super.draw(dirtyRect)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
 
-        NSColor(white: 0.12, alpha: 0.94).setFill()
+        HUDStyle.surface.setFill()
         NSBezierPath(rect: bounds).fill()
 
         let infoHeight: CGFloat = 74
@@ -228,7 +224,7 @@ final class MagnifierView: NSView {
         cross.line(to: CGPoint(x: centerRect.midX, y: centerRect.minY))
         cross.move(to: CGPoint(x: centerRect.midX, y: centerRect.maxY))
         cross.line(to: CGPoint(x: centerRect.midX, y: previewRect.maxY))
-        NSColor(white: 1, alpha: 0.45).setStroke()
+        HUDStyle.borderStrong.setStroke()
         cross.lineWidth = 1
         cross.stroke()
     }
@@ -238,14 +234,14 @@ final class MagnifierView: NSView {
         let swatchPath = NSBezierPath(roundedRect: swatchRect, xRadius: 3, yRadius: 3)
         currentColor.nsColor.setFill()
         swatchPath.fill()
-        NSColor(white: 1, alpha: 0.45).setStroke()
+        HUDStyle.borderStrong.setStroke()
         swatchPath.lineWidth = 1
         swatchPath.stroke()
 
         let badgeRect = CGRect(x: 28, y: 43, width: bounds.width - 34, height: 20)
-        NSColor.controlAccentColor.withAlphaComponent(0.32).setFill()
+        NSColor.controlAccentColor.withAlphaComponent(0.24).setFill()
         NSBezierPath(roundedRect: badgeRect, xRadius: 4, yRadius: 4).fill()
-        NSColor.controlAccentColor.withAlphaComponent(0.75).setStroke()
+        NSColor.controlAccentColor.withAlphaComponent(0.65).setStroke()
         let badgeBorder = NSBezierPath(roundedRect: badgeRect, xRadius: 4, yRadius: 4)
         badgeBorder.lineWidth = 0.8
         badgeBorder.stroke()
@@ -255,12 +251,12 @@ final class MagnifierView: NSView {
             .foregroundColor: NSColor.white
         ]
         let secondaryAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .regular),
-            .foregroundColor: NSColor(white: 0.8, alpha: 1)
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: HUDStyle.primaryText
         ]
         let hintAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 9, weight: .regular),
-            .foregroundColor: NSColor(white: 0.62, alpha: 1)
+            .font: NSFont.systemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: HUDStyle.tertiaryText
         ]
         (currentFormattedColor as NSString).draw(at: CGPoint(x: 31, y: 46), withAttributes: primaryAttrs)
 
