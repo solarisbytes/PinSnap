@@ -43,7 +43,7 @@ enum ToolbarIconLibrary {
         .arrow: "arrow.up.right",
         .freehand: "pencil",
         .highlighter: "highlighter",
-        .text: "textformat.abc",
+        .text: "textformat",
         .stepCounter: "1.circle",
         .magnifier: "magnifyingglass.circle",
         .mosaic: "checkerboard.rectangle",
@@ -88,6 +88,10 @@ enum ToolbarIconLibrary {
         if tool == .roundedRectangle {
             // SF Symbols has no four-sided rounded-rectangle glyph; keep the template path.
             return makeRoundedRectangleImage(accessibilityDescription: accessibilityDescription)
+        }
+        if tool == .text {
+            // SF Symbols textformat variants localize to CJK glyphs on Chinese systems.
+            return makeTextImage(accessibilityDescription: accessibilityDescription)
         }
         return symbolImage(symbolName(for: tool), accessibilityDescription: accessibilityDescription)
     }
@@ -141,15 +145,43 @@ enum ToolbarIconLibrary {
         return "\(tooltip(for: activeTool)) · \(L10n.tr("toolbar.group.hint"))"
     }
 
+    /// Locale-independent Latin "T" glyph for the text tool.
+    private static func makeTextImage(accessibilityDescription: String?) -> NSImage {
+        makeTemplateImage(accessibilityDescription: accessibilityDescription) { _ in
+            NSColor.black.setStroke()
+            let path = NSBezierPath()
+            path.lineWidth = 1.35
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.move(to: NSPoint(x: 3.33, y: 12))
+            path.line(to: NSPoint(x: 3.33, y: 13.33))
+            path.line(to: NSPoint(x: 12.67, y: 13.33))
+            path.line(to: NSPoint(x: 12.67, y: 12))
+            path.move(to: NSPoint(x: 8, y: 13.33))
+            path.line(to: NSPoint(x: 8, y: 2.67))
+            path.move(to: NSPoint(x: 6, y: 2.67))
+            path.line(to: NSPoint(x: 10, y: 2.67))
+            path.stroke()
+        }
+    }
+
     /// Four-sided symmetric rounded rectangle template image (SF Symbols only provides top-rounded rectangles).
     private static func makeRoundedRectangleImage(accessibilityDescription: String?) -> NSImage {
-        let size = CGSize(width: 16, height: 16)
-        let image = NSImage(size: size, flipped: false) { rect in
+        makeTemplateImage(accessibilityDescription: accessibilityDescription) { rect in
             let inset = rect.insetBy(dx: 1.7, dy: 2.9)
             let path = NSBezierPath(roundedRect: inset, xRadius: 3.1, yRadius: 3.1)
             path.lineWidth = 1.35
             NSColor.labelColor.setStroke()
             path.stroke()
+        }
+    }
+
+    private static func makeTemplateImage(
+        accessibilityDescription: String?,
+        draw: @escaping (NSRect) -> Void
+    ) -> NSImage {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            draw(rect)
             return true
         }
         image.isTemplate = true

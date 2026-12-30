@@ -53,13 +53,14 @@ final class SettingsShortcutsTabView: NSView {
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
 
-        let documentView = NSView()
-        documentView.translatesAutoresizingMaskIntoConstraints = false
-        let rowsStack = NSStackView()
-        rowsStack.orientation = .vertical
-        rowsStack.alignment = .leading
-        rowsStack.spacing = 10
-        rowsStack.translatesAutoresizingMaskIntoConstraints = false
+        let form = SettingsFormSupport.makeScrollableForm(
+            spacing: 10,
+            inset: 8,
+            borderType: .bezelBorder,
+            autohidesScrollers: true,
+            drawsBackground: true
+        )
+        let rowsStack = form.stack
 
         for action in HotKeyAction.allCases {
             guard let recorder = recorders[action] else { continue }
@@ -67,21 +68,7 @@ final class SettingsShortcutsTabView: NSView {
             rowsStack.addArrangedSubview(makeRow(for: action, recorder: recorder))
         }
 
-        documentView.addSubview(rowsStack)
-        NSLayoutConstraint.activate([
-            rowsStack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 8),
-            rowsStack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -8),
-            rowsStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 8),
-            rowsStack.bottomAnchor.constraint(equalTo: documentView.bottomAnchor, constant: -8)
-        ])
-
-        let scrollView = NSScrollView()
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.borderType = .bezelBorder
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.documentView = documentView
-
+        let scrollView = form.scrollView
         addSubview(scrollView)
         addSubview(note)
         NSLayoutConstraint.activate([
@@ -89,7 +76,6 @@ final class SettingsShortcutsTabView: NSView {
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
             scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 14),
             scrollView.bottomAnchor.constraint(equalTo: note.topAnchor, constant: -10),
-            documentView.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
             note.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
             note.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
             note.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)

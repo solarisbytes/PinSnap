@@ -106,6 +106,43 @@ struct SettingsWindowTests {
         #expect(applied?.savePreferences.autoSaveEnabled == false)
     }
 
+    @Test("Scrollable settings tabs use flipped document views so content starts at the top")
+    func scrollableSettingsTabsUseFlippedDocumentViews() throws {
+        let tabs: [(view: NSView, expectedTopInset: CGFloat)] = [
+            (SettingsGeneralTabView(launchAtLoginService: StubLaunchAtLogin()), 18),
+            (SettingsCapturePinTabView(), 18),
+            (SettingsShortcutsTabView(shortcuts: [:]), 8)
+        ]
+
+        for (tab, expectedTopInset) in tabs {
+            tab.frame = NSRect(x: 0, y: 0, width: 540, height: 600)
+            tab.layoutSubtreeIfNeeded()
+            let formScrollViews = findViews(in: tab, ofType: NSScrollView.self).filter { scrollView in
+                scrollView.documentView?.subviews.contains { $0 is NSStackView } == true
+            }
+            let formScrollView = try #require(formScrollViews.first)
+            let documentView = try #require(formScrollView.documentView)
+            let stack = try #require(documentView.subviews.compactMap { $0 as? NSStackView }.first)
+            let firstRow = try #require(stack.arrangedSubviews.first)
+            let firstRowInDocument = firstRow.convert(firstRow.bounds, to: documentView)
+
+            #expect(documentView.isFlipped)
+            #expect(documentView.frame.height > 0)
+            #expect(formScrollView.contentView.bounds.minY == 0)
+            #expect(abs(firstRowInDocument.minY - expectedTopInset) < 1)
+            #expect(firstRowInDocument.maxY <= formScrollView.contentView.bounds.height)
+        }
+    }
+
+    private func findViews<T: NSView>(in view: NSView, ofType type: T.Type) -> [T] {
+        var result: [T] = []
+        if let typed = view as? T { result.append(typed) }
+        for subview in view.subviews {
+            result += findViews(in: subview, ofType: type)
+        }
+        return result
+    }
+
     private func findButton(titled title: String, in view: NSView?) -> NSButton? {
         guard let view else { return nil }
         if let button = view as? NSButton, button.title == title { return button }

@@ -97,11 +97,12 @@ struct ToolbarUXTests {
             let icon = ToolbarIconLibrary.icon(for: tool, accessibilityDescription: tool.rawValueDescription)
             #expect(icon != nil, "Missing icon for \(tool)")
             #expect(icon?.isTemplate == true, "Icon for \(tool) should be a template image")
+            if tool == .text { #expect(icon?.size == NSSize(width: 16, height: 16)) }
         }
         let extraSymbols = [
             "arrow.up.and.down.square",
             "sparkles.rectangle.stack",
-            "ellipsis",
+            "ellipsis.circle",
             "qrcode.viewfinder",
             "aspectratio",
             "arrow.left.and.right",

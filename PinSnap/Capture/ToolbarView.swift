@@ -293,7 +293,7 @@ extension ToolbarView {
                 tooltip: L10n.tr("toolbar.scrollCapture.tooltip"),
                 action: #selector(scrollCaptureClicked)
             )
-            configureIconButton(moreButton, symbol: "ellipsis", tooltip: L10n.tr("toolbar.more.tooltip"))
+            configureIconButton(moreButton, symbol: "ellipsis.circle", tooltip: L10n.tr("toolbar.more.tooltip"))
             moreButton.target = self
             moreButton.action = #selector(moreButtonClicked(_:))
             addIconButton(moreButton, to: stackView)
