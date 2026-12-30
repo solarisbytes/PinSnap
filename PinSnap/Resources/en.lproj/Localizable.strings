@@ -115,8 +115,20 @@
 "codeCard.code.placeholder" = "Paste or type code here…";
 "codeCard.lang.auto" = "Auto";
 "codeCard.lang.plainText" = "Plain Text";
+"codeCard.bg.gradient" = "Gradient";
 "codeCard.bg.solid" = "Solid";
 "codeCard.bg.transparent" = "Transparent";
+"codeCard.gradient.hyper" = "Hyper Pink";
+"codeCard.gradient.sunset" = "Sunset";
+"codeCard.gradient.ocean" = "Ocean";
+"codeCard.gradient.midnight" = "Midnight";
+"codeCard.gradient.violet" = "Violet";
+"codeCard.gradient.emerald" = "Emerald";
+"codeCard.gradient.slate" = "Slate";
+"codeCard.gradient.amber" = "Amber";
+"codeCard.chrome.followTheme" = "Match Theme";
+"codeCard.chrome.dark" = "Dark Chrome";
+"codeCard.chrome.light" = "Light Chrome";
 "codeCard.width.auto" = "Auto";
 "codeCard.width.compact" = "Compact (520)";
 "codeCard.width.medium" = "Medium (680)";
@@ -125,6 +137,7 @@
 "codeCard.style.padding" = "Padding";
 "codeCard.style.cornerRadius" = "Corner Radius";
 "codeCard.cornerRadius.none" = "None (0pt)";
+"codeCard.style.dots" = "Window Dots";
 "codeCard.style.lineNumbers" = "Line Numbers";
 "codeCard.line.highlight" = "Highlight";
 "codeCard.line.blur" = "Blur";
@@ -145,6 +158,7 @@
 "codeCard.action.moreExports" = "More export options";
 "codeCard.dock.background" = "Background";
 "codeCard.dock.theme" = "Theme";
+"codeCard.dock.darkMode" = "Dark mode";
 "codeCard.dock.language" = "Language";
 "codeCard.dock.more" = "More settings";
 "codeCard.resize.tooltip" = "Drag to resize card width";

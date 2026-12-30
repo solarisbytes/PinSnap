@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 @testable import PinSnap
@@ -34,6 +35,63 @@ struct CodeCardExportAndChromeTests {
         let lightRange = codeAreaBrightnessRange(lightRender.image, metrics: lightRender.metrics, scale: 2.0)
         #expect(lightRange.min < 150)
         #expect(lightRange.max > 650)
+    }
+
+    @Test("Forced dark/light window chrome uses matching code colors and keeps text/background contrast high")
+    func forcedChromeUsesContrastingContentTheme() throws {
+        var style = CodeCardStyle.default
+        style.windowChromeStyle = .light
+        style.themeID = .xcodeDark
+        style.showLineNumbers = false
+        let darkThemeLightChrome = try #require(CodeCardRenderer.render(
+            document: CodeCardDocument(
+                code: String(repeating: "let value = 12345 ", count: 6),
+                language: .plainText,
+                style: style
+            ),
+            scale: 2.0
+        ))
+        let lightRange = codeAreaBrightnessRange(
+            darkThemeLightChrome.image,
+            metrics: darkThemeLightChrome.metrics,
+            scale: 2.0
+        )
+        #expect(lightRange.min < 150, "Dark-theme text should render as dark text on a white window")
+        #expect(lightRange.max > 650)
+
+        style.windowChromeStyle = .dark
+        style.themeID = .xcodeLight
+        let lightThemeDarkChrome = try #require(CodeCardRenderer.render(
+            document: CodeCardDocument(
+                code: String(repeating: "let value = 12345 ", count: 6),
+                language: .plainText,
+                style: style
+            ),
+            scale: 2.0
+        ))
+        let darkRange = codeAreaBrightnessRange(
+            lightThemeDarkChrome.image,
+            metrics: lightThemeDarkChrome.metrics,
+            scale: 2.0
+        )
+        #expect(darkRange.max > 650, "Light-theme text should render as light text on a dark window")
+        #expect(darkRange.min < 200)
+    }
+
+    @MainActor
+    @Test("Preview canvas window chrome matches forced dark/light chrome resolution")
+    func previewCanvasChromeMatchesForcedChrome() {
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
+        var style = CodeCardStyle.default
+        style.themeID = .xcodeLight
+        style.windowChromeStyle = .dark
+        canvas.applyDocument(CodeCardDocument(code: "let a = 1", style: style))
+        expectCanvasChrome(canvas, matches: style)
+
+        style.themeID = .xcodeDark
+        style.windowChromeStyle = .light
+        canvas.updateStyle(style)
+        expectCanvasChrome(canvas, matches: style)
     }
 
     @Test(
@@ -96,6 +154,29 @@ struct CodeCardExportAndChromeTests {
             )
         }
         #expect(maxBorderAlpha < 0.02)
+    }
+
+    @MainActor
+    private func expectCanvasChrome(_ canvas: CodeCardCanvasView, matches style: CodeCardStyle) {
+        let expectedBackground = style.windowChromeStyle.resolvedWindowBackground(for: style.theme)
+        let expectedTitle = style.windowChromeStyle.resolvedTitleTextColor(for: style.theme)
+        #expect(sRGBHex(canvas.shellView.layer?.backgroundColor) == expectedBackground.hexString)
+        #expect(sRGBHex(canvas.titleField.textColor) == expectedTitle.hexString)
+    }
+
+    private func sRGBHex(_ color: NSColor?) -> String? {
+        guard let converted = color?.usingColorSpace(.sRGB) else { return nil }
+        return SRGBColor(
+            red: converted.redComponent,
+            green: converted.greenComponent,
+            blue: converted.blueComponent,
+            alpha: converted.alphaComponent
+        ).hexString
+    }
+
+    private func sRGBHex(_ color: CGColor?) -> String? {
+        guard let color, let nsColor = NSColor(cgColor: color) else { return nil }
+        return sRGBHex(nsColor)
     }
 
     private func codeAreaBrightnessRange(

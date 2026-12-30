@@ -49,10 +49,27 @@ extension CodeCardRenderer {
             transform: nil
         )
         context.addPath(borderPath)
-        context.setStrokeColor(theme.windowBorder.cgColor)
+        context.setStrokeColor(style.windowChromeStyle.resolvedBorderColor(for: theme).cgColor)
         context.setLineWidth(1.0)
         context.strokePath()
         context.restoreGState()
+    }
+
+    static func drawTrafficLights(in barRect: CGRect, context: CGContext) {
+        let metrics = CodeCardTrafficLightsMetrics.self
+        let startX = barRect.minX + metrics.leadingInset
+        let dotY = barRect.midY - metrics.diameter * 0.5
+        for (index, hex) in metrics.colors.enumerated() {
+            let color = ColorConversion.parseHex(hex)?.color ?? .red
+            let dotRect = CGRect(
+                x: startX + CGFloat(index) * (metrics.diameter + metrics.spacing),
+                y: dotY,
+                width: metrics.diameter,
+                height: metrics.diameter
+            )
+            context.setFillColor(color.cgColor)
+            context.fillEllipse(in: dotRect)
+        }
     }
 
     static func drawLineBackdrop(

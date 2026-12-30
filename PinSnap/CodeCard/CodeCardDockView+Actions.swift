@@ -28,12 +28,31 @@ extension CodeCardDockView {
         return column
     }
 
-    func configureBackgroundControls() -> NSView {
+    func configureBackgroundControls() -> NSStackView {
+        let toggle = configureMiniSwitch(
+            backgroundSwitch,
+            titleKey: "codeCard.dock.background",
+            action: #selector(backgroundSwitchChanged)
+        )
+
         bgSwatchButton.target = self
         bgSwatchButton.action = #selector(toggleBackgroundPopover)
         bgSwatchButton.toolTip = L10n.tr("codeCard.dock.background")
         bgSwatchButton.setAccessibilityLabel(L10n.tr("codeCard.dock.background"))
-        return bgSwatchButton
+
+        let stack = NSStackView(views: [toggle, bgSwatchButton])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 5
+        return stack
+    }
+
+    func configureDarkModeSwitch() -> NSSwitch {
+        configureMiniSwitch(
+            darkModeSwitch,
+            titleKey: "codeCard.dock.darkMode",
+            action: #selector(darkModeSwitchChanged)
+        )
     }
 
     func configureLineNumbersSwitch() -> NSSwitch {
@@ -58,7 +77,14 @@ extension CodeCardDockView {
         if !backgroundStyle.isTransparent {
             lastNonTransparentBackgroundStyle = backgroundStyle
         }
+        let isEnabled = !backgroundStyle.isTransparent
+        backgroundSwitch.state = isEnabled ? .on : .off
         bgSwatchButton.backgroundStyle = backgroundStyle
+        bgSwatchButton.alphaValue = isEnabled ? 1.0 : 0.45
+    }
+
+    func syncDarkModeSwitch(_ style: CodeCardStyle) {
+        darkModeSwitch.state = style.windowChromeStyle.resolvedIsDark(for: style.theme) ? .on : .off
     }
 
     func syncPaddingSegment(_ padding: CGFloat) {
@@ -88,6 +114,7 @@ extension CodeCardDockView {
 
     func emitStyle() {
         guard !isSyncing else { return }
+        syncDarkModeSwitch(currentStyle)
         backgroundPopoverController.applyStyle(currentStyle)
         morePopoverController.apply(style: currentStyle, annotations: currentAnnotations)
         onStyleChanged?(currentStyle)
@@ -111,6 +138,26 @@ extension CodeCardDockView {
             // NSButton is flipped (isFlipped == true), so .minY anchors the popover above the dock.
             backgroundPopover.show(relativeTo: bgSwatchButton.bounds, of: bgSwatchButton, preferredEdge: .minY)
         }
+    }
+
+    @objc
+    func backgroundSwitchChanged() {
+        if backgroundSwitch.state == .on {
+            currentStyle.backgroundStyle = lastNonTransparentBackgroundStyle
+        } else {
+            if !currentStyle.backgroundStyle.isTransparent {
+                lastNonTransparentBackgroundStyle = currentStyle.backgroundStyle
+            }
+            currentStyle.backgroundStyle = .transparent
+        }
+        syncBackgroundControls(currentStyle.backgroundStyle)
+        emitStyle()
+    }
+
+    @objc
+    func darkModeSwitchChanged() {
+        currentStyle.windowChromeStyle = darkModeSwitch.state == .on ? .dark : .light
+        emitStyle()
     }
 
     @objc
@@ -180,7 +227,7 @@ extension CodeCardDockView {
 
 @MainActor
 final class CodeCardMiniBackgroundButton: NSButton {
-    var backgroundStyle: CodeCardBackgroundStyle = .solid(hex: CodeCardBackgroundStyle.defaultSolidHex) {
+    var backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper) {
         didSet { needsDisplay = true }
     }
 
@@ -201,6 +248,13 @@ final class CodeCardMiniBackgroundButton: NSButton {
         let rect = bounds.insetBy(dx: 2, dy: 2)
         let path = NSBezierPath(ovalIn: rect)
         switch backgroundStyle {
+        case let .gradient(preset):
+            if let context = NSGraphicsContext.current?.cgContext {
+                context.saveGState()
+                path.addClip()
+                preset.drawLinearGradient(in: rect, context: context)
+                context.restoreGState()
+            }
         case let .solid(hex):
             (ColorConversion.parseHex(hex)?.color.nsColor ?? .darkGray).setFill()
             path.fill()

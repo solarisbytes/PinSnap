@@ -4,17 +4,21 @@ extension CodeCardCanvasView {
     func applyVisualStyling(forceTypography: Bool = false) {
         let style = currentDocument.style
         let theme = style.theme
+        let windowBG = style.windowChromeStyle.resolvedWindowBackground(for: theme)
+        let titleColor = style.windowChromeStyle.resolvedTitleTextColor(for: theme)
+        let borderColor = style.windowChromeStyle.resolvedBorderColor(for: theme)
 
         let safeCornerRadius = CodeCardStyle.clampedCornerRadius(style.cornerRadius)
         backgroundFrame.style = style
         shellView.layer?.cornerRadius = safeCornerRadius
-        shellView.layer?.backgroundColor = theme.windowBackground.cgColor
-        shellView.layer?.borderColor = theme.windowBorder.cgColor
+        shellView.layer?.backgroundColor = windowBG.cgColor
+        shellView.layer?.borderColor = borderColor.cgColor
+        trafficLightsView.isHidden = !style.showTrafficLights
 
-        titleField.textColor = theme.titleBarText.nsColor
+        titleField.textColor = titleColor.nsColor
         let placeholderAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: theme.titleBarText.nsColor.withAlphaComponent(0.42)
+            .foregroundColor: titleColor.nsColor.withAlphaComponent(0.42)
         ]
         titleField.placeholderAttributedString = NSAttributedString(
             string: L10n.tr("codeCard.title.inlinePlaceholder"),
@@ -97,7 +101,15 @@ extension CodeCardCanvasView {
         if cardRectChanged { backgroundFrame.cardRect = cardRect }
         if bgChanged || cardRectChanged { backgroundFrame.needsDisplay = true }
 
-        let titleLeft: CGFloat = 20
+        let lightsMetrics = CodeCardTrafficLightsMetrics.self
+        let lightsFrame = NSRect(
+            x: lightsMetrics.leadingInset,
+            y: (titleBarHeight - lightsMetrics.diameter) * 0.5,
+            width: lightsMetrics.totalWidth,
+            height: lightsMetrics.diameter
+        )
+        _ = setFrameIfChanged(trafficLightsView, to: lightsFrame)
+        let titleLeft: CGFloat = currentDocument.style.showTrafficLights ? lightsMetrics.titleInset : 20
         let titleH = min(18, max(14, titleBarHeight - 2))
         let titleFrame = NSRect(
             x: titleLeft, y: (titleBarHeight - titleH) * 0.5, width: max(80, cardWidth - titleLeft * 2), height: titleH

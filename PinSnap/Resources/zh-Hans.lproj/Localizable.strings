@@ -115,8 +115,20 @@
 "codeCard.code.placeholder" = "在此输入或粘贴代码…";
 "codeCard.lang.auto" = "自动识别";
 "codeCard.lang.plainText" = "纯文本";
+"codeCard.bg.gradient" = "渐变";
 "codeCard.bg.solid" = "纯色";
 "codeCard.bg.transparent" = "透明";
+"codeCard.gradient.hyper" = "霓虹粉";
+"codeCard.gradient.sunset" = "日落橙";
+"codeCard.gradient.ocean" = "海洋蓝";
+"codeCard.gradient.midnight" = "午夜蓝";
+"codeCard.gradient.violet" = "紫罗兰";
+"codeCard.gradient.emerald" = "翡翠绿";
+"codeCard.gradient.slate" = "石板灰";
+"codeCard.gradient.amber" = "琥珀金";
+"codeCard.chrome.followTheme" = "跟随主题";
+"codeCard.chrome.dark" = "深色窗口";
+"codeCard.chrome.light" = "浅色窗口";
 "codeCard.width.auto" = "自适应";
 "codeCard.width.compact" = "紧凑 (520)";
 "codeCard.width.medium" = "中等 (680)";
@@ -125,6 +137,7 @@
 "codeCard.style.padding" = "内边距";
 "codeCard.style.cornerRadius" = "圆角";
 "codeCard.cornerRadius.none" = "无圆角 (0pt)";
+"codeCard.style.dots" = "窗口圆点";
 "codeCard.style.lineNumbers" = "行号";
 "codeCard.line.highlight" = "高亮";
 "codeCard.line.blur" = "模糊";
@@ -145,6 +158,7 @@
 "codeCard.action.moreExports" = "更多导出选项";
 "codeCard.dock.background" = "背景";
 "codeCard.dock.theme" = "主题";
+"codeCard.dock.darkMode" = "深色";
 "codeCard.dock.language" = "语言";
 "codeCard.dock.more" = "更多设置";
 "codeCard.resize.tooltip" = "拖拽调整卡片宽度";

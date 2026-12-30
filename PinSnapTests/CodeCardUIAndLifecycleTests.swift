@@ -205,7 +205,7 @@ struct CodeCardUIAndLifecycleTests {
             styleChanges += 1
             lastEmittedStyle = updated
         }
-        dock.backgroundPopoverController.selectBackgroundMode(index: 0) // solid
+        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // solid
         dock.colorWell.activate(true)
         #expect(dock.colorWell.isActive)
 
@@ -215,14 +215,27 @@ struct CodeCardUIAndLifecycleTests {
 
         dock.colorWell.activate(true)
         styleChanges = 0
-        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // transparent
+        dock.backgroundPopoverController.selectBackgroundMode(index: 2) // transparent
         #expect(!dock.colorWell.isActive)
         #expect(styleChanges == 1)
 
         // Switching back to solid restores the last selected color
-        dock.backgroundPopoverController.selectBackgroundMode(index: 0)
+        dock.backgroundPopoverController.selectBackgroundMode(index: 1)
         #expect(lastEmittedStyle?.backgroundStyle == .solid(hex: "#112233"))
         dock.cleanup()
+    }
+
+    @Test("Traffic lights toggle updates canvas visibility")
+    func trafficLightsToggleUpdatesCanvas() {
+        let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
+        var style = CodeCardStyle.default
+        style.showTrafficLights = true
+        canvas.applyDocument(CodeCardDocument(code: "let a = 1", style: style))
+        #expect(!canvas.trafficLightsView.isHidden)
+
+        style.showTrafficLights = false
+        canvas.updateStyle(style)
+        #expect(canvas.trafficLightsView.isHidden)
     }
 
     @Test("Persisted manual language preference is retained and a nil clipboard reload language does not reset to auto")
@@ -349,7 +362,7 @@ extension CodeCardUIAndLifecycleTests {
         }
         #expect(latestStyle.cornerRadius == 0)
 
-        dock.backgroundPopoverController.selectBackgroundMode(index: 0) // solid
+        dock.backgroundPopoverController.selectBackgroundMode(index: 1) // solid
         #expect(latestStyle.backgroundStyle == .solid(hex: CodeCardBackgroundStyle.defaultSolidHex))
         #expect(latestStyle.cornerRadius == 0)
 

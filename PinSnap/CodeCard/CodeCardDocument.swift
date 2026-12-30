@@ -310,7 +310,9 @@ struct CodeCardStyle: Equatable, Sendable {
     static let defaultFontSize: CGFloat = 14, defaultPadding: CGFloat = 48
 
     var themeID: CodeCardThemeID = .xcodeDark
-    var backgroundStyle: CodeCardBackgroundStyle = .solid(hex: CodeCardBackgroundStyle.defaultSolidHex)
+    var backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper)
+    var windowChromeStyle: CodeCardWindowChromeStyle = .followTheme
+    var showTrafficLights = true
     var padding: CGFloat = CodeCardStyle.defaultPadding
     var cornerRadius: CGFloat = CodeCardStyle.defaultCornerRadius
     var fontSize: CGFloat = CodeCardStyle.defaultFontSize
@@ -321,7 +323,6 @@ struct CodeCardStyle: Equatable, Sendable {
     var tabWidth = 4
     var exportScale: CodeCardExportScale = .twoX
     var lastManualLanguage: CodeLanguage = .auto
-
     static let `default` = CodeCardStyle()
 
     var theme: CodeCardTheme {
@@ -343,7 +344,8 @@ struct CodeCardStyle: Equatable, Sendable {
 
     static func normalized(
         themeID: CodeCardThemeID = .xcodeDark,
-        backgroundStyle: CodeCardBackgroundStyle = .solid(hex: CodeCardBackgroundStyle.defaultSolidHex),
+        backgroundStyle: CodeCardBackgroundStyle = .gradient(.hyper),
+        windowChromeStyle: CodeCardWindowChromeStyle = .followTheme, showTrafficLights: Bool = true,
         padding: CGFloat = defaultPadding, cornerRadius: CGFloat = defaultCornerRadius,
         fontSize: CGFloat = defaultFontSize, fontName: String = defaultFontName,
         showLineNumbers: Bool = true, widthMode: CodeCardWidthMode = .auto,
@@ -354,10 +356,11 @@ struct CodeCardStyle: Equatable, Sendable {
         let trimmedFont = fontName.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedBackground: CodeCardBackgroundStyle = switch backgroundStyle {
         case let .solid(hex): .solid(hex: ColorConversion.parseHex(hex)?.hex ?? CodeCardBackgroundStyle.defaultSolidHex)
-        case .transparent: .transparent
+        case .gradient, .transparent: backgroundStyle
         }
         return CodeCardStyle(
-            themeID: themeID, backgroundStyle: resolvedBackground, padding: clampedPadding,
+            themeID: themeID, backgroundStyle: resolvedBackground, windowChromeStyle: windowChromeStyle,
+            showTrafficLights: showTrafficLights, padding: clampedPadding,
             cornerRadius: Self.clampedCornerRadius(cornerRadius),
             fontSize: fontSize.isFinite ? min(max(fontSize, minFontSize), maxFontSize) : defaultFontSize,
             fontName: trimmedFont.isEmpty ? defaultFontName : trimmedFont, showLineNumbers: showLineNumbers,

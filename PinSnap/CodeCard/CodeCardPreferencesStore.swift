@@ -7,8 +7,12 @@ final class CodeCardPreferencesStore {
     private enum Key {
         static let themeID = "codeCard.themeID"
         static let bgMode = "codeCard.backgroundMode"
+        static let lastNonTransparentBgMode = "codeCard.lastNonTransparentBackgroundMode"
+        static let gradientPreset = "codeCard.gradientPreset"
         static let solidHex = "codeCard.solidHex"
         static let lastNonTransparentSolidHex = "codeCard.lastNonTransparentSolidHex"
+        static let chromeStyle = "codeCard.windowChromeStyle"
+        static let showTrafficLights = "codeCard.showTrafficLights"
         static let padding = "codeCard.padding"
         static let cornerRadius = "codeCard.cornerRadius"
         static let fontSize = "codeCard.fontSize"
@@ -31,6 +35,11 @@ final class CodeCardPreferencesStore {
         let themeID = defaults.string(forKey: Key.themeID)
             .flatMap(CodeCardThemeID.init(rawValue:)) ?? .xcodeDark
         let backgroundStyle = loadBackgroundStyle()
+        let chromeStyle = defaults.string(forKey: Key.chromeStyle)
+            .flatMap(CodeCardWindowChromeStyle.init(rawValue:)) ?? .followTheme
+        let showTrafficLights = defaults.object(forKey: Key.showTrafficLights) != nil
+            ? defaults.bool(forKey: Key.showTrafficLights)
+            : true
         let padding = defaults.object(forKey: Key.padding) != nil
             ? CGFloat(defaults.double(forKey: Key.padding))
             : CodeCardStyle.defaultPadding
@@ -57,6 +66,8 @@ final class CodeCardPreferencesStore {
         return CodeCardStyle.normalized(
             themeID: themeID,
             backgroundStyle: backgroundStyle,
+            windowChromeStyle: chromeStyle,
+            showTrafficLights: showTrafficLights,
             padding: padding,
             cornerRadius: cornerRadius,
             fontSize: fontSize,
@@ -74,6 +85,8 @@ final class CodeCardPreferencesStore {
         let normalized = CodeCardStyle.normalized(
             themeID: style.themeID,
             backgroundStyle: style.backgroundStyle,
+            windowChromeStyle: style.windowChromeStyle,
+            showTrafficLights: style.showTrafficLights,
             padding: style.padding,
             cornerRadius: style.cornerRadius,
             fontSize: style.fontSize,
@@ -87,6 +100,8 @@ final class CodeCardPreferencesStore {
         )
         defaults.set(normalized.themeID.rawValue, forKey: Key.themeID)
         saveBackgroundStyle(normalized.backgroundStyle)
+        defaults.set(normalized.windowChromeStyle.rawValue, forKey: Key.chromeStyle)
+        defaults.set(normalized.showTrafficLights, forKey: Key.showTrafficLights)
         defaults.set(Double(normalized.padding), forKey: Key.padding)
         defaults.set(Double(normalized.cornerRadius), forKey: Key.cornerRadius)
         defaults.set(Double(normalized.fontSize), forKey: Key.fontSize)
@@ -104,9 +119,11 @@ final class CodeCardPreferencesStore {
     }
 
     func loadLastNonTransparentBackgroundStyle() -> CodeCardBackgroundStyle {
-        let rawHex = defaults.string(forKey: Key.lastNonTransparentSolidHex)
-            ?? defaults.string(forKey: Key.solidHex)
-        return .solid(hex: normalizedSolidHex(rawHex))
+        if let rawHex = defaults.string(forKey: Key.lastNonTransparentSolidHex) {
+            return .solid(hex: normalizedSolidHex(rawHex))
+        }
+        let mode = defaults.string(forKey: Key.lastNonTransparentBgMode) ?? defaults.string(forKey: Key.bgMode)
+        return decodeNonTransparentBackground(mode: mode)
     }
 
     private func loadCustomCardWidth() -> CGFloat? {
@@ -117,12 +134,21 @@ final class CodeCardPreferencesStore {
     }
 
     private func loadBackgroundStyle() -> CodeCardBackgroundStyle {
-        if defaults.string(forKey: Key.bgMode) == "transparent" {
+        let mode = defaults.string(forKey: Key.bgMode) ?? "gradient"
+        if mode == "transparent" {
             return .transparent
         }
-        let rawHex = defaults.string(forKey: Key.solidHex)
-            ?? defaults.string(forKey: Key.lastNonTransparentSolidHex)
-        return .solid(hex: normalizedSolidHex(rawHex))
+        return decodeNonTransparentBackground(mode: mode)
+    }
+
+    private func decodeNonTransparentBackground(mode: String?) -> CodeCardBackgroundStyle {
+        if mode == "solid" {
+            let rawHex = defaults.string(forKey: Key.solidHex)
+            return .solid(hex: normalizedSolidHex(rawHex))
+        }
+        let preset = defaults.string(forKey: Key.gradientPreset)
+            .flatMap(CodeCardGradientPreset.init(rawValue:)) ?? .hyper
+        return .gradient(preset)
     }
 
     private func normalizedSolidHex(_ rawHex: String?) -> String {
@@ -134,8 +160,14 @@ final class CodeCardPreferencesStore {
 
     private func saveBackgroundStyle(_ style: CodeCardBackgroundStyle) {
         switch style {
+        case let .gradient(preset):
+            defaults.set("gradient", forKey: Key.bgMode)
+            defaults.set("gradient", forKey: Key.lastNonTransparentBgMode)
+            defaults.set(preset.rawValue, forKey: Key.gradientPreset)
+            defaults.removeObject(forKey: Key.lastNonTransparentSolidHex)
         case let .solid(hex):
             defaults.set("solid", forKey: Key.bgMode)
+            defaults.set("solid", forKey: Key.lastNonTransparentBgMode)
             defaults.set(hex, forKey: Key.solidHex)
             defaults.set(hex, forKey: Key.lastNonTransparentSolidHex)
         case .transparent:

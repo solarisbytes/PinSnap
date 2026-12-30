@@ -16,6 +16,7 @@ final class CodeCardMorePopoverController: NSViewController {
         target: nil,
         action: nil
     )
+    let trafficLightsSwitch = NSSwitch()
     let dimCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     let hideDiffCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let clearAllButton = NSButton()
@@ -47,6 +48,7 @@ final class CodeCardMorePopoverController: NSViewController {
             makeLabeledRow(L10n.tr("codeCard.more.width"), control: configureWidthPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.tab"), control: configureTabPopup()),
             makeLabeledRow(L10n.tr("codeCard.more.scale"), control: configureScaleControl()),
+            makeLabeledRow(L10n.tr("codeCard.style.dots"), control: configureTrafficLightsSwitch()),
             makeSeparator(),
             makeSectionTitle(L10n.tr("codeCard.more.annotations")),
             makeAnnotationButtonsRow(),
@@ -91,6 +93,7 @@ final class CodeCardMorePopoverController: NSViewController {
         syncWidthPopup(widthMode: style.widthMode, customCardWidth: style.customCardWidth)
         selectItem(in: tabWidthPopup, rawValue: "\(style.tabWidth)")
         scaleControl.selectedSegment = style.exportScale == .threeX ? 1 : 0
+        trafficLightsSwitch.state = style.showTrafficLights ? .on : .off
 
         dimCheckbox.state = annotations.dimUnfocusedLines ? .on : .off
         hideDiffCheckbox.state = annotations.hideDiffMarkers ? .on : .off
@@ -189,6 +192,14 @@ final class CodeCardMorePopoverController: NSViewController {
         scaleControl.target = self
         scaleControl.action = #selector(scaleChanged)
         return scaleControl
+    }
+
+    private func configureTrafficLightsSwitch() -> NSSwitch {
+        trafficLightsSwitch.controlSize = .mini
+        trafficLightsSwitch.target = self
+        trafficLightsSwitch.action = #selector(trafficLightsChanged)
+        trafficLightsSwitch.setAccessibilityLabel(L10n.tr("codeCard.style.dots"))
+        return trafficLightsSwitch
     }
 
     private func syncWidthPopup(widthMode: CodeCardWidthMode, customCardWidth: CGFloat?) {
@@ -317,6 +328,12 @@ extension CodeCardMorePopoverController {
     @objc
     private func scaleChanged() {
         currentStyle.exportScale = scaleControl.selectedSegment == 1 ? .threeX : .twoX
+        emitStyle()
+    }
+
+    @objc
+    private func trafficLightsChanged() {
+        currentStyle.showTrafficLights = trafficLightsSwitch.state == .on
         emitStyle()
     }
 

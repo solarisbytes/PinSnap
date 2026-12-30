@@ -8,6 +8,7 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     let leftResizeHandle = CodeCardResizeHandleView(side: .left)
     let rightResizeHandle = CodeCardResizeHandleView(side: .right)
     let shellView = CodeCardShellView()
+    let trafficLightsView = CodeCardTrafficLightsView()
     let titleField = NSTextField()
     let gutterView: CodeCardInlineGutterView
     let textView = CodeEditorTextView()
@@ -237,6 +238,7 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
             self?.buildAnnotationMenu(for: lines) ?? NSMenu()
         }
 
+        shellView.addSubview(trafficLightsView)
         shellView.addSubview(titleField)
         shellView.addSubview(gutterView)
         shellView.addSubview(textView)
