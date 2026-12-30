@@ -180,6 +180,7 @@ extension ToolbarView {
 
     func dismissTransientUI() {
         tooltipController.hide()
+        if opacityPopover.isShown { opacityPopover.performClose(nil) }
         resetHoverStates()
     }
 

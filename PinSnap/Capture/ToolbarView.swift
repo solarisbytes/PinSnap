@@ -3,7 +3,7 @@ import AppKit
 /// Compact floating toolbar below the capture selection (placed above when space is insufficient, always clamped within
 /// the current screen).
 @MainActor
-final class ToolbarView: NSView {
+final class ToolbarView: NSView, NSPopoverDelegate {
     let mode: ToolbarMode
     var selectedTool: AnnotationTool = .select {
         didSet {
@@ -36,6 +36,8 @@ final class ToolbarView: NSView {
     var onSelectTool: ((AnnotationTool) -> Void)?
     var onSelectColor: ((SRGBColor) -> Void)?
     var onSelectLineWidth: ((CGFloat) -> Void)?
+    var onSelectOpacity: ((CGFloat) -> Void)?
+    var onEndOpacityAdjustment: (() -> Void)?
     var onSelectFontSize: ((CGFloat) -> Void)?
     var onSelectLineStyle: ((AnnotationLineStyle) -> Void)?
     var onSelectArrowStyle: ((AnnotationArrowStyle) -> Void)?
@@ -95,7 +97,9 @@ final class ToolbarView: NSView {
     let magnifierShapeSegment = ToolbarOptionSegmentedControl()
     let magnifierFactorSegment = ToolbarOptionSegmentedControl()
     let magnifierConnectorButton = NSButton()
-    let opacityLabel = NSTextField(labelWithString: "100%")
+    let opacityButton = NSButton()
+    let opacityPopover = NSPopover()
+    let opacityPopoverController = OpacityPopoverController()
     let customColorButton = ToolbarIconButton()
 
     let basePalette: [SRGBColor] = [.red, .orange, .yellow, .green, .blue, .white, .black]
@@ -142,6 +146,7 @@ final class ToolbarView: NSView {
 
     func cleanup() {
         onPreferredSizeDidChange = nil
+        if opacityPopover.isShown { opacityPopover.performClose(nil) }
         resetHoverStates()
         tooltipController.cleanup()
     }

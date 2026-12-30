@@ -190,7 +190,7 @@
 "toolbar.scrollCapture.tooltip" = "滚动长截图";
 "toolbar.save.tooltip" = "保存图像… (⌘S)";
 "toolbar.pin.tooltip" = "贴图 (F3)";
-"toolbar.opacity.tooltip" = "标注不透明度（滚动调整）";
+"toolbar.opacity.tooltip" = "标注不透明度（滚动调整，点击打开滑杆）";
 "toolbar.resetStyle.tooltip" = "恢复默认标注样式与单位";
 "toolbar.customColor.addTooltip" = "添加自定义颜色到调色板";
 "toolbar.width.thin" = "细";

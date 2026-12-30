@@ -19,26 +19,8 @@ extension ToolbarView {
         setupStyleSegments()
         setupTextAndMagnifierControls()
 
-        opacityLabel.font = HUDStyle.Font.caption
-        opacityLabel.textColor = HUDStyle.primaryText
-        opacityLabel.alignment = .center
-        opacityLabel.drawsBackground = true
-        opacityLabel.backgroundColor = HUDStyle.subtleFill
-        opacityLabel.wantsLayer = true
-        opacityLabel.layer?.cornerRadius = HUDStyle.Radius.small
-        opacityLabel.toolTip = L10n.tr("toolbar.opacity.tooltip")
-        opacityLabel.translatesAutoresizingMaskIntoConstraints = false
-        opacityLabel.setContentCompressionResistancePriority(
-            ToolbarLayoutMetrics.compressiblePriority,
-            for: .horizontal
-        )
-        opacityLabel.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .vertical)
-        let opacityWidth = opacityLabel.widthAnchor.constraint(equalToConstant: 46)
-        opacityWidth.priority = ToolbarLayoutMetrics.compressiblePriority
-        let opacityHeight = opacityLabel.heightAnchor.constraint(equalToConstant: 28)
-        opacityHeight.priority = ToolbarLayoutMetrics.compressiblePriority
-        NSLayoutConstraint.activate([opacityWidth, opacityHeight])
-        optionsStack.addArrangedSubview(opacityLabel)
+        setupOpacityButton()
+        optionsStack.addArrangedSubview(opacityButton)
         optionsStack.addArrangedSubview(resetSeparator)
 
         configureIconButton(
@@ -290,7 +272,10 @@ extension ToolbarView {
         magnifierShapeSegment.isHidden = !styleTool.usesMagnifierStyle
         magnifierFactorSegment.isHidden = !styleTool.usesMagnifierStyle
         magnifierConnectorButton.isHidden = !styleTool.usesMagnifierStyle
-        opacityLabel.isHidden = !styleTool.usesOpacity
+        opacityButton.isHidden = !styleTool.usesOpacity
+        if opacityButton.isHidden, opacityPopover.isShown {
+            opacityPopover.performClose(nil)
+        }
         resetSeparator.isHidden = !showOptions
         resetStyleButton.isHidden = !showOptions
     }
@@ -317,7 +302,7 @@ extension ToolbarView {
             magnifierFactorSegment.selectedSegment = index
         }
         setToggleHighlight(magnifierConnectorButton, active: isMagnifierConnectorEnabled)
-        opacityLabel.stringValue = "\(Int((min(max(selectedOpacity, 0.1), 1.0) * 100).rounded()))%"
+        updateOpacityButtonTitle()
     }
 
     func setToggleHighlight(_ button: NSButton, active: Bool) {

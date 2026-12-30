@@ -190,7 +190,7 @@
 "toolbar.scrollCapture.tooltip" = "Scrolling Capture";
 "toolbar.save.tooltip" = "Save Image… (⌘S)";
 "toolbar.pin.tooltip" = "Pin (F3)";
-"toolbar.opacity.tooltip" = "Annotation opacity (scroll to adjust)";
+"toolbar.opacity.tooltip" = "Annotation opacity (scroll to adjust, click to open slider)";
 "toolbar.resetStyle.tooltip" = "Reset default annotation styles and unit";
 "toolbar.customColor.addTooltip" = "Add custom color to palette";
 "toolbar.width.thin" = "Thin";

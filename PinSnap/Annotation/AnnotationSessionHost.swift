@@ -224,6 +224,12 @@ extension AnnotationSessionHost where Self: NSView {
             sessionPersistStylePreferences()
             sessionApplyStyleToSelection { AnnotationEditing.updatedStyle($0, lineWidth: width) }
         }
+        toolbarView.onSelectOpacity = { [weak self] opacity in
+            self?.sessionApplyOpacityValue(opacity)
+        }
+        toolbarView.onEndOpacityAdjustment = { [weak self] in
+            self?.commitPendingOpacityChangeIfNeeded()
+        }
         toolbarView.onSelectFontSize = { [weak self] fontSize in
             guard let self else { return }
             activeFontSize = fontSize
@@ -307,6 +313,40 @@ extension AnnotationSessionHost where Self: NSView {
         let strokeOn = isBackground ? (item.textStyle.strokeWidth > 0) : enabled
         let style = currentTextStyle(backgroundEnabled: bgOn, strokeEnabled: strokeOn, baseColor: item.color)
         sessionApplyStyleToSelection { AnnotationEditing.updatedStyle($0, textStyle: style) }
+    }
+
+    func sessionApplyOpacityValue(_ opacity: CGFloat) {
+        let targetTool = selectedAnnotation.map { AnnotationEditing.tool(for: $0) } ?? activeTool
+        guard targetTool.usesOpacity else { return }
+        let clamped = AnnotationEditing.clampedOpacity(opacity)
+        guard let selected = selectedAnnotation else {
+            sessionSetDefaultOpacity(clamped, for: targetTool)
+            return
+        }
+        opacityScrollCommitWorkItem?.cancel()
+        opacityScrollCommitWorkItem = nil
+        if opacityScrollBaseline == nil {
+            opacityScrollBaseline = history.annotations
+        }
+        toolbarView.selectedOpacity = clamped
+        history.previewReplace(
+            id: selected.id,
+            with: AnnotationEditing.updatedStyle(selected, opacity: clamped)
+        )
+        sessionShowOpacityHint(clamped)
+        sessionNotifyAnnotationsChanged()
+    }
+
+    func sessionSetDefaultOpacity(_ opacity: CGFloat, for targetTool: AnnotationTool) {
+        let clamped = AnnotationEditing.clampedOpacity(opacity)
+        if targetTool == .highlighter {
+            activeHighlighterOpacity = clamped
+        } else {
+            activeOpacity = clamped
+        }
+        toolbarView.selectedOpacity = clamped
+        sessionPersistStylePreferences()
+        sessionShowOpacityHint(clamped)
     }
 
     func sessionApplyStyleToSelection(_ transform: (AnnotationItem) -> AnnotationItem) {

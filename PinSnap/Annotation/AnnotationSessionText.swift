@@ -141,16 +141,8 @@ extension AnnotationSessionHost where Self: NSView {
     }
 
     private func sessionAdjustDefaultOpacity(delta: CGFloat, for targetTool: AnnotationTool) {
-        if targetTool == .highlighter {
-            activeHighlighterOpacity = AnnotationEditing.clampedOpacity(activeHighlighterOpacity + delta)
-            toolbarView.selectedOpacity = activeHighlighterOpacity
-            sessionShowOpacityHint(activeHighlighterOpacity)
-        } else {
-            activeOpacity = AnnotationEditing.clampedOpacity(activeOpacity + delta)
-            toolbarView.selectedOpacity = activeOpacity
-            sessionShowOpacityHint(activeOpacity)
-        }
-        sessionPersistStylePreferences()
+        let base = targetTool == .highlighter ? activeHighlighterOpacity : activeOpacity
+        sessionSetDefaultOpacity(base + delta, for: targetTool)
     }
 
     private func scheduleSessionOpacityCommit(for event: NSEvent) {
