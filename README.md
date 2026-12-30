@@ -7,32 +7,32 @@
 [![macOS 14+](https://img.shields.io/badge/macOS-14.0%2B-black)](https://github.com/solarisbytes/PinSnap)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A lightweight, native macOS screenshot and pinning tool built with AppKit and ScreenCaptureKit. Capture, annotate, pin, extract text, and turn code into beautiful cards — fast, sandboxed, and privacy-friendly.
+A lightweight, native macOS screenshot and pinning tool built with AppKit and ScreenCaptureKit. Capture, annotate, pin, record, recognize text, and turn code into clean, readable cards — fast, sandboxed, and privacy-friendly.
 
-![PinSnap preview](images/hero.jpg)
+![PinSnap preview: capture overlay with annotation toolbar and a rendered code card](images/hero.jpg)
 
 ## Features
 
-- **Capture**: Region and multi-display capture with magnifier and pixel-level precision, delayed capture, repeat last region (copy or pin), scrolling capture stitching, and capture history.
-- **Pin**: Keep screenshots or clipboard images floating above your windows. Adjust opacity, zoom, and shadow, enable click-through mode, toggle thumbnail view, rotate or flip, and run annotation directly on a pinned image.
-- **Annotate**: Shapes, arrows, lines, pencil, highlighter, text, step counters, magnifier callouts, mosaic, Gaussian blur, and eraser, with opacity control and undo/redo.
-- **Recognize**: On-device OCR via Apple Vision, QR code and barcode scanning, and rich text / plain text copying.
-- **Whiteboard & Code Card**: Open a custom-sized whiteboard pin for quick sketches, or turn code snippets into styled cards with syntax highlighting, themes, and custom backgrounds.
+- **Capture**: Region and multi-display capture with a pixel magnifier and color picker, window snapping, delayed capture, exact-size input, aspect ratios, in-selection content zoom (1×–8×), repeat last region (copy or pin), scrolling capture stitching, and in-memory capture history.
+- **Annotate**: Rectangle, rounded rectangle, ellipse, line, single/double arrow, pencil, highlighter, text with optional background/stroke, step counters, magnifier callouts, mosaic, Gaussian blur, and eraser — with line styles, fill modes, opacity, undo/redo, and an optional rounded-corner + shadow export style.
+- **Pin**: Keep screenshots, clipboard images, plain/rich text, or color cards floating above your windows. Adjust opacity (10%–100%), zoom (10%–1000%), shadow, and corner radius; enable click-through or thumbnail mode; rotate or flip; copy, save, OCR, scan barcodes, or annotate directly on the pin. Whiteboard pins and "Open as Code Card" for text pins are built in.
+- **Recognize**: On-device Apple Vision OCR, QR code and barcode scanning, plain/rich text copying, and color-value copying in HEX, RGB, HSL, or HSV.
+- **Whiteboard & Code Card**: Open a custom-sized whiteboard pin with a light or dark background, or turn a code snippet into a readable card with syntax highlighting, Xcode Dark/Light themes, solid or transparent backgrounds, configurable font/size/padding/corner radius/width/line numbers, inline line annotations (highlight, blur, diff +/−, dim other lines), and 2×/3× Retina export.
 - **HDR Capture (opt-in)**: On macOS 15+ Apple Silicon, enable HDR capture in Settings to preserve EDR into Gain Map HEIC saves or HEIC+PNG clipboard copies. Annotated, content-zoomed, cross-tile, and JPEG/PNG/WebP exports and pins stay SDR; macOS 14 and Intel stay on the existing SDR path.
 - **Screen Recording**: Open a dedicated recording region overlay from the menu bar or customizable shortcut, drag to select, adjust with handles, then click Record in its own recording toolbar (no screenshot toolbar step); record a single display to silent H.264 MP4 (30 fps default) with a visible red border and non-activating Stop/Cancel HUD, duration/size budgets, and atomic saves via a bookmarked directory or Save panel.
 - **GIF Export**: From the menu bar's **Export GIF** submenu, convert the last saved recording or choose an MP4 locally, leaving the source MP4 intact. Output is bounded to ≤960 px width, ≤960×540 total pixels, 10 fps, infinite looping, and at most 15 seconds per export; longer sources require an explicit start/duration range. Cancellable conversion applies track display orientation, uses progress reporting, and commits atomically to the selected file.
-- **Export**: Copy to clipboard or save as PNG, JPEG, HEIC, or WebP, with configurable save locations and color value copying.
-- **Native & Private**: Menu bar app (no Dock icon), App Sandbox enabled, local on-device recognition, launch at login, customizable global hotkeys, per-app hotkey ignore list, and English / Simplified Chinese UI.
+- **Export**: Copy to clipboard or save as PNG, JPEG, HEIC, or WebP. Configure a default save folder via security-scoped bookmark, a filename template (`{yyyy}` `{MM}` `{dd}` `{HH}` `{mm}` `{ss}` `{counter}`), lossy quality, Quick Save (`⌥⌘S`), automatic save on copy/pin, and optional "Copy screenshots as files" temporary-file mode.
+- **Native & Private**: Menu bar app (no Dock icon), App Sandbox enabled, local on-device recognition, launch at login, customizable global hotkeys, per-app hotkey ignore list, English / Simplified Chinese UI, and an opt-in loopback-only MCP server for local AI tools.
 
 ### Capture & Annotation
 
-Select a region, blur or mosaic sensitive details, and add shapes, arrows, and step badges — or press `Pin` to keep it floating above your windows.
+Select a region, inspect pixels with the color magnifier, blur or mosaic sensitive details, and add shapes, arrows, text, and step badges. The floating toolbar adapts its option row to the active tool, and the selection can be copied, pinned, saved, OCR'd, or extended into a scrolling capture.
 
 ![Capture and annotation preview](images/annotation-demo.png)
 
-### Code Snippet Beautifier
+### Code Cards
 
-Turn code snippets into clean cards with syntax highlighting, themes, gradient backgrounds, and Retina export. (Rendered directly by PinSnap's `CodeCardRenderer`.)
+Turn a snippet into a clean, readable card with syntax highlighting, Xcode Dark or Xcode Light theme, solid or transparent background, configurable font, padding, corner radius, width, line numbers, and inline line annotations (highlight, blur, diff +/−, dim other lines). Export at 2×/3× directly from PinSnap's `CodeCardRenderer`.
 
 ![Code card rendered by PinSnap](images/code-card.png)
 
@@ -62,7 +62,7 @@ PinSnap includes an **opt-in** local MCP (Model Context Protocol) server so comp
 
 ## Quick Start
 
-PinSnap lives in the menu bar. Click its menu bar icon to access all capture modes, whiteboard, code card, settings, and update checks.
+PinSnap lives in the menu bar. Click its menu bar icon to access capture, delayed capture, pin, whiteboard, code card, OCR, recapture, screen recording, GIF export, pin management (show/hide/close-all/reopen/restore click-through), settings, update checks, and screen-recording permission status/recheck.
 
 Default global shortcuts (customizable in **Settings → Shortcuts**):
 
@@ -91,6 +91,15 @@ Handy in-capture shortcuts (only active while not typing in a text field):
 | `⌘Z` / `⌘⇧Z` / `⌘S` | Undo / redo / save |
 
 PinSnap needs **Screen Recording** permission on first capture. Grant it in **System Settings → Privacy & Security → Screen Recording** when prompted, then restart PinSnap if macOS asks.
+
+## Settings
+
+Open **Settings…** from the menu bar or press `⌘,`. Changes apply when you click **Save**; **Reset Defaults** restores the default preferences while keeping the authorized save folder.
+
+- **General**: launch at login, color magnifier during capture, window snapping, copy screenshots as files, automatic update checks, UI language, and the opt-in local MCP server with its privacy disclosure.
+- **Capture & Pin**: default delayed-capture seconds, default pin window shadow and corner radius, HDR capture (macOS 15+ Apple Silicon), whiteboard background/size, and application bundle IDs ignored by global hotkeys.
+- **Save & Export**: default save folder (security-scoped bookmark), default format (PNG/JPEG/HEIC/WebP), lossy compression quality, filename template with placeholders, automatic save on copy/pin, and prefer HDR HEIC when eligible.
+- **Shortcuts**: click a shortcut button and press the new key combination; duplicate conflicts and registration failures are reported, and optional actions default to unassigned.
 
 ## Requirements
 
