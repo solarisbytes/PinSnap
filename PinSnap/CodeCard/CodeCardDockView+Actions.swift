@@ -99,8 +99,8 @@ extension CodeCardDockView {
 
     func updateLanguagePopup(resolved: CodeLanguage) {
         if let autoItem = languagePopup.item(at: 0) {
-            if resolved != .auto, resolved != .plainText {
-                autoItem.title = "\(CodeLanguage.auto.displayName) (\(resolved.displayName))"
+            if selectedLanguage == .auto, resolved != .auto, resolved != .plainText {
+                autoItem.title = "\(resolved.displayName) (\(CodeLanguage.auto.displayName))"
             } else {
                 autoItem.title = CodeLanguage.auto.displayName
             }

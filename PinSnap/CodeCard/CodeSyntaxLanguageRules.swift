@@ -344,7 +344,11 @@ enum CodeSyntaxLanguageDetector {
         ], into: &scores)
         addScore(text, lang: .rust, patterns: [
             ("fn ", 2), ("let mut ", 3), ("pub fn ", 3), ("impl ", 2), ("println!", 3),
-            ("match ", 1), ("Option<", 2), ("Result<", 2), ("&str", 2)
+            ("match ", 1), ("Option<", 2), ("Result<", 2), ("&str", 2),
+            ("#[derive", 4), ("pub(crate) ", 3), ("pub struct ", 3), ("pub enum ", 3),
+            ("pub trait ", 3), ("-> Self", 3), (": usize", 3), (": isize", 3),
+            (": u32", 3), (": u64", 3), (": i32", 3), (": i64", 3), ("&mut ", 2),
+            ("Vec<", 2), ("unwrap()", 2)
         ], into: &scores)
     }
 

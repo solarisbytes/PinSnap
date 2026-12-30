@@ -173,6 +173,30 @@ struct CodeSyntaxHighlighterTests {
             code: "pub fn main() {\n    let mut val = 1;\n    println!(\"{}\", val);\n}"
         ) == .rust)
         #expect(CodeSyntaxLanguageDetector.detectLanguageByHeuristics(
+            code: """
+            const MAX_SCOPES_PER_POOL: usize = 32;
+            const DETAIL_SUMMARY: &str = "provider reported rate limit";
+
+            #[derive(Debug, Clone, PartialEq, Eq)]
+            pub(crate) struct RunQuotaSnapshot {
+                pub pool_key: String,
+                pub model: Option<String>,
+            }
+
+            impl AvailabilityPolicy {
+                pub(crate) fn from_static(config: &StaticConfig) -> Self {
+                    Self { ttl: config.availability_ttl_secs }
+                }
+            }
+            """
+        ) == .rust)
+        #expect(CodeSyntaxLanguageDetector.detectLanguageByHeuristics(
+            code: "struct Point { x: i32, y: i32 }\nlet origin = Point { x: 0, y: 0 };"
+        ) == .rust)
+        #expect(CodeSyntaxLanguageDetector.detectLanguageByHeuristics(
+            code: "HashMap<String, Integer> cache = new HashMap<>();"
+        ) != .rust)
+        #expect(CodeSyntaxLanguageDetector.detectLanguageByHeuristics(
             code: "interface Item { id: number; name: string; }"
         ) == .typescript)
         #expect(CodeSyntaxLanguageDetector.detectLanguageByHeuristics(

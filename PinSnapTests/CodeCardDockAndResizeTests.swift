@@ -69,6 +69,42 @@ struct CodeCardDockAndResizeTests {
         #expect(latestStyle.showTrafficLights == false)
     }
 
+    @Test("Language popup shows detected language before Auto marker and keeps manual languages bare")
+    func languagePopupAutoDetectedTitleFormat() {
+        let dock = CodeCardDockView(frame: NSRect(x: 0, y: 0, width: 820, height: 56))
+        defer { dock.cleanup() }
+
+        dock.apply(style: .default, language: .auto, resolvedLanguage: .rust, annotations: CodeLineAnnotations())
+        #expect(dock.languagePopup.item(at: 0)?
+            .title == "\(CodeLanguage.rust.displayName) (\(CodeLanguage.auto.displayName))")
+
+        dock.apply(style: .default, language: .auto, resolvedLanguage: .plainText, annotations: CodeLineAnnotations())
+        #expect(dock.languagePopup.item(at: 0)?.title == CodeLanguage.auto.displayName)
+
+        dock.apply(style: .default, language: .swift, resolvedLanguage: .swift, annotations: CodeLineAnnotations())
+        #expect(dock.languagePopup.item(at: 0)?.title == CodeLanguage.auto.displayName)
+        #expect(dock.languagePopup.selectedItem?.title == CodeLanguage.swift.displayName)
+    }
+
+    @Test("Auto clipboard reload clears a persisted manual language and re-detects the snippet")
+    func autoClipboardReloadRestoresDetection() throws {
+        let suite = "PinSnapTests.CodeCardLangAuto.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = CodeCardPreferencesStore(defaults: defaults)
+        var style = CodeCardStyle.default
+        style.lastManualLanguage = .swift
+        store.save(style)
+
+        let controller = CodeCardWindowController(preferencesStore: store)
+        let rust = "pub fn main() {\n    let mut val = 1;\n    println!(\"{}\", val);\n}"
+        controller.showWindowAndActivate(code: rust, title: "", language: .auto)
+        #expect(controller.canvasView.selectedLanguage == .auto)
+        #expect(controller.canvasView.currentDocument.resolvedLanguage == .rust)
+        controller.close()
+    }
+
     @Test("More popover removes stale custom width item immediately when switching back to preset")
     func morePopoverRemovesStaleCustomWidthItem() throws {
         let dock = CodeCardDockView(frame: NSRect(x: 0, y: 0, width: 820, height: 56))

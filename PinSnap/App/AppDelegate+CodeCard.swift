@@ -25,7 +25,7 @@ extension AppDelegate {
             }
             if let text = clip.text {
                 existing.lastLoadedClipboardChangeCount = currentChangeCount
-                existing.showWindowAndActivate(code: text, title: "", language: nil)
+                existing.showWindowAndActivate(code: text, title: "", language: .auto)
                 return
             }
             if let errorMessage = clip.errorMessage {
@@ -40,7 +40,7 @@ extension AppDelegate {
         if let text = clip.text {
             let controller = ensureCodeCardWindowController()
             controller.lastLoadedClipboardChangeCount = currentChangeCount
-            controller.showWindowAndActivate(code: text, title: "", language: nil)
+            controller.showWindowAndActivate(code: text, title: "", language: .auto)
             return
         }
         if let errorMessage = clip.errorMessage {
