@@ -118,6 +118,10 @@ nonisolated enum UpdateBundleVerifier {
         try url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink ?? false
     }
 
+    /// Validates structural code-signature integrity only. Official builds are ad hoc signed, so no Team ID or
+    /// certificate identity is pinned here; authenticity is anchored by the fixed HTTPS GitHub release channel and
+    /// the manifest SHA256 verified before extraction. If releases move to Developer ID signing, add a
+    /// `SecRequirement` pinned to the expected Team ID/bundle ID.
     private static func verifySignature(at appURL: URL) throws {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(appURL as CFURL, [], &staticCode) == errSecSuccess, let staticCode else {

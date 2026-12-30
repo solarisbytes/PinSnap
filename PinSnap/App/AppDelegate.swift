@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let recordingRegionSelector = RecordingRegionSelectionController()
     var mcpServerController: MCPServerController?
     var mcpSessionMonitor: MCPSessionStateMonitor?
+    var pinPrivacyCoordinator: PinPrivacyCoordinator?
     var mcpPreferenceTask: Task<Void, Never>?
     var mcpStatusRefreshGeneration: UInt64 = 0
     let hotKeyManager = HotKeyManager()
@@ -81,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !Self.isRunningUnitTests else { return }
         loadPreferences()
         setupPinCallbacks()
+        setupPinPrivacy()
         setupCaptureCallbacks()
         setupRecordingCallbacks()
         setupMCPServer()
@@ -140,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recordingRegionSelector.cancelSelection(restoreFocus: false)
         gifExportCoordinator.handleApplicationTermination()
         recordingCoordinator.handleApplicationTermination()
+        pinPrivacyCoordinator?.stopObserving()
         mcpSessionMonitor?.stopObserving()
         mcpServerController?.shutdownSync()
         captureManager.cancelActiveSession()
@@ -229,6 +232,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         pinManager.onMouseThroughChanged = { [weak self] in self?.statusBarController?.refreshMenu() }
         pinManager.onPinsStateChanged = { [weak self] in self?.statusBarController?.refreshMenu() }
+    }
+
+    private func setupPinPrivacy() {
+        let coordinator = PinPrivacyCoordinator(pinManager: pinManager)
+        coordinator.startObserving()
+        pinPrivacyCoordinator = coordinator
     }
 
     private func setupCaptureCallbacks() {

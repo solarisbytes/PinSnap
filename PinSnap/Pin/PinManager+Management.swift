@@ -104,7 +104,7 @@ extension PinManager {
     func showAllPins() {
         guard arePinsHidden else { return }
         arePinsHidden = false
-        if ordersWindowsFront {
+        if ordersWindowsFront, !isPrivacyHidden {
             for item in items {
                 item.window.orderFront(nil)
             }

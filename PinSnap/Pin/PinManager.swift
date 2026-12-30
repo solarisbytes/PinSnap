@@ -9,6 +9,7 @@ final class PinManager: PinWindowActionDelegate {
     var cascadeIndex = 0
     var ordersWindowsFront = true
     var arePinsHidden = false
+    private(set) var isPrivacyHidden = false
     var defaultPinShadowEnabled = true
     var defaultPinCornerRadius: CGFloat = PinGeometry.defaultCornerRadius
     var closedPinHistory: [ClosedPinSnapshot] = []
@@ -104,7 +105,7 @@ final class PinManager: PinWindowActionDelegate {
             cornerRadius: resolvedCornerRadius
         )
         items.append(item)
-        if ordersWindowsFront {
+        if ordersWindowsFront, !isPrivacyHidden {
             window.orderFront(nil)
         }
         onPinsStateChanged?()
@@ -160,6 +161,26 @@ final class PinManager: PinWindowActionDelegate {
 
     func destroyPin(_ item: PinItem) {
         closePin(item, recordForReopen: false)
+    }
+
+    /// Orders out pin windows while the screen/session is private without changing the user's hidden preference.
+    func hidePinsForPrivacy() {
+        guard !isPrivacyHidden else { return }
+        isPrivacyHidden = true
+        cancelActiveAnnotation()
+        for item in items {
+            item.window.orderOut(nil)
+        }
+    }
+
+    /// Restores pins after the private state ends unless the user had hidden them or they were never ordered front.
+    func restorePinsAfterPrivacy() {
+        guard isPrivacyHidden else { return }
+        isPrivacyHidden = false
+        guard !arePinsHidden, ordersWindowsFront else { return }
+        for item in items {
+            item.window.orderFront(nil)
+        }
     }
 
     func closeAll(recordForReopen: Bool = false) {
