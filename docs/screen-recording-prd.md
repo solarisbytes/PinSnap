@@ -1,6 +1,6 @@
 # PinSnap Screen Recording Requirements and Architecture Design Document
 
-> Note: Milestone 1 (M1 — silent MP4 screen recording with H.264/AVAssetWriter, HUD, selection toolbar button, menu items, customizable unassigned-by-default `recordScreen` shortcut with carbonID 12, bookmark/save-panel destinations, budgets, and orphan partial cleanup) is implemented in the working tree, with deterministic unit tests. Milestones M2 (system audio, pause/resume, settings section, post-save actions) and M3 (microphone, `pinsnap://record` URL command, preview/GIF) are **not implemented**. All manual real-device verification items in §8 (TCC prompts and revocation, real MP4 playback/duration/static-tail accuracy, HUD/border self-capture exclusion, multi-display/fullscreen Space behavior, cross-volume bookmark/Powerbox saves, quit mid-recording, budget auto-finish on hardware) remain **UNVERIFIED** pending physical device testing. PinSnap enables the macOS App Sandbox ([`PinSnap.entitlements`](../PinSnap/PinSnap.entitlements)) and follows Swift 6 strict concurrency, macOS 14.0+ native AppKit, and zero runtime third-party dependency constraints ([`AGENTS.md`](../AGENTS.md)).
+> Note: Milestone 1 (M1 — silent MP4 screen recording with H.264/AVAssetWriter, HUD, dedicated recording region selector with its own confirmation toolbar, menu items, customizable unassigned-by-default `recordScreen` shortcut with carbonID 12, bookmark/save-panel destinations, budgets, and orphan partial cleanup) is implemented in the working tree, with deterministic unit tests. Milestones M2 (system audio, pause/resume, settings section, post-save actions) and M3 (microphone, `pinsnap://record` URL command, completion preview) are **not implemented**. A standalone, capped MP4-to-GIF export (menu-bar source picker/last recording, 10 fps, bounded dimensions, explicit ≤15 s range, infinite loop, cancellation, and atomic commit) is implemented separately without changing the MP4 capture pipeline. All manual real-device verification items in §8 (TCC prompts and revocation, real MP4 playback/duration/static-tail accuracy, HUD/border self-capture exclusion, multi-display/fullscreen Space behavior, cross-volume bookmark/Powerbox saves, quit mid-recording, budget auto-finish on hardware) remain **UNVERIFIED** pending physical device testing. PinSnap enables the macOS App Sandbox ([`PinSnap.entitlements`](../PinSnap/PinSnap.entitlements)) and follows Swift 6 strict concurrency, macOS 14.0+ native AppKit, and zero runtime third-party dependency constraints ([`AGENTS.md`](../AGENTS.md)).
 >
 > **Document Lifecycle**: following repository documentation conventions, once milestones ship, unfinished enhancements and manual verification items are consolidated into [`TODO.md`](../TODO.md) and this transitional PRD is retired from the tree (remaining in Git history).
 
@@ -12,7 +12,7 @@ Add lightweight, region-first video recording to PinSnap alongside still capture
 
 ### Relationship to Existing Capture Capabilities
 
-- **Selection reuse**: reuse the existing overlay/selection geometry and exact-size input (`CoordinateConverter`, `SelectionView+ExactSize`) rather than building a separate cross-screen selection engine.
+- **Selection geometry reuse**: reuse `CoordinateConverter`, `SelectionGeometry`, and `WindowSnappingService` in a dedicated recording selection overlay rather than coupling recording to the screenshot capture session and annotation toolbar.
 - **Streaming reuse**: `SCStreamScrollFrameSource` in [`ScrollFrameSource.swift`](../PinSnap/Capture/ScrollFrameSource.swift) already proves long-lived `SCStream` configuration (`32BGRA`, `sourceRect`, `queueDepth`), scoped pixel-buffer delivery, and interruption mapping (`systemStoppedStream` code `-3821`, permission revocation, display changes). Recording builds on those patterns, **not** on scroll stitching or polling fallback (polling is unacceptable for video).
 - **Own-window exclusion**: follow the `excludingWindowNumbers` filter approach in [`ScreenCaptureService.swift`](../PinSnap/Capture/ScreenCaptureService.swift) and the coordinator extra-exclusion provider pattern in [`AppDelegate+Capture.swift`](../PinSnap/App/AppDelegate+Capture.swift) so recording borders and the floating HUD never appear in the video.
 - **Save pipeline**: reuse the user-selected read/write sandbox entitlement, directory security-scoped bookmark persistence, and filename template conventions from [`SavePreferencesStore.swift`](../PinSnap/Settings/SavePreferencesStore.swift), but write video directly to disk via `AVAssetWriter` instead of routing through `ImageSaveService`.
@@ -29,7 +29,7 @@ Add lightweight, region-first video recording to PinSnap alongside still capture
 | **Audio scope strategy** | Phase 1 silent video; Phase 2 system audio; Phase 3 microphone | Start with a single audio track at a time (off / system audio / microphone) to avoid real-time mixing complexity. System-audio + mic mixing is deferred. |
 | **System audio** | `SCStreamConfiguration.capturesAudio = true` | Available since macOS 13.0 and covered by Screen Recording TCC permission; requires `.audio` sample handling and audio input on `AVAssetWriter`. |
 | **Microphone** | Deferred to Phase 3; separate least-privilege review | Requires `com.apple.security.device.audio-input` in [`PinSnap.entitlements`](../PinSnap/PinSnap.entitlements) and `NSMicrophoneUsageDescription` in [`Info.plist`](../PinSnap/Info.plist). Not added in Phase 1. |
-| **GIF export** | Deferred out of MVP | If added later, constrain resolution, frame rate (10–15 fps), and duration to bound CPU and file size. |
+| **GIF export** | Capped post-export from MP4 via AVAssetReader + ImageIO | Kept outside live capture; width ≤960 px, total pixels ≤960×540, 10 fps, infinite loop, and explicit ≤15 s range per export. Original MP4 is preserved, track display transforms are applied via AVVideoComposition, and commits use atomic writes to the selected URL; APNG/WebP/HEIF animations are not enabled. |
 | **Pause / resume** | Deferred to Phase 2 (Phase 1 has start / stop / cancel) | Keeps timestamp state machine simple in Phase 1; Phase 2 introduces explicit cumulative offset tracking. |
 | **Polling fallback** | **Forbidden for video recording** | Unlike scrolling capture, recording never falls back to `PollingScrollFrameSource` or timer-based `SCScreenshotManager` loops. Stream start failure surfaces a clear error. |
 | **URL scheme** | `pinsnap://record` opens selection UI only (optional) | Never silently start recording in the background from an external URL; preserve user consent. External URLs cannot pass arbitrary write paths. |
@@ -48,14 +48,14 @@ Add lightweight, region-first video recording to PinSnap alongside still capture
 
 | Entry | Requirement | Implementation Details |
 | :--- | :--- | :--- |
-| **Selection toolbar** | Primary discovery path | Add a screen recording action button near `scrollCaptureClicked` in [`ToolbarView.swift`](../PinSnap/Capture/ToolbarView.swift) and [`ToolbarView+Actions.swift`](../PinSnap/Capture/ToolbarView+Actions.swift). Clicking it transitions the current selection into recording preparation (locks selection geometry; supports pre-start options for cursor/audio). |
-| **Menu bar menu** | Always-accessible entry and active-recording status | Add "Record Screen…" to [`StatusBarController.swift`](../PinSnap/App/StatusBarController.swift), plus a visible "Stop Recording" / recording-in-progress menu state while active. Menu opening while recording must not steal capture content (menu is excluded or outside `sourceRect` where applicable, and own windows are filtered). |
+| **Dedicated recording region selector** | Primary region-selection UI, separate from screenshot capture | Menu/hotkey entry opens a live dimmed overlay on every display with no screenshot annotation toolbar, magnifier, or history. Drag on one display to create a selection, move or resize it with handles, then confirm from the recording-only toolbar (Record/Cancel); releasing the mouse never auto-starts. Esc or right-click cancels; when window snapping is enabled, clicking a window selects it for adjustment. The screenshot toolbar has no Record button. |
+| **Menu bar menu** | Always-accessible entry and active-recording status | Add "Record Screen" to [`StatusBarController.swift`](../PinSnap/App/StatusBarController.swift), plus a visible "Stop Recording" / recording-in-progress menu state while active. Menu opening while recording must not steal capture content (menu is excluded or outside `sourceRect` where applicable, and own windows are filtered). |
 | **Global shortcut** | Customizable `HotKeyAction` for entering record-selection mode | Add `recordScreen` (`carbonID: 12`) to `HotKeyAction` in [`ShortcutStore.swift`](../PinSnap/Settings/ShortcutStore.swift). Default shortcut: **none (unassigned)** by default to avoid conflicts (see Open Decisions §9); must pass `HotKeyShortcut.isValid` and uniqueness checks when assigned. |
 | **URL command (optional)** | `pinsnap://record` opens the recording selection flow | Extend `URLCommandRouter` allowlist in [`URLCommandRouter.swift`](../PinSnap/Services/URLCommandRouter.swift) with zero path parameters. Reject any attempt to pass output paths. |
 
 ### 3.2 Selection, Scope, and Pre-Start Options
 
-- Support **region recording** on a single display first; cross-display selection is out of scope (recording clips to the display that owns the selection, consistent with scroll capture).
+- Support **region recording** on a single display first; cross-display selection is out of scope. Each drag is clamped to the display where it began. After releasing, the selection stays editable (move/resize handles and pixel size label) until the user explicitly clicks Record in the dedicated recording toolbar.
 - **Dimension normalization**: after mapping AppKit local selection to display pixels via `CoordinateConverter.pixelCropRect`, round output width/height **down to even integers >= 2** and recompute `SCStreamConfiguration.sourceRect` from the pixel-aligned rectangle so aspect ratio does not stretch (mirroring `ScreenCaptureService.captureRegion`).
 - Allow toggling before start (via compact popover/options or preferences):
   - Show cursor (`showsCursor`) — default **on** for recording (distinct from still capture, where it is `false`).
@@ -163,18 +163,21 @@ PinSnap/Recording/
 ├── VideoAssetWriter.swift             # Serial-queue AVAssetWriter wrapper: video/audio inputs, backpressure drop counting, finish/cancel
 ├── ScreenRecordingSource.swift        # SCStream wrapper: SCStreamOutput/SCStreamDelegate, .complete filtering, error mapping
 ├── RecordingCoordinator.swift         # @MainActor orchestration: selection handoff, own-window exclusion, source+writer wiring, temp file -> final move, budgets
+├── RecordingRegionSelectionController.swift # Owns live selection overlays, builds RecordScreenRequest, restores focus, blocks conflicting screenshot capture
+├── RecordingRegionSelectionOverlay.swift  # Live selection view: draw/move/resize handles, snap hover, Esc/right-click cancel
+├── RecordingSelectionUI.swift             # Recording-only toolbar (Record/Cancel), request builder, screen descriptor, resize cursors
 ├── RecordingHUDController.swift       # Region border window + draggable non-activating floating control bar (sharingType = .none)
 └── RecordingPreferencesStore.swift    # UserDefaults persistence: fps, cursor toggle, audio source, resolution cap, default save directory reuse
 ```
 
 ### Existing Code Integration Points
 
-1. **Selection and toolbar**: [`ToolbarView.swift`](../PinSnap/Capture/ToolbarView.swift), [`ToolbarView+Actions.swift`](../PinSnap/Capture/ToolbarView+Actions.swift), and `SelectionView` action callbacks gain a `onRecordScreen` path. Once entering recording preparation, disable or hide the annotation toolbar and close/dismiss selection overlays only after computing and retaining the target `displayID`, `sourceRect`, pixel dimensions, and `excludedWindowNumbers` (order matters: if overlays are closed before `SCShareableContent` filter creation, also exclude PinSnap windows by bundle ID or explicit window numbers to prevent capture of the flash of overlay teardown).
+1. **Recording region selector**: `RecordingRegionSelectionController` is owned by [`AppDelegate+Recording.swift`](../PinSnap/App/AppDelegate+Recording.swift). It presents one transparent `OverlayWindow` per display with `sharingType = .none`, builds `RecordScreenRequest` from `displayID`, display bounds, pixel size, global/local selection, and all selector window numbers, then closes every overlay before handing off to `RecordingCoordinator` (explicit window-number exclusion prevents capture of the teardown flash). Screenshot capture (`CaptureManager`, `CaptureSession`, `SelectionView`, `ToolbarView`) contains no recording entry or annotation-toolbar coupling; active recording selection blocks new screenshot captures, and active screenshot selection blocks opening recording selection.
 2. **Shortcuts**: [`ShortcutStore.swift`](../PinSnap/Settings/ShortcutStore.swift) adds `HotKeyAction.recordScreen` with `carbonID` 12 and `defaultShortcut` per Open Decisions (baseline: unassigned/nil, customizable). [`HotKeyManager.swift`](../PinSnap/App/HotKeyManager.swift) continues to register/unregister via existing mechanisms; verify shortcut-recording mode in Settings and recording-mode shortcuts do not conflict conceptually or in UI strings.
-3. **Menu bar**: [`StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) adds "Record Screen…" and a context-sensitive "Stop Recording" item plus localized shortcut display.
+3. **Menu bar**: [`StatusBarController.swift`](../PinSnap/App/StatusBarController.swift) adds "Record Screen" and a context-sensitive "Stop Recording" item plus localized shortcut display.
 4. **App wiring and lifecycle**: [`AppDelegate+Capture.swift`](../PinSnap/App/AppDelegate+Capture.swift) / a new `AppDelegate+Recording.swift` owns `RecordingCoordinator`, supplies `extraExcludedWindowNumbersProvider`, and hooks application termination (`applicationWillTerminate`) to synchronously initiate best-effort graceful stop/finalization with a short bounded wait (never leave a corrupt container or hang quit indefinitely).
 5. **Permissions and prompts**: reuse `PermissionService` and `PermissionPromptCoordinator` ([`PermissionPromptCoordinator.swift`](../PinSnap/Services/PermissionPromptCoordinator.swift)) for Screen Recording preflight, prompt suppression, and Settings deep link. Do not introduce a parallel permission state store.
-6. **Localization**: add matching keys to [`en.lproj/Localizable.strings`](../PinSnap/Resources/en.lproj/Localizable.strings) and [`zh-Hans.lproj/Localizable.strings`](../PinSnap/Resources/zh-Hans.lproj/Localizable.strings) (`record.*`, menu titles, toolbar tooltip, error/interruption messages). Existing `LocalizationTests` must pass.
+6. **Localization**: add matching keys to [`en.lproj/Localizable.strings`](../PinSnap/Resources/en.lproj/Localizable.strings) and [`zh-Hans.lproj/Localizable.strings`](../PinSnap/Resources/zh-Hans.lproj/Localizable.strings) (`record.*`, menu titles, selector hints, error/interruption messages). Existing `LocalizationTests` must pass.
 
 ---
 
@@ -206,7 +209,7 @@ PinSnap/Recording/
 - Pure logic: `RecordingConfiguration` (even dimensions, sourceRect derivation, resolution caps, budgets), `RecordingSessionState` (idle/preparing/recording/stopping/cancelling/finished/interrupted + generation tokens), `RecordingTimeline` (first/last sample session window, PTS monotonicity, tail duration).
 - `ScreenRecordingSource` (`SCStream` video only, `.complete` filtering, interruption mapping) + `VideoAssetWriter` (single H.264 video input, backpressure drop counting, async finish/cancel).
 - `RecordingCoordinator` + temp `.partial.mp4` staging + atomic move to default bookmark directory or save panel + launch-time orphan `.partial` cleanup.
-- Entry points: selection toolbar button + menu bar "Record Screen…" / "Stop Recording…" status; pre-start cursor toggle via preferences default; customizable global shortcut `recordScreen` (default per decision).
+- Entry points: menu bar "Record Screen" / "Stop Recording" status and customizable global shortcut `recordScreen` (default per decision) opening the dedicated recording region selector; select/adjust the region, then click Record in the recording-only toolbar (no screenshot toolbar step); pre-start cursor toggle via preferences default.
 - `RecordingHUDController` with red border, elapsed timer, Stop and Cancel buttons (`sharingType = .none` + filter exclusion).
 - Permission handling via existing `PermissionService` / `PermissionPromptCoordinator`; budget auto-finish (duration/size) and disk preflight.
 - English + Simplified Chinese strings, deterministic unit tests, `./Scripts/fix.sh` and `./Scripts/verify.sh` passing.
@@ -222,7 +225,7 @@ PinSnap/Recording/
 
 - Microphone audio source (or mic + system mix as a separately audited sub-feature): new entitlement + `NSMicrophoneUsageDescription`, `AVCaptureSession` audio capture, lazy TCC request, denial fallback UX, and `security-and-hardening` review.
 - Optional `pinsnap://record` URL command (opens selection only) and completion preview HUD (thumbnail/first frame + duration + size + Reveal/Copy/Delete, modeled after scroll capture preview patterns).
-- Evaluate GIF export (separate encoder pipeline via `AVAssetImageGenerator` + `ImageIO` `CGImageDestination` with strict pixel/frame/duration caps) only if user demand justifies it.
+- GIF post-export is implemented independently as a capped MP4 → GIF pipeline (`AVAssetReader` + `ImageIO` `CGImageDestination`) rather than as part of M3 microphone/preview work.
 
 ---
 
@@ -235,6 +238,7 @@ Follow [`AGENTS.md`](../AGENTS.md): no real permission dialogs, no user clipboar
 - **Geometry and configuration** (`RecordingConfiguration`):
   - Odd AppKit/pixel selection sizes round down to even `>= 2`; `sourceRect` maps back without stretching across 1x, 1.5x, and 2x backing scales and negative-origin displays.
   - Resolution cap math preserves aspect ratio and even dimensions; degenerate 1px selections are rejected before writer creation.
+  - Dedicated recording selector drag, move/resize, window-click selection, and toolbar confirmation build the expected global/local request geometry and ignore tiny drags; selector controller closes all overlays only on confirm/cancel.
 - **State machine** (`RecordingSessionState`):
   - Legal and illegal transitions; double Stop, double Cancel, Stop during `preparing`, Cancel during `stopping` are idempotent/safe.
   - Stale callbacks carrying an old generation token are ignored after cancel/new session start.
@@ -260,6 +264,7 @@ Follow [`AGENTS.md`](../AGENTS.md): no real permission dialogs, no user clipboar
 - **System interruptions**: menu bar "Stop Sharing", revoking and re-granting Screen Recording permission mid-recording, disconnecting the recorded display, changing display resolution/rotation mid-recording, putting display to sleep, and quitting PinSnap mid-recording (file remains playable and no `.partial` leaks).
 - **Output fidelity**: H.264 text legibility at 1x/2x and capped resolutions, static-screen final segment duration accuracy, `showsCursor` on/off behavior, audio presence/absence and lip/system sync (Phase 2/3), and microphone TCC prompt appearing only on first mic-enabled start (Phase 3).
 - **Sandbox and budget behavior**: saving to Desktop/Documents/external drive via bookmark or save panel, disk-full simulation, duration/size budget auto-finish producing a valid playable MP4, and no permission prompt stacking on repeated hotkey presses.
+- **GIF post-export (manual real-device)**: export both the last recording and an MP4 chosen via Open panel from macOS 14 (including a signed App Sandbox build) to Desktop/external drive; verify infinite-loop playback and speed in Safari/Chrome/Messages/Preview, explicit >15 s interval validation, cancellation mid-export with no leftover `.partial.gif` or overwritten prior target, and that the source MP4 remains unchanged.
 
 ---
 
@@ -268,6 +273,6 @@ Follow [`AGENTS.md`](../AGENTS.md): no real permission dialogs, no user clipboar
 | # | Question | Baseline Default in This PRD | Alternatives |
 | :--- | :--- | :--- | :--- |
 | 1 | Audio scope for first delivery | M1 silent MP4 first; system audio in M2; microphone deferred to M3 | Require microphone already in first public release (pulls M3 entitlement + `AVCaptureSession` work forward and expands permission surface) |
-| 2 | GIF export | Excluded from MVP and M2/M3 core; evaluated only as a later capped extra | Commit to a capped GIF exporter (e.g., <= 960 px wide, 10–15 fps, <= 15 s) in M3 |
+| 2 | GIF export | Implemented as a separate capped MP4 → GIF post-export, excluded from live capture and M2/M3 audio/mic scope | GIF only in V1 (width ≤960 px, 10 fps, explicit range ≤15 s); APNG/other animated formats deferred |
 | 3 | Default global shortcut for screen recording | Unassigned by default (`defaultShortcut = nil`), user-assignable in Settings; avoids collisions with F1/F3 capture/pin and system shortcuts | Preassign a combo such as `Option+Shift+R` (must pass `isValid` and conflict tests) |
 | 4 | Behavior of shortcut/menu trigger while already recording | Surface/bring forward recording HUD (or trigger the explicit "Stop Recording" menu item); never silently start a parallel recording or toggle-stop from a double-tap without clear UX | Use hotkey as Start/Stop toggle (requires debounce and clear state feedback) |

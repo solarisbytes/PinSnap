@@ -32,10 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var imageSaveService = ImageSaveService(savePreferencesStore: savePreferencesStore)
     lazy var pinManager = PinManager(preferencesStore: capturePreferencesStore)
     lazy var recordingPreferencesStore = RecordingPreferencesStore()
+    lazy var gifExportCoordinator = GIFExportCoordinator()
     lazy var recordingCoordinator = RecordingCoordinator(
         preferencesStore: recordingPreferencesStore,
         savePreferencesStore: savePreferencesStore
     )
+    let recordingRegionSelector = RecordingRegionSelectionController()
     var mcpServerController: MCPServerController?
     var mcpSessionMonitor: MCPSessionStateMonitor?
     var mcpPreferenceTask: Task<Void, Never>?
@@ -71,10 +73,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var isShowingModalAlert = false
     var isRelaunching = false
     var delayedCaptureSeconds = 3
-
-    static var isRunningUnitTests: Bool {
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-    }
 
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -139,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ocrTaskCoordinator.cancel()
         pinBarcodeTask?.cancel()
         hotKeyManager.stop()
+        recordingRegionSelector.cancelSelection(restoreFocus: false)
+        gifExportCoordinator.handleApplicationTermination()
         recordingCoordinator.handleApplicationTermination()
         mcpSessionMonitor?.stopObserving()
         mcpServerController?.shutdownSync()
@@ -269,62 +269,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureManager.extraExcludedWindowNumbersProvider = excludedWindowNumbers
         setupScrollCaptureCallbacks(excludedWindowNumbers: excludedWindowNumbers)
     }
-
-    private func setupStatusBar() {
-        let controller = StatusBarController()
-        controller.stateProvider = { [weak self] in
-            self?.currentMenuState() ?? StatusMenuState(
-                shortcuts: [.capture: .defaultCapture, .pin: .defaultPin],
-                permissionGranted: false,
-                hasActiveSession: false
-            )
-        }
-        controller.onCapture = { [weak self] in self?.startImmediateCapture(autoOCR: false) }
-        controller.onRecordScreen = { [weak self] in self?.handleRecordScreenAction() }
-        controller.onStopRecording = { [weak self] in self?.recordingCoordinator.stopRecording() }
-        controller.onToggleRecordCursor = { [weak self] in
-            guard let self else { return }
-            recordingPreferencesStore.showsCursor.toggle()
-            statusBarController?.refreshMenu()
-        }
-        controller.onDelayedCapture = { [weak self] seconds in self?.startDelayedCapture(seconds: seconds) }
-        controller.onCancelDelayedCapture = { [weak self] in self?.delayedCaptureController.cancel() }
-        controller.onPin = { [weak self] in self?.handlePinAction() }
-        controller.onOpenWhiteboard = { [weak self] in self?.openWhiteboard() }
-        controller.onOpenCodeCard = { [weak self] in self?.openCodeCardFromClipboardOrBlank() }
-        controller.onCaptureOCR = { [weak self] in self?.startImmediateCapture(autoOCR: true) }
-        controller.onRecaptureCopy = { [weak self] in self?.recaptureImmediate(action: .copy) }
-        controller.onRecapturePin = { [weak self] in self?.recaptureImmediate(action: .pin) }
-        controller.onCancelCapture = { [weak self] in
-            guard let self else { return }
-            if captureManager.hasActiveSession {
-                captureManager.cancelActiveSession()
-            } else if ocrTaskCoordinator.isRunning {
-                ocrTaskCoordinator.cancel()
-                statusBarController?.showTransientStatusTooltip(L10n.tr("common.ocrCancelled"))
-            }
-        }
-        controller.onTogglePinsVisibility = { [weak self] in self?.toggleAllPinsVisibility() }
-        controller.onReopenClosedPin = { [weak self] in self?.reopenLastClosedPin() }
-        controller.onCloseAllPins = { [weak self] in self?.closeAllPins() }
-        controller.onRestoreMouseEvents = { [weak self] in self?.restoreAllMouseEvents() }
-        controller.onDropExternalImageFiles = { [weak self] urls in
-            self?.handleExternalImageDrop(urls: urls, replacing: nil)
-        }
-        controller.onToggleMagnifier = { [weak self] in self?.toggleMagnifier() }
-        controller.onToggleWindowSnapping = { [weak self] in self?.toggleWindowSnapping() }
-        controller.onToggleCopyAsFile = { [weak self] in self?.toggleCopyAsFile() }
-        bindUpdateMenuCallbacks(controller)
-        controller.onOpenShortcutSettings = { [weak self] in self?.openShortcutSettings() }
-        controller.onOpenPermissionSettings = { [weak self] in self?.openPermissionSettings() }
-        controller.onCheckPermission = { [weak self] in self?.checkPermission() }
-        controller.onQuit = { NSApp.terminate(nil) }
-        statusBarController = controller
-    }
 }
 
 extension AppDelegate {
-    private func currentMenuState() -> StatusMenuState {
+    static var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    func currentMenuState() -> StatusMenuState {
         StatusMenuState(
             shortcuts: shortcutStore.allShortcuts,
             permissionGranted: permissionService.isGranted,
@@ -346,7 +298,9 @@ extension AppDelegate {
             currentVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0",
             availableUpdateVersion: updateService.availableUpdate?.displayVersion,
             isRecordingActive: recordingCoordinator.isSessionActive,
-            recordingShowsCursor: recordingPreferencesStore.showsCursor
+            recordingShowsCursor: recordingPreferencesStore.showsCursor,
+            canExportLastRecordingGIF: recordingCoordinator.lastSavedURL != nil,
+            isGIFExporting: gifExportCoordinator.isExporting
         )
     }
 

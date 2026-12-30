@@ -67,8 +67,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     }
 
     var onHDRQualificationMayHaveChanged: (() -> Void)?
-    var isRecordingActiveProvider: (() -> Bool)?
-    var onRecordingActiveCaptureBlocked: (() -> Void)?
     var aspectRatio: SelectionAspectRatio = .free
     var sizeUnit: SizeDisplayUnit = .px
     var isCleanedUp = false
@@ -119,7 +117,6 @@ final class SelectionView: NSView, NSTextFieldDelegate {
     var onOCR: (() -> Void)?
     var onBarcode: (() -> Void)?
     var onScrollCapture: (() -> Void)?
-    var onRecordScreen: (() -> Void)?
     var onPickColor: ((String) -> Void)?
 
     init(

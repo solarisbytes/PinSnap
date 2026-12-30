@@ -5,20 +5,6 @@ import Testing
 
 @MainActor
 struct RecordingUIIntegrationTests {
-    private func makeTestImage(width: Int, height: Int) throws -> CGImage {
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try #require(CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: space,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
-        return try #require(context.makeImage())
-    }
-
     @Test("HUD placement, timer formatting, and real HUD/border window chrome invariants")
     func hudWindowsAndPlacement() throws {
         let region = CGRect(x: 100, y: 200, width: 600, height: 300)
@@ -77,62 +63,164 @@ struct RecordingUIIntegrationTests {
         #expect(!border.isVisible && !panel.isVisible)
     }
 
-    @Test(
-        "Toolbar Record button hands off to recording without touching history, pins, or clipboard"
-    )
-    func toolbarAndCaptureManagerHandoff() throws {
-        let toolbar = ToolbarView(frame: .zero)
-        #expect(NSImage(systemSymbolName: "record.circle", accessibilityDescription: nil) != nil)
-        #expect(toolbar.recordButton.image != nil)
-        #expect(toolbar.recordButton.tooltipText == L10n.tr("toolbar.record.tooltip"))
-        var toolbarRecordCount = 0
-        toolbar.onRecordScreen = { toolbarRecordCount += 1 }
-        toolbar.recordScreenClicked()
-        #expect(toolbarRecordCount == 1)
-        toolbar.selectedTool = .select
-        toolbar.layoutSubtreeIfNeeded()
-        #expect(toolbar.fittingSize.width < 600)
+    @Test("Dedicated recording selector keeps selection after drag, adjusts it, and confirms from its own toolbar")
+    func dedicatedRecordingSelectionInteraction() {
+        let screen = RecordingSelectionScreen(
+            displayID: 42,
+            frame: CGRect(x: -1440, y: 100, width: 400, height: 300),
+            visibleFrame: CGRect(x: -1440, y: 100, width: 400, height: 280),
+            scale: 2,
+            snapCandidates: [CGRect(x: 20, y: 20, width: 80, height: 60)]
+        )
+        let view = RecordingRegionOverlayView(screen: screen, hintText: "hint")
+        var confirmed: [CGRect] = []
+        view.onConfirm = { confirmed.append($0) }
 
-        let image = try makeTestImage(width: 800, height: 600)
-        let screenFrame = CGRect(x: -1440, y: 0, width: 400, height: 300)
-        let history = CaptureHistoryStore()
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("PinSnapTests.RecordClipboard.\(UUID().uuidString)"))
+        view.handleMouseDown(at: CGPoint(x: 40, y: 50))
+        view.handleMouseDragged(to: CGPoint(x: 160, y: 110))
+        view.handleMouseUp(at: CGPoint(x: 160, y: 110))
+        #expect(view.selectionRect == CGRect(x: 40, y: 50, width: 120, height: 60) && !view.toolbar.isHidden)
+        #expect(view.toolbar.frame.width > 0 && view.toolbar.frame.height > 0 && view.bounds
+            .contains(view.toolbar.frame))
+        #expect(confirmed.isEmpty)
+
+        view.handleMouseDown(at: CGPoint(x: 100, y: 80))
+        view.handleMouseDragged(to: CGPoint(x: 110, y: 90))
+        view.handleMouseUp(at: CGPoint(x: 110, y: 90))
+        #expect(view.selectionRect == CGRect(x: 50, y: 60, width: 120, height: 60))
+        #expect(confirmed.isEmpty)
+
+        view.handleMouseDown(at: CGPoint(x: 170, y: 120))
+        view.handleMouseDragged(to: CGPoint(x: 190, y: 140))
+        view.handleMouseUp(at: CGPoint(x: 190, y: 140))
+        #expect(view.selectionRect == CGRect(x: 50, y: 60, width: 140, height: 80))
+        #expect(confirmed.isEmpty)
+
+        view.confirmSelection()
+        #expect(confirmed == [CGRect(x: 50, y: 60, width: 140, height: 80)])
+    }
+
+    @Test("Recording selector supports window-click selection, ignores tiny drags, and builds request geometry")
+    func dedicatedRecordingSelectorSnapAndGeometry() throws {
+        let screen = RecordingSelectionScreen(
+            displayID: 42,
+            frame: CGRect(x: -1440, y: 100, width: 400, height: 300),
+            visibleFrame: CGRect(x: -1440, y: 100, width: 400, height: 280),
+            scale: 2,
+            snapCandidates: [CGRect(x: 20, y: 20, width: 80, height: 60)]
+        )
+        let view = RecordingRegionOverlayView(screen: screen, hintText: "hint")
+        var confirmed: [CGRect] = []
+        view.onConfirm = { confirmed.append($0) }
+        view.handleMouseDown(at: CGPoint(x: 30, y: 30))
+        view.handleMouseUp(at: CGPoint(x: 30, y: 30))
+        #expect(view.selectionRect == CGRect(x: 20, y: 20, width: 80, height: 60))
+        #expect(!view.toolbar.isHidden)
+        #expect(confirmed.isEmpty)
+        view.confirmSelection()
+        #expect(confirmed == [CGRect(x: 20, y: 20, width: 80, height: 60)])
+
+        let tinyView = RecordingRegionOverlayView(screen: screen, hintText: "hint")
+        var tinyConfirmed: [CGRect] = []
+        tinyView.onConfirm = { tinyConfirmed.append($0) }
+        tinyView.handleMouseDown(at: CGPoint(x: 10, y: 10))
+        tinyView.handleMouseDragged(to: CGPoint(x: 11, y: 11))
+        tinyView.handleMouseUp(at: CGPoint(x: 11, y: 11))
+        #expect(tinyView.selectionRect == nil)
+        #expect(tinyConfirmed.isEmpty)
+
+        let request = try #require(RecordingSelectionRequestBuilder.makeRequest(
+            screen: screen,
+            localSelectionRect: CGRect(x: 40, y: 50, width: 120, height: 60),
+            overlayWindowNumbers: [7]
+        ))
+        #expect(request.localSelectionRect == CGRect(x: 40, y: 50, width: 120, height: 60))
+        #expect(request.globalSelectionRect == CGRect(x: -1400, y: 150, width: 120, height: 60))
+        #expect(request.screenPixelSize == CGSize(width: 800, height: 600))
+        #expect(request.overlayWindowNumbers == [7])
+        #expect(RecordingSelectionRequestBuilder.makeRequest(
+            screen: screen,
+            localSelectionRect: CGRect(x: 40, y: 50, width: 0.25, height: 60),
+            overlayWindowNumbers: []
+        ) == nil)
+    }
+
+    @Test("Recording selector controller owns overlays, closes them on selection, and blocks screenshot capture")
+    func recordingSelectorControllerLifecycle() throws {
+        let screen = RecordingSelectionScreen(
+            displayID: 77,
+            frame: CGRect(x: 0, y: 0, width: 400, height: 300),
+            visibleFrame: CGRect(x: 0, y: 25, width: 400, height: 275),
+            scale: 2,
+            snapCandidates: []
+        )
+        let controller = RecordingRegionSelectionController()
+        controller.ordersWindowsFront = false
+        controller.screenDescriptorsProvider = { [screen] }
+        var received: [RecordScreenRequest] = []
+        controller.onSelection = { received.append($0) }
+        #expect(controller.beginSelection())
+        #expect(controller.isSelecting)
+        #expect(controller.overlayWindows.count == 1)
+        let view = try #require(controller.overlayWindows.first?.contentView as? RecordingRegionOverlayView)
+        view.handleMouseDown(at: CGPoint(x: 20, y: 30))
+        view.handleMouseDragged(to: CGPoint(x: 120, y: 90))
+        view.handleMouseUp(at: CGPoint(x: 120, y: 90))
+        #expect(controller.isSelecting)
+        #expect(received.isEmpty)
+        view.confirmSelection()
+        #expect(!controller.isSelecting)
+        #expect(controller.overlayWindows.isEmpty)
+        #expect(received.count == 1)
+        #expect(received.first?.displayID == 77)
+        #expect(received.first?.globalSelectionRect == CGRect(x: 20, y: 30, width: 100, height: 60))
+
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("PinSnapTests.RecordBlock.\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
-        let pasteboardBefore = pasteboard.changeCount
-        let pinManager = PinManager()
-        pinManager.ordersWindowsFront = false
         let manager = CaptureManager(
             permissionService: MockRecordPermission(),
             screenCaptureService: MockRecordCapture(),
             pasteboardService: PasteboardService(pasteboard: pasteboard),
-            pinManager: pinManager,
-            historyStore: history
+            pinManager: PinManager()
         )
-        manager.ordersOverlayFront = false
-        manager.activeDisplayID = 77
-
-        var received: [RecordScreenRequest] = []
-        manager.onRecordScreenRequest = { received.append($0) }
-        let session = CaptureSession(screenFrame: screenFrame, image: image, historyStore: history)
-        manager.configureAndStartSession(session)
-        session.selectionView.selectionRect = CGRect(x: 40, y: 50, width: 120, height: 60)
-        #expect(session.selectionView.hasValidSelection)
-
-        session.selectionView.toolbarView.recordScreenClicked()
-        #expect(session.isFinished)
+        manager.screenSnapshotProvider = {
+            CaptureScreenSnapshot(frame: CGRect(x: 0, y: 0, width: 400, height: 300), scale: 2, displayID: 77)
+        }
+        var statuses: [String] = []
+        manager.onStatusMessage = { statuses.append($0) }
+        manager.isRecordingSelectionActiveProvider = { true }
+        manager.startCapture()
+        manager.recaptureLastRegion(action: .copy)
         #expect(manager.activeSession == nil)
-        #expect(manager.hasActiveSession == false)
-        #expect(received.count == 1)
-        let request = try #require(received.first)
-        #expect(request.displayID == 77)
-        #expect(abs(request.localSelectionRect.minX - 40) < 0.001)
-        #expect(abs(request.globalSelectionRect.minX - -1400) < 0.001)
-        #expect(request.overlayWindowNumbers.contains(session.overlayWindows.first?.windowNumber ?? -1))
-        #expect(history.isEmpty)
-        #expect(pinManager.items.isEmpty)
-        #expect(pasteboard.changeCount == pasteboardBefore)
-        #expect(session.overlayWindows.allSatisfy { !$0.isVisible })
-        session.selectionView.cleanup()
+        #expect(!manager.isCapturingTransition)
+        #expect(statuses == Array(repeating: L10n.tr("record.hint.selectionActive"), count: 2))
+    }
+
+    @Test("Recording selector cancel closes all overlays and repeated begin keeps the existing selection")
+    func recordingSelectorCancelAndReentry() {
+        let screen = RecordingSelectionScreen(
+            displayID: 78,
+            frame: CGRect(x: 0, y: 0, width: 400, height: 300),
+            visibleFrame: CGRect(x: 0, y: 25, width: 400, height: 275),
+            scale: 2,
+            snapCandidates: []
+        )
+        let controller = RecordingRegionSelectionController()
+        controller.ordersWindowsFront = false
+        controller.screenDescriptorsProvider = { [screen] }
+        var received: [RecordScreenRequest] = []
+        controller.onSelection = { received.append($0) }
+
+        #expect(controller.beginSelection() && controller.overlayWindows.count == 1)
+        let firstWindows = controller.overlayWindows
+        #expect(controller.beginSelection())
+        #expect(controller.overlayWindows.count == 1 && controller.overlayWindows.first === firstWindows.first)
+        controller.surface()
+        #expect(controller.isSelecting)
+        controller.cancelSelection(restoreFocus: false)
+        #expect(!controller.isSelecting && controller.overlayWindows.isEmpty)
+        #expect(firstWindows.allSatisfy { !$0.isVisible })
+        #expect(received.isEmpty)
     }
 
     @Test("recordScreen hotkey uses carbonID 12, nil default, unique IDs, and Settings shortcut recorder mapping")

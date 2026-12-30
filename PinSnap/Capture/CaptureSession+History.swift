@@ -23,29 +23,6 @@ extension CaptureSession {
         }
     }
 
-    func handleRecordScreenTrigger() {
-        guard selectionView.isRecordingActiveProvider?() != true else {
-            selectionView.showHint(L10n.tr("record.hint.alreadyRecording"))
-            selectionView.onRecordingActiveCaptureBlocked?()
-            return
-        }
-        guard !selectionView.isReplayingHistory else {
-            selectionView.showHint(L10n.tr("record.error.replayUnsupported"))
-            return
-        }
-        if let layout = multiScreenLayout, let local = selectionView.selectionRect {
-            let global = layout.globalRect(fromPrimaryLocal: local)
-            if layout.singleContainingTile(forGlobalRect: global) == nil {
-                selectionView.showHint(L10n.tr("record.error.multiScreen"))
-                return
-            }
-        }
-        selectionView.resetContentZoom()
-        triggerSelectionAction { session in
-            session.finish(reason: .recordScreen)
-        }
-    }
-
     /// Builds an in-memory history entry (stores only the annotation-free cropped base image and annotations in
     /// relative selection coordinates).
     func makeHistoryEntry() -> CaptureHistoryEntry? {

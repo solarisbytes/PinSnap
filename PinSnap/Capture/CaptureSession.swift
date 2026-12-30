@@ -11,7 +11,6 @@ final class CaptureSession {
         case barcodeCopy
         case savePNG
         case scrollCapture
-        case recordScreen
     }
 
     let screenFrame: CGRect
@@ -130,9 +129,6 @@ final class CaptureSession {
         view.onScrollCapture = { [weak self] in
             self?.handleScrollCaptureTrigger()
         }
-        view.onRecordScreen = { [weak self] in
-            self?.handleRecordScreenTrigger()
-        }
     }
 
     func triggerSelectionAction(_ action: (CaptureSession) -> Void) {
@@ -198,7 +194,7 @@ final class CaptureSession {
         // must still apply a valid entered size.
         _ = selectionView.commitExactSizeInput()
         switch reason {
-        case .copy, .pin, .scrollCapture, .recordScreen:
+        case .copy, .pin, .scrollCapture:
             if !selectionView.hasValidSelection {
                 selectionView.showHint(L10n.tr("common.selectRegionFirst"))
                 return false

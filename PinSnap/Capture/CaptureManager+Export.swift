@@ -193,7 +193,7 @@ extension CaptureManager {
             return exportCopy(session: session, sdrImage: cropped, pointSize: globalRect.size, snapshot: snapshot)
         case .pin:
             return exportPin(session: session, sdrImage: cropped, globalRect: globalRect, snapshot: snapshot)
-        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture, .recordScreen:
+        case .cancel, .colorPick, .ocrCopy, .barcodeCopy, .savePNG, .scrollCapture:
             return nil
         }
     }

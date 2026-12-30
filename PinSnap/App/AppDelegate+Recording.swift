@@ -11,6 +11,15 @@ extension AppDelegate {
         captureManager.onRecordingActiveCaptureBlocked = { [weak self] in
             self?.recordingCoordinator.surfaceHUD()
         }
+        captureManager.isRecordingSelectionActiveProvider = { [weak self] in
+            self?.recordingRegionSelector.isSelecting ?? false
+        }
+        recordingRegionSelector.windowSnappingEnabledProvider = { [weak self] in
+            self?.captureManager.isWindowSnappingEnabled ?? false
+        }
+        recordingRegionSelector.onSelection = { [weak self] request in
+            self?.recordingCoordinator.start(request: request)
+        }
         recordingCoordinator.isPermissionGrantedProvider = { [weak self] in
             self?.permissionService.isGranted ?? false
         }
@@ -33,19 +42,22 @@ extension AppDelegate {
         recordingCoordinator.onStateChanged = { [weak self] in
             self?.statusBarController?.refreshMenu()
         }
-        captureManager.onRecordScreenRequest = { [weak self] request in
-            self?.recordingCoordinator.start(request: request)
-        }
         // Startup-only orphan sweep in production; unit tests call cleanOrphanPartials on injected temp directories.
         recordingCoordinator.cleanOrphanPartials()
+
+        setupGIFExportCallbacks()
     }
 
-    /// Menu/hotkey entry: while recording surfaces the HUD only; from an active selection records immediately;
-    /// otherwise opens normal selection where the Record Screen toolbar button starts recording.
+    /// Menu/hotkey entry: while recording surfaces the HUD; while choosing a recording region keeps that overlay
+    /// foremost; otherwise opens the dedicated recording region selector.
     func handleRecordScreenAction() {
         if recordingCoordinator.isSessionActive {
             recordingCoordinator.surfaceHUD()
             statusBarController?.refreshMenu()
+            return
+        }
+        if recordingRegionSelector.isSelecting {
+            recordingRegionSelector.surface()
             return
         }
         if captureManager.scrollCaptureCoordinator.isActive {
@@ -53,10 +65,21 @@ extension AppDelegate {
             return
         }
         if let session = captureManager.activeSession, !session.isFinished {
-            session.handleRecordScreenTrigger()
+            session.selectionView.showHint(L10n.tr("record.hint.captureActive"), duration: 2.0)
+            return
+        }
+        if captureManager.hasActiveSession || captureManager.isCapturingTransition {
+            statusBarController?.showTransientStatusTooltip(L10n.tr("record.hint.captureActive"))
+            return
+        }
+        guard permissionService.isGranted else {
+            handlePermissionDenied()
             return
         }
         delayedCaptureController.cancel()
-        captureManager.startCapture()
+        guard recordingRegionSelector.beginSelection() else {
+            statusBarController?.showTransientStatusTooltip(L10n.tr("capture.error.noScreen"))
+            return
+        }
     }
 }

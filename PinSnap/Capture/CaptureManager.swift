@@ -92,8 +92,8 @@ final class CaptureManager {
     var onOCRProgressMessage: ((String) -> Void)?
     var onOCRProgressDismissed: (() -> Void)?
     var onBarcodeWebURLDetected: ((URL) -> Void)?
-    var onRecordScreenRequest: ((RecordScreenRequest) -> Void)?
     var isRecordingActiveProvider: (() -> Bool)?
+    var isRecordingSelectionActiveProvider: (() -> Bool)?
     var onRecordingActiveCaptureBlocked: (() -> Void)?
 
     init(
@@ -154,6 +154,10 @@ final class CaptureManager {
             notifyRecordingActiveCaptureBlocked()
             return
         }
+        guard isRecordingSelectionActiveProvider?() != true else {
+            onStatusMessage?(L10n.tr("record.hint.selectionActive"))
+            return
+        }
         // Default "ignore duplicate triggers": never stack sessions when one is active or an async capture is in
         // progress.
         guard !hasActiveSession, !isCapturingTransition else {
@@ -173,16 +177,7 @@ final class CaptureManager {
         )
         pendingAutoOCR = autoOCR
         activeDisplayID = screenSnapshot.displayID
-        let candidates: [CGRect]
-        if isWindowSnappingEnabled {
-            let primaryMaxY = NSScreen.screens.first?.frame.maxY ?? screenFrame.maxY
-            candidates = WindowSnappingService.currentScreenCandidates(
-                screenFrame: screenFrame,
-                primaryMaxY: primaryMaxY
-            )
-        } else {
-            candidates = []
-        }
+        let candidates = resolveWindowSnappingCandidates(screenFrame: screenFrame)
         if screenSnapshotProvider == nil, NSScreen.screens.count > 1 {
             let allSnapshots = resolveAllScreenSnapshots()
             if allSnapshots.count > 1 {
@@ -273,8 +268,6 @@ final class CaptureManager {
         session.selectionView.onHDRQualificationMayHaveChanged = { [weak self] in
             self?.lastHDRDowngradeHintReason = nil
         }
-        session.selectionView.isRecordingActiveProvider = isRecordingActiveProvider
-        session.selectionView.onRecordingActiveCaptureBlocked = onRecordingActiveCaptureBlocked
         if pendingAutoOCR {
             session.selectionView.showHint(L10n.tr("capture.autoOCR.hint"), duration: 2.0)
             session.selectionView.onConfirmCopy = { [weak self, weak session] in
@@ -362,6 +355,15 @@ extension CaptureManager {
 }
 
 extension CaptureManager {
+    private func resolveWindowSnappingCandidates(screenFrame: CGRect) -> [CGRect] {
+        guard isWindowSnappingEnabled else { return [] }
+        let primaryMaxY = NSScreen.screens.first?.frame.maxY ?? screenFrame.maxY
+        return WindowSnappingService.currentScreenCandidates(
+            screenFrame: screenFrame,
+            primaryMaxY: primaryMaxY
+        )
+    }
+
     private func resolveCaptureScreen() -> CaptureScreenSnapshot? {
         if let injected = screenSnapshotProvider {
             guard let snapshot = injected() else {

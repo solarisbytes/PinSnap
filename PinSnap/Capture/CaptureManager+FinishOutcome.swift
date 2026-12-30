@@ -5,7 +5,6 @@ extension CaptureManager {
         var error: String?
         var status: String?
         var scrollRequest: ScrollCaptureRequest?
-        var recordRequest: RecordScreenRequest?
         var fileCopyImage: CGImage?
         var fileCopySnapshot: CaptureExportSourceSnapshot?
     }
@@ -36,8 +35,8 @@ extension CaptureManager {
             break
         case .ocrCopy:
             recordHistoryIfValid(session: session)
-        case .copy, .pin, .barcodeCopy, .savePNG, .scrollCapture, .recordScreen:
-            if reason != .scrollCapture, reason != .recordScreen {
+        case .copy, .pin, .barcodeCopy, .savePNG, .scrollCapture:
+            if reason != .scrollCapture {
                 recordHistoryIfValid(session: session)
             }
             if let displayID { recordLastRegionIfValid(session: session, displayID: displayID) }
@@ -57,11 +56,6 @@ extension CaptureManager {
             outcome.scrollRequest = makeScrollCaptureRequest(from: session, displayID: activeDisplayID)
             if outcome.scrollRequest == nil {
                 outcome.error = L10n.tr("capture.scroll.startFailed")
-            }
-        case .recordScreen:
-            outcome.recordRequest = makeRecordScreenRequest(from: session, displayID: activeDisplayID)
-            if outcome.recordRequest == nil {
-                outcome.error = L10n.tr("capture.error.noScreen")
             }
         case let .colorPick(hex):
             invalidateInlineCopyForNewExport()
@@ -86,13 +80,7 @@ extension CaptureManager {
     }
 
     func deliverFinishOutcome(_ outcome: FinishOutcome) {
-        if let request = outcome.recordRequest {
-            if isRecordingActiveProvider?() == true {
-                notifyRecordingActiveCaptureBlocked()
-            } else {
-                onRecordScreenRequest?(request)
-            }
-        } else if let request = outcome.scrollRequest {
+        if let request = outcome.scrollRequest {
             scrollCaptureCoordinator.start(request: request, copyAsFileEnabled: isCopyAsFileEnabled)
         } else if let fileCopySnapshot = outcome.fileCopySnapshot {
             copyImageAsFileAsync(

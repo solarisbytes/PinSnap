@@ -22,10 +22,21 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let recordScreenItem = NSMenuItem(title: L10n.tr("menu.recordScreen"), action: nil, keyEquivalent: "")
     private let stopRecordingItem = NSMenuItem(title: L10n.tr("menu.stopRecording"), action: nil, keyEquivalent: "")
     private let recordCursorItem = NSMenuItem(title: L10n.tr("menu.recordCursor"), action: nil, keyEquivalent: "")
-    private let togglePinsVisibilityItem = NSMenuItem()
-    private let reopenClosedPinItem = NSMenuItem()
-    private let closeAllPinsItem = NSMenuItem(title: L10n.tr("menu.pins.closeAll"), action: nil, keyEquivalent: "")
-    private let restoreMouseItem = NSMenuItem(title: L10n.tr("menu.pins.restoreMouse"), action: nil, keyEquivalent: "")
+    let exportGIFItem = NSMenuItem(title: L10n.tr("menu.exportGIF"), action: nil, keyEquivalent: "")
+    let exportLastRecordingGIFItem = NSMenuItem(
+        title: L10n.tr("menu.exportLastRecordingGIF"),
+        action: nil,
+        keyEquivalent: ""
+    )
+    let chooseVideoForGIFItem = NSMenuItem(
+        title: L10n.tr("menu.chooseVideoForGIF"),
+        action: nil,
+        keyEquivalent: ""
+    )
+    let togglePinsVisibilityItem = NSMenuItem()
+    let reopenClosedPinItem = NSMenuItem()
+    let closeAllPinsItem = NSMenuItem(title: L10n.tr("menu.pins.closeAll"), action: nil, keyEquivalent: "")
+    let restoreMouseItem = NSMenuItem(title: L10n.tr("menu.pins.restoreMouse"), action: nil, keyEquivalent: "")
     private let magnifierItem = NSMenuItem(title: L10n.tr("menu.magnifier"), action: nil, keyEquivalent: "")
     private let snappingItem = NSMenuItem(title: L10n.tr("menu.snapping"), action: nil, keyEquivalent: "")
     private let copyAsFileItem = NSMenuItem(title: L10n.tr("menu.copyAsFile"), action: nil, keyEquivalent: "")
@@ -56,6 +67,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     var onRecordScreen: (() -> Void)?
     var onStopRecording: (() -> Void)?
     var onToggleRecordCursor: (() -> Void)?
+    var onExportLastRecordingGIF: (() -> Void)?
+    var onChooseVideoForGIF: (() -> Void)?
     var onTogglePinsVisibility: (() -> Void)?
     var onReopenClosedPin: (() -> Void)?
     var onCloseAllPins: (() -> Void)?
@@ -184,28 +197,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         recordCursorItem.title = L10n.tr("menu.recordCursor")
         recordCursorItem.state = state.recordingShowsCursor ? .on : .off
         recordCursorItem.isEnabled = !state.isRecordingActive
+        refreshGIFExportMenuItems(state: state)
     }
 
-    private func refreshPinMenuItems(state: StatusMenuState) {
-        let visibilityBase = state.arePinsHidden
-            ? L10n.tr("menu.pins.showAll")
-            : L10n.tr("menu.pins.hideAll")
-        togglePinsVisibilityItem.title = menuTitle(base: visibilityBase, action: .togglePinsVisibility, state: state)
-        togglePinsVisibilityItem.isEnabled = state.pinCount > 0
-        let reopenBase = L10n.tr("menu.pins.reopen")
-        reopenClosedPinItem.title = menuTitle(base: reopenBase, action: .reopenLastClosedPin, state: state)
-        reopenClosedPinItem.isEnabled = state.canReopenClosedPin
-        closeAllPinsItem.title = state.pinCount > 0
-            ? L10n.format("menu.pins.closeAll.count", state.pinCount)
-            : L10n.tr("menu.pins.closeAll")
-        closeAllPinsItem.isEnabled = state.pinCount > 0
-        let restoreBase = state.mouseTransparentCount > 0
-            ? L10n.format("menu.pins.restoreMouse.count", state.mouseTransparentCount)
-            : L10n.tr("menu.pins.restoreMouse")
-        restoreMouseItem.title = menuTitle(base: restoreBase, action: .restoreAllMouseEvents, state: state)
-    }
-
-    private func menuTitle(base: String, action: HotKeyAction, state: StatusMenuState) -> String {
+    func menuTitle(base: String, action: HotKeyAction, state: StatusMenuState) -> String {
         guard let shortcut = state.shortcuts[action] else { return base }
         return "\(base) (\(shortcut.displayString))"
     }
@@ -260,6 +255,7 @@ extension StatusBarController {
         addMenuItem(recordScreenItem, action: #selector(recordScreenClicked))
         addMenuItem(stopRecordingItem, action: #selector(stopRecordingClicked))
         addMenuItem(recordCursorItem, action: #selector(recordCursorClicked))
+        menu.addItem(makeGIFExportMenuItem())
     }
 
     private func setupPreferenceItems() {

@@ -60,7 +60,6 @@ final class ToolbarView: NSView {
     var onBarcode: (() -> Void)?
     var onToggleExportStyle: (() -> Void)?
     var onScrollCapture: (() -> Void)?
-    var onRecordScreen: (() -> Void)?
     var onSavePNG: (() -> Void)?
     var onPin: (() -> Void)?
     var onCancel: (() -> Void)?
@@ -84,7 +83,6 @@ final class ToolbarView: NSView {
     let undoButton = ToolbarIconButton()
     let redoButton = ToolbarIconButton()
     let moreButton = ToolbarIconButton()
-    let recordButton = ToolbarIconButton()
     let widthSegment = NSSegmentedControl()
     let lineStyleSegment = NSSegmentedControl()
     let arrowStyleSegment = NSSegmentedControl()
@@ -279,14 +277,6 @@ extension ToolbarView {
                 tooltip: L10n.tr("toolbar.scrollCapture.tooltip"),
                 action: #selector(scrollCaptureClicked)
             )
-            configureIconButton(
-                recordButton,
-                symbol: "record.circle",
-                tooltip: L10n.tr("toolbar.record.tooltip")
-            )
-            recordButton.target = self
-            recordButton.action = #selector(recordScreenClicked)
-            stackView.addArrangedSubview(recordButton)
             configureIconButton(moreButton, symbol: "ellipsis", tooltip: L10n.tr("toolbar.more.tooltip"))
             moreButton.target = self
             moreButton.action = #selector(moreButtonClicked(_:))

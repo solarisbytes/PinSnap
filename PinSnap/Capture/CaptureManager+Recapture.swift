@@ -8,6 +8,10 @@ extension CaptureManager {
             notifyRecordingActiveCaptureBlocked()
             return
         }
+        guard isRecordingSelectionActiveProvider?() != true else {
+            onStatusMessage?(L10n.tr("record.hint.selectionActive"))
+            return
+        }
         guard !hasActiveSession, !isCapturingTransition else { return }
         guard permissionService.isGranted else {
             onPermissionDenied?()
@@ -186,6 +190,10 @@ extension CaptureManager {
     func handleScrollCaptureRequest(from session: CaptureSession) {
         guard isRecordingActiveProvider?() != true else {
             notifyRecordingActiveCaptureBlocked()
+            return
+        }
+        guard isRecordingSelectionActiveProvider?() != true else {
+            session.selectionView.showHint(L10n.tr("record.hint.selectionActive"))
             return
         }
         guard activeSession === session else { return }

@@ -170,26 +170,7 @@ struct RoundOneHDRNoticeAndLayoutTests {
         #expect(await scripted.fullFrameCalls == 0)
         #expect(blockedCount.get() == 3)
         #expect(statuses.get() == Array(repeating: L10n.tr("record.hint.alreadyRecording"), count: 3))
-
-        // A healthy selection session is not torn down when Record is clicked during an active recording.
-        manager.isRecordingActiveProvider = { false }
-        manager.presentSession(
-            screenFrame: CGRect(x: 0, y: 0, width: 100, height: 80),
-            image: sdr,
-            windowCandidates: []
-        )
-        let session = try #require(manager.activeSession)
-        session.selectionView.selectionRect = CGRect(x: 10, y: 10, width: 40, height: 30)
-        let surfaceCount = R1LockBox(0)
-        manager.isRecordingActiveProvider = { true }
-        session.selectionView.isRecordingActiveProvider = { true }
-        session.selectionView.onRecordingActiveCaptureBlocked = { surfaceCount.update { $0 += 1 } }
-        session.handleRecordScreenTrigger()
-        #expect(!session.isFinished)
-        #expect(manager.activeSession === session)
-        #expect(!session.overlayWindows.isEmpty)
-        #expect(surfaceCount.get() == 1)
-        session.finish(reason: .cancel)
+        #expect(manager.activeSession == nil)
     }
 
     @Test("R1-17 General and CapturePin settings tabs keep bottom controls reachable inside scroll containers")

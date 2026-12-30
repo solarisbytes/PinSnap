@@ -47,6 +47,7 @@ extension AppDelegate {
             && !captureManager.isCapturingTransition
             && !captureManager.scrollCaptureCoordinator.isActive
             && !recordingCoordinator.isSessionActive
+            && !recordingRegionSelector.isSelecting
     }
 
     func startDelayedCapture(seconds: Int?) {

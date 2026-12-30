@@ -22,6 +22,8 @@ struct StatusMenuState {
     var availableUpdateVersion: String?
     var isRecordingActive: Bool = false
     var recordingShowsCursor: Bool = true
+    var canExportLastRecordingGIF: Bool = false
+    var isGIFExporting: Bool = false
 }
 
 @MainActor
