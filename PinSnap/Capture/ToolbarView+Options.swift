@@ -4,33 +4,42 @@ extension ToolbarView {
     func setupOptionsRow(in container: NSView) {
         optionsStack.orientation = .horizontal
         optionsStack.alignment = .centerY
-        optionsStack.spacing = 6
-        pinStack(optionsStack, to: container, insets: NSEdgeInsets(top: 5, left: 8, bottom: 5, right: 8))
+        optionsStack.spacing = 8
+        pinStack(optionsStack, to: container, insets: ToolbarLayoutMetrics.optionsInsets)
 
         paletteStack.orientation = .horizontal
         paletteStack.alignment = .centerY
-        paletteStack.spacing = 3
+        paletteStack.spacing = 0
+        paletteStack.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
         optionsStack.addArrangedSubview(paletteStack)
         rebuildColorSwatches()
 
         setupCustomColorButton()
+        optionsStack.addArrangedSubview(paletteSeparator)
         setupStyleSegments()
         setupTextAndMagnifierControls()
 
-        opacityLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        opacityLabel.font = .systemFont(ofSize: 11, weight: .medium)
         opacityLabel.textColor = NSColor(white: 1, alpha: 0.86)
         opacityLabel.alignment = .center
         opacityLabel.drawsBackground = true
         opacityLabel.backgroundColor = NSColor(white: 1, alpha: 0.06)
         opacityLabel.wantsLayer = true
-        opacityLabel.layer?.cornerRadius = 6
+        opacityLabel.layer?.cornerRadius = 7
         opacityLabel.toolTip = L10n.tr("toolbar.opacity.tooltip")
         opacityLabel.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            opacityLabel.widthAnchor.constraint(equalToConstant: 44),
-            opacityLabel.heightAnchor.constraint(equalToConstant: 24)
-        ])
+        opacityLabel.setContentCompressionResistancePriority(
+            ToolbarLayoutMetrics.compressiblePriority,
+            for: .horizontal
+        )
+        opacityLabel.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .vertical)
+        let opacityWidth = opacityLabel.widthAnchor.constraint(equalToConstant: 46)
+        opacityWidth.priority = ToolbarLayoutMetrics.compressiblePriority
+        let opacityHeight = opacityLabel.heightAnchor.constraint(equalToConstant: 28)
+        opacityHeight.priority = ToolbarLayoutMetrics.compressiblePriority
+        NSLayoutConstraint.activate([opacityWidth, opacityHeight])
         optionsStack.addArrangedSubview(opacityLabel)
+        optionsStack.addArrangedSubview(resetSeparator)
 
         configureIconButton(
             resetStyleButton,
@@ -40,7 +49,9 @@ extension ToolbarView {
             height: 26
         )
         resetStyleButton.normalTintColor = NSColor(white: 1, alpha: 0.68)
-        addOptionsControl(resetStyleButton, action: #selector(resetStylesClicked))
+        resetStyleButton.target = self
+        resetStyleButton.action = #selector(resetStylesClicked)
+        addIconButton(resetStyleButton, to: optionsStack)
     }
 
     private func setupCustomColorButton() {
@@ -48,10 +59,13 @@ extension ToolbarView {
             customColorButton,
             symbol: "plus.circle",
             tooltip: L10n.tr("toolbar.customColor.addTooltip"),
-            width: 24,
-            height: 24
+            width: 26,
+            height: 26
         )
-        addOptionsControl(customColorButton, action: #selector(customColorClicked))
+        customColorButton.image = ToolbarIconLibrary.customColorImage()
+        customColorButton.target = self
+        customColorButton.action = #selector(customColorClicked)
+        addIconButton(customColorButton, to: paletteStack)
     }
 
     private func setupStyleSegments() {
@@ -67,9 +81,9 @@ extension ToolbarView {
         applySegmentImages(
             widthSegment,
             images: [
-                ToolbarIconLibrary.strokeWidthImage(1.5),
-                ToolbarIconLibrary.strokeWidthImage(2.6),
-                ToolbarIconLibrary.strokeWidthImage(4.2)
+                ToolbarIconLibrary.strokeWidthImage(1.4),
+                ToolbarIconLibrary.strokeWidthImage(2.8),
+                ToolbarIconLibrary.strokeWidthImage(4.6)
             ],
             accessibilityLabels: widthLabels,
             segmentWidth: 28
@@ -174,17 +188,23 @@ extension ToolbarView {
         action: Selector
     ) {
         control.segmentCount = labels.count
+        let labelFont = NSFont.systemFont(ofSize: 11, weight: .medium)
         for (index, label) in labels.enumerated() {
             control.setLabel(label, forSegment: index)
+            let textWidth = (label as NSString).size(withAttributes: [.font: labelFont]).width
+            control.setWidth(max(34, ceil(textWidth) + 18), forSegment: index)
         }
-        control.controlSize = .small
+        control.controlSize = .regular
         control.selectedSegment = selected
         control.target = self
         control.action = action
+        (control as? ToolbarOptionSegmentedControl)?.refreshLayout()
         optionsStack.addArrangedSubview(control)
     }
 
     func rebuildColorSwatches() {
+        let customSlot = customColorButton.superview as? ToolbarButtonSlotView
+        if let customSlot { paletteStack.removeArrangedSubview(customSlot) }
         for view in paletteStack.arrangedSubviews {
             paletteStack.removeArrangedSubview(view)
             view.removeFromSuperview()
@@ -193,18 +213,22 @@ extension ToolbarView {
         let allColors = basePalette + customPalette
         for (index, color) in allColors.enumerated() {
             let button = ToolbarColorSwatchButton(color: color)
-            button.frame = CGRect(x: 0, y: 0, width: 24, height: 24)
+            button.frame = CGRect(x: 0, y: 0, width: 25, height: 26)
             button.tag = index
             button.target = self
             button.action = #selector(colorButtonClicked(_:))
             button.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                button.widthAnchor.constraint(equalToConstant: 24),
-                button.heightAnchor.constraint(equalToConstant: 24)
-            ])
+            button.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .horizontal)
+            button.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .vertical)
+            let swatchWidth = button.widthAnchor.constraint(equalToConstant: 25)
+            swatchWidth.priority = ToolbarLayoutMetrics.compressiblePriority
+            let swatchHeight = button.heightAnchor.constraint(equalToConstant: 26)
+            swatchHeight.priority = ToolbarLayoutMetrics.compressiblePriority
+            NSLayoutConstraint.activate([swatchWidth, swatchHeight])
             colorButtons.append((color, button))
             paletteStack.addArrangedSubview(button)
         }
+        if let customSlot { paletteStack.addArrangedSubview(customSlot) }
         invalidateIntrinsicContentSize()
         onPreferredSizeDidChange?()
     }
@@ -221,6 +245,7 @@ extension ToolbarView {
             control.setImage(images[index], forSegment: index)
             control.setWidth(segmentWidth, forSegment: index)
         }
+        (control as? ToolbarOptionSegmentedControl)?.refreshLayout()
     }
 
     func updateControlStates() {
@@ -253,6 +278,7 @@ extension ToolbarView {
         optionsContainer.isHidden = !showOptions
         paletteStack.isHidden = !styleTool.usesColor
         customColorButton.isHidden = !styleTool.usesColor
+        paletteSeparator.isHidden = !styleTool.usesColor
         widthSegment.isHidden = !styleTool.usesLineWidth
         lineStyleSegment.isHidden = !styleTool.usesLineStyle || (styleTool.usesFillMode && isShapeFilled)
         arrowStyleSegment.isHidden = !styleTool.usesArrowStyle
@@ -264,6 +290,7 @@ extension ToolbarView {
         magnifierFactorSegment.isHidden = !styleTool.usesMagnifierStyle
         magnifierConnectorButton.isHidden = !styleTool.usesMagnifierStyle
         opacityLabel.isHidden = !styleTool.usesOpacity
+        resetSeparator.isHidden = !showOptions
         resetStyleButton.isHidden = !showOptions
     }
 
@@ -294,58 +321,12 @@ extension ToolbarView {
 
     func setToggleHighlight(_ button: NSButton, active: Bool) {
         button.layer?.backgroundColor = active
-            ? NSColor.controlAccentColor.withAlphaComponent(0.9).cgColor
-            : NSColor.clear.cgColor
+            ? NSColor(white: 1, alpha: 0.16).cgColor
+            : NSColor(white: 1, alpha: 0.055).cgColor
     }
 }
 
 extension ToolbarView {
-    func configureCapsuleContainer(_ container: NSView, cornerRadius: CGFloat) {
-        container.wantsLayer = true
-        container.layer?.cornerRadius = cornerRadius
-        container.layer?.backgroundColor = NSColor(white: 0.11, alpha: 0.88).cgColor
-        container.layer?.borderWidth = 1
-        container.layer?.borderColor = NSColor(white: 1, alpha: 0.14).cgColor
-        container.layer?.shadowColor = NSColor.black.cgColor
-        container.layer?.shadowOpacity = 0.32
-        container.layer?.shadowRadius = 16
-        container.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        container.layer?.masksToBounds = false
-
-        let blurView = NSVisualEffectView()
-        blurView.material = .hudWindow
-        blurView.blendingMode = .behindWindow
-        blurView.state = .active
-        blurView.wantsLayer = true
-        blurView.layer?.cornerRadius = cornerRadius
-        blurView.layer?.masksToBounds = true
-        let tintView = NSView()
-        tintView.wantsLayer = true
-        tintView.layer?.backgroundColor = NSColor(white: 0.04, alpha: 0.55).cgColor
-        tintView.layer?.cornerRadius = cornerRadius
-        for subview in [blurView, tintView] {
-            subview.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(subview)
-            NSLayoutConstraint.activate([
-                subview.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                subview.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                subview.topAnchor.constraint(equalTo: container.topAnchor),
-                subview.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-            ])
-        }
-    }
-
-    func pinStack(_ stack: NSStackView, to container: NSView, insets: NSEdgeInsets) {
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: insets.left),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -insets.right),
-            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: insets.top),
-            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -insets.bottom)
-        ])
-    }
-
     func loadCustomPalette() {
         let saved = UserDefaults.standard.stringArray(forKey: Self.customPaletteDefaultsKey) ?? []
         customPalette = saved.compactMap { ColorConversion.parseHex($0)?.color }.prefix(maxCustomColors).map(\.self)
@@ -366,14 +347,18 @@ extension ToolbarView {
         button.layer?.cornerRadius = 6
         button.title = title
         button.font = .systemFont(ofSize: 11, weight: .medium)
-        button.contentTintColor = .white
+        button.contentTintColor = NSColor(white: 1, alpha: 0.86)
+        button.layer?.backgroundColor = NSColor(white: 1, alpha: 0.055).cgColor
         button.toolTip = tooltip
         button.setAccessibilityLabel(tooltip)
         button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(equalToConstant: 24),
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34)
-        ])
+        button.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .horizontal)
+        button.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .vertical)
+        let buttonHeight = button.heightAnchor.constraint(equalToConstant: 26)
+        buttonHeight.priority = ToolbarLayoutMetrics.compressiblePriority
+        let buttonWidth = button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        buttonWidth.priority = ToolbarLayoutMetrics.compressiblePriority
+        NSLayoutConstraint.activate([buttonHeight, buttonWidth])
     }
 
     static func preferredFrame(
@@ -389,7 +374,8 @@ extension ToolbarView {
             in: bounds,
             gap: spacing,
             margin: margin,
-            alignment: .end
+            alignment: .end,
+            clampsSize: true
         )
     }
 }

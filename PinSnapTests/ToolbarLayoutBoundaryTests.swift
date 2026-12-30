@@ -6,23 +6,28 @@ import Testing
 struct ToolbarLayoutBoundaryTests {
     @Test("Toolbar hit testing and SelectionView guards exclude transparent gaps between capsules")
     func transparentGapIsNotInteractiveToolbar() throws {
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 900, height: 500))
         let toolbar = ToolbarView(frame: .zero)
         toolbar.selectedTool = .arrow
         toolbar.frame.size = toolbar.fittingSize
+        host.addSubview(toolbar)
+        toolbar.frame.origin = CGPoint(x: 173, y: 91)
         toolbar.layoutSubtreeIfNeeded()
 
         let optionsRect = toolbar.convert(toolbar.optionsContainer.bounds, from: toolbar.optionsContainer)
         let mainRect = toolbar.convert(toolbar.mainBarContainer.bounds, from: toolbar.mainBarContainer)
         #expect(optionsRect.minY > mainRect.maxY)
-        let gapPoint = NSPoint(x: mainRect.midX, y: (optionsRect.minY + mainRect.maxY) / 2)
-        let mainPoint = NSPoint(x: mainRect.midX, y: mainRect.midY)
-        #expect(!toolbar.containsToolbarPoint(gapPoint))
-        #expect(toolbar.containsToolbarPoint(mainPoint))
-        #expect(toolbar.hitTest(gapPoint) == nil)
-        #expect(toolbar.hitTest(mainPoint) != nil)
+        let gapLocal = NSPoint(x: mainRect.midX, y: (optionsRect.minY + mainRect.maxY) / 2)
+        let mainLocal = NSPoint(x: mainRect.midX, y: mainRect.midY)
+        let gapInHost = toolbar.convert(gapLocal, to: host)
+        let mainInHost = toolbar.convert(mainLocal, to: host)
+        #expect(!toolbar.containsToolbarPoint(gapLocal))
+        #expect(toolbar.containsToolbarPoint(mainLocal))
+        #expect(host.hitTest(gapInHost).flatMap { ToolbarTestSupport.isDescendant($0, of: toolbar) } == false)
+        #expect(host.hitTest(mainInHost).flatMap { ToolbarTestSupport.isDescendant($0, of: toolbar) } == true)
 
         let view = try SelectionView(
-            image: makeImage(width: 1200, height: 800),
+            image: ToolbarTestSupport.makeImage(width: 1200, height: 800),
             screenSize: CGSize(width: 1200, height: 800),
             magnifierEnabled: false
         )
@@ -30,8 +35,8 @@ struct ToolbarLayoutBoundaryTests {
         view.layoutToolbar()
         #expect(!view.toolbarView.isHidden)
         let origin = view.toolbarView.frame.origin
-        #expect(!view.isPointOverToolbar(CGPoint(x: origin.x + gapPoint.x, y: origin.y + gapPoint.y)))
-        #expect(view.isPointOverToolbar(CGPoint(x: origin.x + mainPoint.x, y: origin.y + mainPoint.y)))
+        #expect(!view.isPointOverToolbar(CGPoint(x: origin.x + gapLocal.x, y: origin.y + gapLocal.y)))
+        #expect(view.isPointOverToolbar(CGPoint(x: origin.x + mainLocal.x, y: origin.y + mainLocal.y)))
     }
 
     @Test("Tooltip placement avoids the whole two-capsule toolbar and flips near screen edges")
@@ -104,7 +109,7 @@ struct ToolbarLayoutBoundaryTests {
 
     @Test("Custom palette size changes notify capture and pin hosts and clear on cleanup")
     func customPaletteResizeNotifiesHosts() throws {
-        let image = try makeImage(width: 1200, height: 800)
+        let image = try ToolbarTestSupport.makeImage(width: 1200, height: 800)
         let view = SelectionView(image: image, screenSize: CGSize(width: 1200, height: 800), magnifierEnabled: false)
         view.selectionRect = CGRect(x: 100, y: 100, width: 500, height: 300)
         view.layoutToolbar()
@@ -157,6 +162,29 @@ struct ToolbarLayoutBoundaryTests {
         }
     }
 
+    @Test("V2 layout specs use fixed icon slots, three main separators, and visible custom color artwork")
+    func v2VisualGeometrySpecsHold() {
+        let toolbar = ToolbarView(frame: .zero, mode: .capture)
+        toolbar.selectedTool = .arrow
+        toolbar.frame.size = toolbar.fittingSize
+        toolbar.layoutSubtreeIfNeeded()
+        #expect(toolbar.directToolButtons[.arrow]?.preferredButtonSize == CGSize(width: 32, height: 30))
+        #expect(toolbar.groupToolButtons[.shape]?.preferredButtonSize == CGSize(width: 34, height: 30))
+        #expect(toolbar.confirmButton.frame.size == CGSize(width: 32, height: 30))
+        #expect(toolbar.stackView.arrangedSubviews.compactMap { $0 as? ToolbarButtonSlotView }.count >= 14)
+        #expect(toolbar.customColorButton.image != nil)
+        #expect(toolbar.customColorButton.superview?.superview === toolbar.paletteStack)
+        #expect(toolbar.stackView.arrangedSubviews.filter { $0.frame.width == 1 }.count == 3)
+        #expect(toolbar.paletteSeparator.isHidden == false)
+        #expect(toolbar.resetSeparator.isHidden == false)
+        for tool in AnnotationTool.allCases {
+            toolbar.selectedTool = tool
+            toolbar.frame.size = toolbar.fittingSize
+            toolbar.layoutSubtreeIfNeeded()
+            #expect(toolbar.mainBarContainer.frame.size == CGSize(width: 624, height: 40))
+        }
+    }
+
     private static let customColors = [
         SRGBColor(red: 0.11, green: 0.22, blue: 0.33),
         SRGBColor(red: 0.21, green: 0.32, blue: 0.43),
@@ -164,20 +192,4 @@ struct ToolbarLayoutBoundaryTests {
         SRGBColor(red: 0.41, green: 0.52, blue: 0.63),
         SRGBColor(red: 0.51, green: 0.62, blue: 0.73)
     ]
-
-    private func makeImage(width: Int, height: Int) throws -> CGImage {
-        var pixels = [UInt8](repeating: 180, count: width * height * 4)
-        guard let context = CGContext(
-            data: &pixels,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ), let image = context.makeImage() else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        return image
-    }
 }

@@ -68,7 +68,7 @@ enum ToolbarIconLibrary {
 
     private static func segmentImage(lineWidth: CGFloat, dashPattern: [CGFloat]?) -> NSImage? {
         let image = NSImage(size: NSSize(width: 20, height: 14), flipped: false) { _ in
-            NSColor.black.setStroke()
+            NSColor.white.setStroke()
             let path = NSBezierPath()
             path.lineWidth = lineWidth
             path.lineCapStyle = .round
@@ -80,7 +80,7 @@ enum ToolbarIconLibrary {
             path.stroke()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = false
         return image
     }
 
@@ -89,7 +89,7 @@ enum ToolbarIconLibrary {
             return makeRoundedRectangleImage(accessibilityDescription: accessibilityDescription)
         }
         if tool == .text {
-            return makeTextImage(accessibilityDescription: accessibilityDescription)
+            return makePreviewTextImage(accessibilityDescription: accessibilityDescription)
         }
         return symbolImage(symbolName(for: tool), accessibilityDescription: accessibilityDescription)
     }
@@ -141,28 +141,6 @@ enum ToolbarIconLibrary {
             return L10n.tr("toolbar.group.extras")
         }
         return "\(tooltip(for: activeTool)) · \(L10n.tr("toolbar.group.hint"))"
-    }
-
-    /// Locale-independent Latin "A" glyph (SF Symbols textformat variants localize to CJK characters).
-    private static func makeTextImage(accessibilityDescription: String?) -> NSImage {
-        let size = NSSize(width: 16, height: 16)
-        let image = NSImage(size: size, flipped: false) { _ in
-            NSColor.black.setStroke()
-            let path = NSBezierPath()
-            path.lineWidth = 1.45
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            path.move(to: NSPoint(x: 3, y: 2.8))
-            path.line(to: NSPoint(x: 8, y: 13.2))
-            path.line(to: NSPoint(x: 13, y: 2.8))
-            path.move(to: NSPoint(x: 5.2, y: 6.6))
-            path.line(to: NSPoint(x: 10.8, y: 6.6))
-            path.stroke()
-            return true
-        }
-        image.isTemplate = true
-        image.accessibilityDescription = accessibilityDescription
-        return image
     }
 
     /// Four-sided symmetric rounded rectangle template image (SF Symbols only provides top-rounded rectangles).

@@ -35,8 +35,11 @@ final class ToolbarIconButton: NSButton {
         }
     }
 
-    /// Paired with explicit width/height constraints by ToolbarView; overrides NSButton's 34pt minimum fitting size.
-    var preferredButtonSize = CGSize(width: 30, height: 30)
+    var preferredButtonSize = CGSize(width: 32, height: 30)
+
+    override var isHidden: Bool {
+        didSet { (superview as? ToolbarButtonSlotView)?.isHidden = isHidden }
+    }
 
     override var fittingSize: NSSize {
         preferredButtonSize
@@ -133,13 +136,13 @@ final class ToolbarIconButton: NSButton {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
-        // NSButton is flipped (y = 0 at top); bottom-right coordinates use larger y values.
+        // NSButton is flipped (y = 0 at top); keep the chevron inset from the bottom-right edge.
         let chevronPath = CGMutablePath()
         let right = bounds.width - 3
-        let bottom = bounds.height - 3
-        chevronPath.move(to: CGPoint(x: right - 6, y: bottom - 4.2))
-        chevronPath.addLine(to: CGPoint(x: right - 3, y: bottom - 1.6))
-        chevronPath.addLine(to: CGPoint(x: right, y: bottom - 4.2))
+        let bottom = bounds.height - 5
+        chevronPath.move(to: CGPoint(x: right - 7, y: bottom - 4))
+        chevronPath.addLine(to: CGPoint(x: right - 3.5, y: bottom))
+        chevronPath.addLine(to: CGPoint(x: right, y: bottom - 4))
         dropdownLayer.path = chevronPath
 
         statusDotLayer.frame = CGRect(x: bounds.width - 7, y: 2, width: 5, height: 5)
@@ -189,7 +192,11 @@ final class ToolbarIconButton: NSButton {
     }
 
     func isDropdownCornerHit(at point: CGPoint) -> Bool {
-        showsDropdownIndicator && point.x >= bounds.width - 9 && point.y >= bounds.height - 9
+        showsDropdownIndicator
+            && point.x >= bounds.width - 13
+            && point.x <= bounds.width
+            && point.y >= bounds.height - 13
+            && point.y <= bounds.height
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -318,19 +325,6 @@ final class ToolbarIconButton: NSButton {
     }
 }
 
-/// NSStackView's internal button fitting overrides explicit 30pt heights during layout; re-apply slot size after super.
-final class ToolbarIconStackView: NSStackView {
-    override func layout() {
-        super.layout()
-        for case let button as ToolbarIconButton in arrangedSubviews {
-            let size = button.preferredButtonSize
-            let origin = NSPoint(x: button.frame.midX - size.width / 2, y: (bounds.height - size.height) / 2)
-            let target = NSRect(origin: origin, size: size)
-            if button.frame != target { button.frame = target }
-        }
-    }
-}
-
 final class ToolbarColorSwatchButton: NSButton {
     private let colorLayer = CALayer()
     private let ringLayer = CALayer()
@@ -342,15 +336,13 @@ final class ToolbarColorSwatchButton: NSButton {
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
 
-        colorLayer.cornerRadius = 8
+        colorLayer.cornerRadius = 9
         colorLayer.backgroundColor = color.cgColor
         colorLayer.borderWidth = 1
-        colorLayer.borderColor = NSColor(white: 1, alpha: 0.24).cgColor
+        colorLayer.borderColor = NSColor(white: 1, alpha: 0.22).cgColor
         layer?.addSublayer(colorLayer)
 
-        ringLayer.cornerRadius = 11
         ringLayer.backgroundColor = NSColor.clear.cgColor
-        ringLayer.borderWidth = 1.8
         ringLayer.borderColor = NSColor.white.cgColor
         ringLayer.isHidden = true
         layer?.addSublayer(ringLayer)
@@ -365,8 +357,23 @@ final class ToolbarColorSwatchButton: NSButton {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        ringLayer.frame = bounds.insetBy(dx: 1, dy: 1)
-        colorLayer.frame = bounds.insetBy(dx: 4, dy: 4)
+        let ringSide = min(25, min(bounds.width, bounds.height))
+        let colorSide = ringSide * 18 / 25
+        ringLayer.cornerRadius = ringSide / 2
+        ringLayer.borderWidth = min(1.8, ringSide * 1.8 / 25)
+        ringLayer.frame = CGRect(
+            x: bounds.midX - ringSide / 2,
+            y: bounds.midY - ringSide / 2,
+            width: ringSide,
+            height: ringSide
+        )
+        colorLayer.cornerRadius = colorSide / 2
+        colorLayer.frame = CGRect(
+            x: bounds.midX - colorSide / 2,
+            y: bounds.midY - colorSide / 2,
+            width: colorSide,
+            height: colorSide
+        )
         CATransaction.commit()
     }
 

@@ -126,7 +126,10 @@ struct ToolbarUXTests {
     func compactToolbarWidth() {
         let captureToolbar = ToolbarView(frame: .zero, mode: .capture)
         captureToolbar.selectedTool = .select
-        #expect(captureToolbar.fittingSize.width < 600)
+        #expect(
+            captureToolbar.fittingSize.width < 660,
+            "fit=\(captureToolbar.fittingSize) stack=\(captureToolbar.stackView.fittingSize)"
+        )
         #expect(captureToolbar.fittingSize.height < 50)
 
         let pinToolbar = ToolbarView(frame: .zero, mode: .pinAnnotation)
@@ -241,7 +244,7 @@ struct ToolbarUXTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
-        let toolbar = ToolbarView(frame: CGRect(x: 10, y: 10, width: 600, height: 44), mode: .capture)
+        let toolbar = ToolbarView(frame: CGRect(x: 10, y: 10, width: 680, height: 60), mode: .capture)
         let otherView = NSView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
         window.contentView?.addSubview(toolbar)
         window.contentView?.addSubview(otherView)
