@@ -28,6 +28,7 @@ python3 - <<'PY'
 from pathlib import Path
 import plistlib
 import re
+import subprocess
 import sys
 
 root = Path.cwd()
@@ -54,6 +55,14 @@ if '    PINSNAP_RELEASE_CHANNEL: "NO"' not in project_yml:
     errors.append('project.yml: base must keep PINSNAP_RELEASE_CHANNEL="NO" (Debug manual checks)')
 if '      PINSNAP_RELEASE_CHANNEL: "YES"' not in project_yml:
     errors.append('project.yml: Release must set PINSNAP_RELEASE_CHANNEL="YES"')
+if re.search(r'(?m)^\s*packages\s*:', project_yml):
+    errors.append('project.yml: runtime package dependencies are not allowed without explicit approval')
+
+for dependency_name in ('Package.resolved', 'Package.swift'):
+    for path in root.rglob(dependency_name):
+        if any(part in ignored_dirs for part in path.parts):
+            continue
+        errors.append(f'{path.relative_to(root)}: unexpected Swift package dependency file')
 
 with open(root / 'PinSnap/Info.plist', 'rb') as info_file:
     info_plist = plistlib.load(info_file)
@@ -65,10 +74,112 @@ expected_info_values = {
 for key, expected in expected_info_values.items():
     if info_plist.get(key) != expected:
         errors.append(f'PinSnap/Info.plist: {key} must be bound to {expected}')
+if 'NSAllowsArbitraryLoads' in info_plist:
+    errors.append('PinSnap/Info.plist: NSAllowsArbitraryLoads is forbidden')
+if 'NSBonjourServices' in info_plist:
+    errors.append('PinSnap/Info.plist: NSBonjourServices is forbidden')
+if 'NSAppTransportSecurity' in info_plist:
+    errors.append('PinSnap/Info.plist: NSAppTransportSecurity exceptions are forbidden')
+
+with open(root / 'PinSnap/PinSnap.entitlements', 'rb') as entitlements_file:
+    entitlements = plistlib.load(entitlements_file)
+expected_entitlements = {
+    'com.apple.security.app-sandbox': True,
+    'com.apple.security.files.bookmarks.app-scope': True,
+    'com.apple.security.files.user-selected.read-write': True,
+    'com.apple.security.network.client': True,
+    'com.apple.security.network.server': True,
+}
+if entitlements != expected_entitlements:
+    errors.append('PinSnap/PinSnap.entitlements: must match the reviewed least-privilege set')
 
 release_workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
 if 'github.run_number' in release_workflow:
     errors.append('release.yml: build number must come from project.yml CURRENT_PROJECT_VERSION, not drift to run_number')
+
+concurrency_baseline = {
+    'PinSnap/Capture/MmapBuffer.swift': 1,
+    'PinSnap/Capture/PollingScrollFrameSource.swift': 1,
+    'PinSnap/Capture/ScrollCaptureTypes.swift': 2,
+    'PinSnap/Capture/ScrollFrameSource.swift': 1,
+    'PinSnap/Recording/RecordingCoordinator+Lifecycle.swift': 1,
+    'PinSnap/Recording/ScreenRecordingSource.swift': 1,
+    'PinSnap/Recording/VideoAssetWriter.swift': 3,
+    'PinSnap/Update/BoundedPackageDownloader.swift': 1,
+    'PinSnap/Update/UpdateToolRunner.swift': 1,
+}
+concurrency_pattern = re.compile(r'@unchecked\s+Sendable|nonisolated\(unsafe\)')
+for path in sorted((root / 'PinSnap').rglob('*.swift')):
+    count = len(concurrency_pattern.findall(path.read_text(encoding='utf-8')))
+    allowed = concurrency_baseline.get(str(path.relative_to(root)), 0)
+    if count > allowed:
+        errors.append(
+            f'{path.relative_to(root)}: concurrency bypass count {count} exceeds reviewed baseline {allowed}'
+        )
+
+mcp_dir = root / 'PinSnap/MCP'
+mcp_forbidden = (
+    'NSPasteboard',
+    'CaptureHistoryStore',
+    'SCScreenshotManager',
+    'CGRequestScreenCaptureAccess',
+    'requestAccess()',
+    'URLSession',
+    'Process.executableURL',
+    '0.0.0.0',
+    'NWListener.Service',
+    'Access-Control-Allow-',
+    'NSBonjourServices',
+)
+for path in sorted(mcp_dir.rglob('*.swift')):
+    content = path.read_text(encoding='utf-8')
+    for token in mcp_forbidden:
+        if token in content:
+            errors.append(f'{path.relative_to(root)}: forbidden MCP token: {token}')
+transport = mcp_dir / 'MCPTCPTransport.swift'
+if not transport.exists():
+    errors.append('PinSnap/MCP/MCPTCPTransport.swift: missing loopback transport')
+elif 'host: NWEndpoint.Host("127.0.0.1")' not in transport.read_text(encoding='utf-8'):
+    errors.append('PinSnap/MCP/MCPTCPTransport.swift: listener must bind to 127.0.0.1')
+
+real_clipboard_pattern = re.compile(
+    r'NSPasteboard\.general\b|NSPasteboard\(name:\s*\.general\)|NSPasteboard\.Name\.general\b'
+)
+for path in sorted((root / 'PinSnapTests').rglob('*.swift')):
+    if real_clipboard_pattern.search(path.read_text(encoding='utf-8')):
+        errors.append(f'{path.relative_to(root)}: tests must not access the real clipboard')
+
+tracked_output = b''
+if (root / '.git').exists():
+    try:
+        tracked_output = subprocess.run(
+            ['git', 'ls-files', '-z'], cwd=root, check=True, capture_output=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as error:
+        errors.append(f'git ls-files failed while checking tracked artifacts: {error}')
+forbidden_top_level_dirs = {'.build', 'DerivedData', 'build'}
+forbidden_suffixes = {
+    '.xcresult',
+    '.cer',
+    '.p12',
+    '.mobileprovision',
+    '.provisionprofile',
+    '.key',
+    '.pem',
+    '.p8',
+}
+
+def is_forbidden_tracked_path(path):
+    return (
+        (path.parts and path.parts[0] in forbidden_top_level_dirs)
+        or any(part.endswith('.xcodeproj') for part in path.parts)
+        or path.suffix in forbidden_suffixes
+        or (path.name.startswith('.env') and path.name != '.env.example')
+    )
+
+for tracked in tracked_output.decode('utf-8').split('\0'):
+    if tracked and is_forbidden_tracked_path(Path(tracked)):
+        errors.append(f'{tracked}: generated, build, certificate, or secret file must not be tracked')
 
 expected_tag = f'v{marketing_version}'
 for readme_name in ('README.md', 'README.zh-CN.md'):

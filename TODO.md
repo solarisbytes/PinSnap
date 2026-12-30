@@ -18,7 +18,7 @@ Open requirements, deferred enhancements, and pending real-device verification c
 
 ## 3. Screen Recording (Deferred Enhancements)
 
-- [ ] **Screen recording enhancements (M2–M3)** — M1 silent MP4 code baseline is implemented (`SCStream` + `AVAssetWriter` H.264, default 30 fps, `showsCursor` option default on, visible border + non-activating HUD with Stop/Cancel, dedicated recording region selector and menu-bar entries, unassigned-by-default `recordScreen` shortcut with `carbonID` 12, budgets/disk preflight/orphan `.partial` cleanup). See [`docs/screen-recording-prd.md`](docs/screen-recording-prd.md) for remaining M2 scope (system audio `capturesAudio`, pause/resume timeline & HUD, recording preferences Settings section for fps/cap/audio/budgets, post-save Reveal/Copy File actions) and M3 scope (microphone with separate `audio-input` entitlement + privacy string and `security-and-hardening` review, optional `pinsnap://record` URL that only opens selection UI with no path parameters, and completion preview HUD). Capped standalone MP4 → GIF post-export is already implemented from the menu bar (GIF only, 10 fps, bounded dimensions, explicit ≤15 s range), independent of M2/M3. Physical M1 verification items are tracked in §7.
+- [ ] **Screen recording enhancements (M2–M3)** — M1 silent MP4 code baseline is implemented (`SCStream` + `AVAssetWriter` H.264, default 30 fps, `showsCursor` option default on, visible border + non-activating HUD with Stop/Cancel, dedicated recording region selector and menu-bar entries, unassigned-by-default `recordScreen` shortcut with `carbonID` 12, budgets/disk preflight/orphan `.partial` cleanup). See [`docs/screen-recording-prd.md`](docs/screen-recording-prd.md) for remaining M2 scope (system audio `capturesAudio`, pause/resume timeline & HUD, recording preferences Settings section for fps/cap/audio/budgets, post-save Reveal/Copy File actions) and M3 scope (microphone with separate `audio-input` entitlement + privacy string and a security review, optional `pinsnap://record` URL that only opens selection UI with no path parameters, and completion preview HUD). Capped standalone MP4 → GIF post-export is already implemented from the menu bar (GIF only, 10 fps, bounded dimensions, explicit ≤15 s range), independent of M2/M3. Physical M1 verification items are tracked in §7.
 
 ## 4. Pin Management
 
@@ -82,5 +82,5 @@ Items below cannot be proven by headless unit tests and still require physical-m
 ## Implementation Guardrails
 
 - Separate pure computation logic from AppKit/system services; add deterministic unit tests (no real permission dialogs, no user clipboard pollution, no fixed `sleep` waits).
-- Keep least privilege for entitlements, sandbox, clipboard, file access, and IPC; review boundary changes with the `security-and-hardening` project skill.
+- Keep least privilege for entitlements, sandbox, clipboard, file access, and IPC; review boundary changes with a security review.
 - Keep App Sandbox and Screen-Recording-only capture boundaries unchanged unless a separate product decision explicitly abandons them.

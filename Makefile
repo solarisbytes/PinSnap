@@ -1,4 +1,4 @@
-.PHONY: help bootstrap generate format fix lint check lint-ci build run dev install uninstall analyze test release verify hooks
+.PHONY: help bootstrap generate format fix lint check lint-ci build run dev install uninstall analyze test release verify verify-fast hooks
 
 INSTALL_DIR ?= /Applications
 
@@ -54,6 +54,9 @@ release: ## Build local Release version (use Scripts/package-release.sh for offi
 
 verify: ## Run full pre-commit verification
 	./Scripts/verify.sh
+
+verify-fast: ## Run fail-fast static checks, build/typecheck, and core tests
+	./Scripts/verify.sh --fast
 
 hooks: ## Enable the optional pre-commit hook for this repository
 	./Scripts/setup-hooks.sh

@@ -187,7 +187,7 @@ PinSnap/Recording/
 - **Least privilege entitlements**:
   - Phase 1 & Phase 2 add **zero** new entitlements (system audio via `SCStream` needs no microphone entitlement).
   - Phase 3 microphone adds **only** `com.apple.security.device.audio-input` and `NSMicrophoneUsageDescription` (string explaining mic is used only while recording with microphone enabled), requested lazily via `AVCaptureDevice.requestAccess(for: .audio)` **only** after the user selects microphone audio and starts recording — never at launch or for silent/system-audio modes.
-  - Any entitlement/privacy change must run the project's [`security-and-hardening`](../.agents/skills/security-and-hardening/SKILL.md) review and update README privacy notes in sync.
+  - Any entitlement/privacy change must run a security review and update README privacy notes in sync.
 - **Visible recording indicator**: recording is never silent/covert — persistent HUD timer + border + menu bar "Stop Recording" state are mandatory and cannot be disabled by preferences. (`sharingType = .none` prevents self-capture but does not hide the HUD from the local user.)
 - **Logging (`OSLog.Logger`)**: log session state transitions, output pixel dimensions, fps setting, drop counts, duration, file size, and OSStatus/error codes. **Never** log screen image contents, audio buffers, full filenames containing sensitive user text (log filenames with `%{private}`), or clipboard contents.
 - **Performance targets**:
@@ -223,7 +223,7 @@ PinSnap/Recording/
 
 ### Milestone 3 (M3 — Microphone, Advanced Export, and Optional Extras)
 
-- Microphone audio source (or mic + system mix as a separately audited sub-feature): new entitlement + `NSMicrophoneUsageDescription`, `AVCaptureSession` audio capture, lazy TCC request, denial fallback UX, and `security-and-hardening` review.
+- Microphone audio source (or mic + system mix as a separately audited sub-feature): new entitlement + `NSMicrophoneUsageDescription`, `AVCaptureSession` audio capture, lazy TCC request, denial fallback UX, and a security review.
 - Optional `pinsnap://record` URL command (opens selection only) and completion preview HUD (thumbnail/first frame + duration + size + Reveal/Copy/Delete, modeled after scroll capture preview patterns).
 - GIF post-export is implemented independently as a capped MP4 → GIF pipeline (`AVAssetReader` + `ImageIO` `CGImageDestination`) rather than as part of M3 microphone/preview work.
 
