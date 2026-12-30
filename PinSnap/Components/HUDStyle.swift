@@ -64,6 +64,42 @@ enum HUDStyle {
         path.stroke()
     }
 
+    static func applyShadow(
+        to layer: CALayer?,
+        opacity: Float,
+        radius: CGFloat,
+        offsetY: CGFloat
+    ) {
+        layer?.shadowColor = shadowColor
+        layer?.shadowOpacity = opacity
+        layer?.shadowRadius = radius
+        layer?.shadowOffset = CGSize(width: 0, height: offsetY)
+    }
+
+    static func configureHUDChipButtonChrome(
+        _ button: NSButton,
+        background: NSColor,
+        minWidth: CGFloat,
+        height: CGFloat = 26,
+        constraintPriority: NSLayoutConstraint.Priority? = nil
+    ) {
+        button.bezelStyle = .regularSquare
+        button.isBordered = false
+        button.wantsLayer = true
+        button.layer?.cornerRadius = Radius.small
+        button.layer?.backgroundColor = background.cgColor
+        button.translatesAutoresizingMaskIntoConstraints = false
+        let heightConstraint = button.heightAnchor.constraint(equalToConstant: height)
+        let widthConstraint = button.widthAnchor.constraint(greaterThanOrEqualToConstant: minWidth)
+        if let constraintPriority {
+            heightConstraint.priority = constraintPriority
+            widthConstraint.priority = constraintPriority
+            button.setContentCompressionResistancePriority(constraintPriority, for: .horizontal)
+            button.setContentCompressionResistancePriority(constraintPriority, for: .vertical)
+        }
+        NSLayoutConstraint.activate([heightConstraint, widthConstraint])
+    }
+
     static func drawCheckerboard(in rect: CGRect, context: CGContext, cell: CGFloat = 10) {
         let light = NSColor(white: 0.94, alpha: 1).cgColor
         let dark = NSColor(white: 0.80, alpha: 1).cgColor

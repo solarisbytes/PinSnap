@@ -7,11 +7,13 @@ enum UIComponentFactory {
         _ text: String,
         fontSize: CGFloat = 12,
         weight: NSFont.Weight = .medium,
-        color: NSColor = .labelColor
+        color: NSColor = .labelColor,
+        alignment: NSTextAlignment = .natural
     ) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: fontSize, weight: weight)
         label.textColor = color
+        label.alignment = alignment
         return label
     }
 
@@ -19,12 +21,33 @@ enum UIComponentFactory {
         _ text: String,
         fontSize: CGFloat = 11,
         color: NSColor = .secondaryLabelColor,
-        wrapping: Bool = true
+        wrapping: Bool = true,
+        alignment: NSTextAlignment = .natural
     ) -> NSTextField {
         let label = wrapping ? NSTextField(wrappingLabelWithString: text) : NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: fontSize)
         label.textColor = color
+        label.alignment = alignment
         return label
+    }
+
+    static func styleRoundedButton(
+        _ button: NSButton,
+        controlSize: NSControl.ControlSize? = nil,
+        font: NSFont? = nil,
+        tooltip: String? = nil
+    ) {
+        button.bezelStyle = .rounded
+        if let controlSize {
+            button.controlSize = controlSize
+        }
+        if let font {
+            button.font = font
+        }
+        if let tooltip {
+            button.toolTip = tooltip
+            button.setAccessibilityLabel(tooltip)
+        }
     }
 
     static func roundedSmallButton(
@@ -34,10 +57,21 @@ enum UIComponentFactory {
         tag: Int = 0
     ) -> NSButton {
         let button = NSButton(title: title, target: target, action: action)
-        button.bezelStyle = .rounded
-        button.controlSize = .small
+        styleRoundedButton(button, controlSize: .small)
         button.tag = tag
         return button
+    }
+
+    static func row(
+        _ views: [NSView],
+        spacing: CGFloat = 8,
+        alignment: NSLayoutConstraint.Attribute = .centerY
+    ) -> NSStackView {
+        let row = NSStackView(views: views)
+        row.orientation = .horizontal
+        row.alignment = alignment
+        row.spacing = spacing
+        return row
     }
 
     /// Vertical 1pt separator line suitable as a row item inside a horizontal NSStackView.
@@ -69,14 +103,12 @@ enum UIComponentFactory {
         labelFontSize: CGFloat = 12,
         labelWeight: NSFont.Weight = .regular,
         labelColor: NSColor = .labelColor,
-        spacing: CGFloat = 8
+        spacing: CGFloat = 8,
+        spacer: Bool = true
     ) -> NSStackView {
         let label = label(title, fontSize: labelFontSize, weight: labelWeight, color: labelColor)
-        let row = NSStackView(views: [label, NSView(), control])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = spacing
-        return row
+        let views: [NSView] = spacer ? [label, NSView(), control] : [label, control]
+        return row(views, spacing: spacing)
     }
 
     @discardableResult
@@ -85,9 +117,12 @@ enum UIComponentFactory {
         options: [(title: String, rawValue: String)],
         target: AnyObject?,
         action: Selector?,
-        maxWidth: CGFloat? = nil
+        maxWidth: CGFloat? = nil,
+        controlSize: NSControl.ControlSize? = .small
     ) -> NSPopUpButton {
-        popup.controlSize = .small
+        if let controlSize {
+            popup.controlSize = controlSize
+        }
         popup.target = target
         popup.action = action
         for option in options {
@@ -115,9 +150,10 @@ enum UIComponentFactory {
         state: NSControl.StateValue = .off,
         tag: Int = 0,
         target: AnyObject? = nil,
-        action: Selector? = nil
+        action: Selector? = nil,
+        keyEquivalent: String = ""
     ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
         item.target = target
         item.tag = tag
         item.image = image ?? symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }

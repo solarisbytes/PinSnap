@@ -7,7 +7,7 @@ final class SettingsGeneralTabView: NSView {
         target: nil,
         action: nil
     )
-    private let launchStatusLabel = NSTextField(wrappingLabelWithString: "")
+    private let launchStatusLabel = UIComponentFactory.noteLabel("", fontSize: 11, color: .secondaryLabelColor)
     private let openLoginItemsButton = NSButton(
         title: L10n.tr("settings.general.openLoginItems"),
         target: nil,
@@ -40,14 +40,14 @@ final class SettingsGeneralTabView: NSView {
         action: nil
     )
     private let mcpPortField = NSTextField(string: "\(MCPPreferences.defaultPort)")
-    private let mcpPortErrorLabel = NSTextField(wrappingLabelWithString: "")
-    private let mcpStatusLabel = NSTextField(wrappingLabelWithString: "")
+    private let mcpPortErrorLabel = UIComponentFactory.noteLabel("", fontSize: 11, color: .systemOrange)
+    private let mcpStatusLabel = UIComponentFactory.noteLabel("", fontSize: 11, color: .secondaryLabelColor)
     private let mcpRetryButton = NSButton(
         title: L10n.tr("settings.mcp.retry"),
         target: nil,
         action: nil
     )
-    private let mcpPermissionLabel = NSTextField(labelWithString: "")
+    private let mcpPermissionLabel = UIComponentFactory.label("", fontSize: 11, weight: .regular)
     private let mcpCopyButton = NSButton(
         title: L10n.tr("settings.mcp.copyConfig"),
         target: nil,
@@ -74,14 +74,15 @@ final class SettingsGeneralTabView: NSView {
 
     var appLanguage: AppLanguage {
         get {
-            let idx = languagePopUp.indexOfSelectedItem
-            let all = AppLanguage.allCases
-            return (idx >= 0 && idx < all.count) ? all[idx] : .system
+            let raw = languagePopUp.selectedItem?.representedObject as? String
+            return raw.flatMap(AppLanguage.init(rawValue:)) ?? .system
         }
         set {
-            if let idx = AppLanguage.allCases.firstIndex(of: newValue) {
-                languagePopUp.selectItem(at: idx)
-            }
+            UIComponentFactory.selectPopupItem(
+                languagePopUp,
+                rawValue: newValue.rawValue,
+                fallbackFirst: true
+            )
         }
     }
 
@@ -166,15 +167,10 @@ final class SettingsGeneralTabView: NSView {
         launchAtLoginCheckbox.action = #selector(launchAtLoginToggled(_:))
         stack.addArrangedSubview(launchAtLoginCheckbox)
 
-        launchStatusLabel.font = .systemFont(ofSize: 11)
-        openLoginItemsButton.bezelStyle = .rounded
-        openLoginItemsButton.controlSize = .small
+        UIComponentFactory.styleRoundedButton(openLoginItemsButton, controlSize: .small)
         openLoginItemsButton.target = self
         openLoginItemsButton.action = #selector(openLoginItemsClicked)
-        let statusRow = NSStackView(views: [launchStatusLabel, openLoginItemsButton])
-        statusRow.orientation = .horizontal
-        statusRow.spacing = 8
-        stack.addArrangedSubview(statusRow)
+        stack.addArrangedSubview(UIComponentFactory.row([launchStatusLabel, openLoginItemsButton]))
 
         SettingsFormSupport.addFullWidth(UIComponentFactory.horizontalBoxSeparator(), to: stack)
 
@@ -187,10 +183,17 @@ final class SettingsGeneralTabView: NSView {
 
         stack.addArrangedSubview(autoCheckUpdatesCheckbox)
 
-        for lang in AppLanguage.allCases {
-            languagePopUp.addItem(withTitle: lang.displayTitle)
-        }
-        stack.addArrangedSubview(SettingsFormSupport.popUpRow(L10n.tr("settings.language.label"), popUp: languagePopUp))
+        UIComponentFactory.configurePopup(
+            languagePopUp,
+            options: AppLanguage.allCases.map { ($0.displayTitle, $0.rawValue) },
+            target: nil,
+            action: nil,
+            controlSize: nil
+        )
+        stack.addArrangedSubview(SettingsFormSupport.popUpRow(
+            L10n.tr("settings.language.label"),
+            popUp: languagePopUp
+        ))
 
         buildMCPSection(in: stack)
     }
@@ -217,8 +220,6 @@ final class SettingsGeneralTabView: NSView {
             L10n.tr("settings.mcp.portLabel"),
             view: mcpPortField
         ))
-        mcpPortErrorLabel.font = .systemFont(ofSize: 11)
-        mcpPortErrorLabel.textColor = .systemOrange
         mcpPortErrorLabel.isHidden = true
         SettingsFormSupport.addFullWidth(mcpPortErrorLabel, to: content)
         buildMCPStatusAndButtons(in: content)
@@ -243,42 +244,27 @@ final class SettingsGeneralTabView: NSView {
     }
 
     private func buildMCPStatusAndButtons(in stack: NSStackView) {
-        mcpStatusLabel.font = .systemFont(ofSize: 11)
-        mcpStatusLabel.textColor = .secondaryLabelColor
-        mcpRetryButton.bezelStyle = .rounded
-        mcpRetryButton.controlSize = .small
+        UIComponentFactory.styleRoundedButton(mcpRetryButton, controlSize: .small)
         mcpRetryButton.target = self
         mcpRetryButton.action = #selector(mcpRetryClicked)
         mcpRetryButton.isHidden = true
-        let statusRow = NSStackView(views: [mcpStatusLabel, mcpRetryButton])
-        statusRow.orientation = .horizontal
-        statusRow.spacing = 8
-        stack.addArrangedSubview(statusRow)
+        stack.addArrangedSubview(UIComponentFactory.row([mcpStatusLabel, mcpRetryButton]))
 
         for button in [mcpCopyButton, mcpRotateButton] {
-            button.bezelStyle = .rounded
-            button.controlSize = .small
+            UIComponentFactory.styleRoundedButton(button, controlSize: .small)
         }
         mcpCopyButton.target = self
         mcpCopyButton.action = #selector(copyMCPClicked)
         mcpRotateButton.target = self
         mcpRotateButton.action = #selector(rotateMCPClicked)
-        let buttonRow = NSStackView(views: [mcpCopyButton, mcpRotateButton])
-        buttonRow.orientation = .horizontal
-        buttonRow.spacing = 8
-        stack.addArrangedSubview(buttonRow)
+        stack.addArrangedSubview(UIComponentFactory.row([mcpCopyButton, mcpRotateButton]))
         let tokenNote = UIComponentFactory.noteLabel(L10n.tr("settings.mcp.tokenNote"))
         SettingsFormSupport.addFullWidth(tokenNote, to: stack)
 
-        mcpPermissionLabel.font = .systemFont(ofSize: 11)
-        mcpPermissionButton.bezelStyle = .rounded
-        mcpPermissionButton.controlSize = .small
+        UIComponentFactory.styleRoundedButton(mcpPermissionButton, controlSize: .small)
         mcpPermissionButton.target = self
         mcpPermissionButton.action = #selector(mcpPermissionClicked)
-        let permissionRow = NSStackView(views: [mcpPermissionLabel, mcpPermissionButton])
-        permissionRow.orientation = .horizontal
-        permissionRow.spacing = 8
-        stack.addArrangedSubview(permissionRow)
+        stack.addArrangedSubview(UIComponentFactory.row([mcpPermissionLabel, mcpPermissionButton]))
         updateMCPStatus(text: L10n.tr("settings.mcp.statusOff"), screenRecordingGranted: false)
     }
 

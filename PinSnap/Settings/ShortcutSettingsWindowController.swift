@@ -43,7 +43,11 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     private let capturePinTabView = SettingsCapturePinTabView()
     let saveTabView: SettingsSaveTabView
     private let shortcutsTabView: SettingsShortcutsTabView
-    private let statusLabel = NSTextField(wrappingLabelWithString: "")
+    private let statusLabel = UIComponentFactory.noteLabel(
+        "",
+        fontSize: 11,
+        color: .systemOrange
+    )
 
     private var onApplySnapshot: ((AppSettingsSnapshot) -> Bool)?
     var onRecordingStateChanged: ((Bool) -> Void)?
@@ -80,14 +84,10 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         saveTabView = SettingsSaveTabView(savePreferencesStore: savePreferencesStore)
         shortcutsTabView = SettingsShortcutsTabView(shortcuts: snapshot.shortcuts)
 
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 540, height: 660),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
+        let window = UtilityWindowSupport.makeWindow(
+            title: L10n.tr("settings.window.title"),
+            size: CGSize(width: 540, height: 660)
         )
-        window.title = L10n.tr("settings.window.title")
-        window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
         rootViewController.view = NSView(frame: NSRect(x: 0, y: 0, width: 540, height: 660))
@@ -189,8 +189,6 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             self?.onRecordingStateChanged?(isRecording)
         }
 
-        statusLabel.font = .systemFont(ofSize: 11)
-        statusLabel.textColor = .systemOrange
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let buttonsRow = buildButtonsRow()
@@ -228,14 +226,14 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
             target: self,
             action: #selector(resetClicked(_:))
         )
-        resetButton.bezelStyle = .rounded
+        UIComponentFactory.styleRoundedButton(resetButton)
 
         let saveButton = NSButton(
             title: L10n.tr("settings.button.save"),
             target: self,
             action: #selector(saveClicked(_:))
         )
-        saveButton.bezelStyle = .rounded
+        UIComponentFactory.styleRoundedButton(saveButton)
         saveButton.keyEquivalent = "\r"
 
         let buttons = NSStackView(views: [resetButton, saveButton])

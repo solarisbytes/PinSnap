@@ -2,9 +2,12 @@ import AppKit
 
 extension CodeCardDockView {
     func makeLabeledControl(_ title: String, control: NSView) -> NSStackView {
-        let label = NSTextField(labelWithString: title)
-        label.font = HUDStyle.Font.caption
-        label.textColor = .secondaryLabelColor
+        let label = UIComponentFactory.label(
+            title,
+            fontSize: 11,
+            weight: .medium,
+            color: .secondaryLabelColor
+        )
         label.lineBreakMode = .byTruncatingTail
 
         let slot = NSView()
@@ -171,9 +174,7 @@ extension CodeCardDockView {
     }
 
     private func makeExportItem(_ title: String, _ action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
+        UIComponentFactory.menuItem(title: title, target: self, action: action)
     }
 }
 

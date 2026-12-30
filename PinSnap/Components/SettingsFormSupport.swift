@@ -88,9 +88,6 @@ enum SettingsFormSupport {
     }
 
     static func fieldRow(_ labelText: String, view: NSView) -> NSStackView {
-        let row = NSStackView(views: [UIComponentFactory.label(labelText), view])
-        row.orientation = .horizontal
-        row.spacing = 8
-        return row
+        UIComponentFactory.labeledRow(labelText, control: view, labelWeight: .medium, spacer: false)
     }
 }

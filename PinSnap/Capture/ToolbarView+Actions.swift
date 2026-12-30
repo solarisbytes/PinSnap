@@ -117,18 +117,15 @@ extension ToolbarView {
     }
 
     private func makeAspectRatioSubmenu() -> NSMenu {
-        let submenu = NSMenu()
-        submenu.autoenablesItems = false
+        let submenu = UIComponentFactory.autoMenu()
         for (index, ratio) in SelectionAspectRatio.allCases.enumerated() {
-            let item = NSMenuItem(
+            submenu.addItem(UIComponentFactory.menuItem(
                 title: ratio.displayTitle,
-                action: #selector(aspectRatioItemClicked(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.tag = index
-            item.state = (ratio == selectedAspectRatio) ? .on : .off
-            submenu.addItem(item)
+                state: (ratio == selectedAspectRatio) ? .on : .off,
+                tag: index,
+                target: self,
+                action: #selector(aspectRatioItemClicked(_:))
+            ))
         }
         return submenu
     }

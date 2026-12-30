@@ -51,11 +51,8 @@ final class SettingsCapturePinTabView: NSView {
 
     var whiteboardPreferences: WhiteboardPreferences {
         get {
-            let idx = whiteboardBgPopUp.indexOfSelectedItem
-            let presets = WhiteboardBackgroundPreset.allCases
-            let hex = (idx >= 0 && idx < presets.count)
-                ? presets[idx].rawValue
-                : WhiteboardPreferences.defaultBackgroundHex
+            let raw = whiteboardBgPopUp.selectedItem?.representedObject as? String
+            let hex = raw ?? WhiteboardPreferences.defaultBackgroundHex
             let width = Int(whiteboardWidthField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
             let height = Int(whiteboardHeightField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
             return WhiteboardPreferences.normalized(backgroundColorHex: hex, width: width, height: height)
@@ -66,10 +63,10 @@ final class SettingsCapturePinTabView: NSView {
                 width: newValue.defaultWidth,
                 height: newValue.defaultHeight
             )
-            let presets = WhiteboardBackgroundPreset.allCases
-            if let idx = presets.firstIndex(where: { $0.rawValue == norm.backgroundColorHex }) {
-                whiteboardBgPopUp.selectItem(at: idx)
-            }
+            UIComponentFactory.selectPopupItem(
+                whiteboardBgPopUp,
+                rawValue: norm.backgroundColorHex
+            )
             whiteboardWidthField.stringValue = "\(norm.defaultWidth)"
             whiteboardHeightField.stringValue = "\(norm.defaultHeight)"
         }
@@ -162,9 +159,13 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     private func buildWhiteboardRow() -> NSStackView {
-        for preset in WhiteboardBackgroundPreset.allCases {
-            whiteboardBgPopUp.addItem(withTitle: preset.displayTitle)
-        }
+        UIComponentFactory.configurePopup(
+            whiteboardBgPopUp,
+            options: WhiteboardBackgroundPreset.allCases.map { ($0.displayTitle, $0.rawValue) },
+            target: nil,
+            action: nil,
+            controlSize: nil
+        )
         whiteboardWidthField.alignment = .center
         whiteboardHeightField.alignment = .center
         whiteboardWidthField.translatesAutoresizingMaskIntoConstraints = false
@@ -173,16 +174,13 @@ final class SettingsCapturePinTabView: NSView {
             whiteboardWidthField.widthAnchor.constraint(equalToConstant: 56),
             whiteboardHeightField.widthAnchor.constraint(equalToConstant: 56)
         ])
-        let row = NSStackView(views: [
+        return UIComponentFactory.row([
             UIComponentFactory.label(L10n.tr("whiteboard.label.preset")),
             whiteboardBgPopUp,
             UIComponentFactory.label(L10n.tr("whiteboard.label.size")),
             whiteboardWidthField,
             NSTextField(labelWithString: "×"),
             whiteboardHeightField
-        ])
-        row.orientation = .horizontal
-        row.spacing = 6
-        return row
+        ], spacing: 6)
     }
 }

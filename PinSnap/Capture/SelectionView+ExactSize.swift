@@ -38,14 +38,9 @@ extension SelectionView {
         exactSizeEditorView = container
         exactSizeWidthField = widthField
         exactSizeHeightField = heightField
-        toolbarView.isHidden = true
-        magnifierView.isHidden = true
-        placeInlineBarNearSelection(container, near: current)
-        container.window?.makeKeyAndOrderFront(nil)
-        container.window?.makeFirstResponder(widthField)
+        presentInlineBar(container, near: current, initialResponder: widthField)
         widthField.selectText(nil)
         showHint(L10n.format("selection.hint.exactSize", sizeUnit.rawValue), duration: 2.5)
-        needsDisplay = true
     }
 
     /// Applies the entered exact size and closes the input bar; keeps the bar and returns false for invalid input.
@@ -105,11 +100,13 @@ extension SelectionView {
     }
 
     private func makeExactSizeLabel(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.textColor = .white
-        label.alignment = .center
-        label.font = .systemFont(ofSize: 12, weight: .medium)
-        return label
+        UIComponentFactory.label(
+            text,
+            fontSize: 12,
+            weight: .medium,
+            color: .white,
+            alignment: .center
+        )
     }
 
     private func applyExactSize(width: Double, height: Double, current: CGRect, scale: CGSize) {

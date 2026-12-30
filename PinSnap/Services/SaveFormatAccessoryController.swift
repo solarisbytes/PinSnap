@@ -22,20 +22,25 @@ final class SaveFormatAccessoryController: NSObject {
         containerView = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 36))
         super.init()
 
-        let label = NSTextField(labelWithString: L10n.tr("save.format.label"))
-        label.font = .systemFont(ofSize: 12)
-        for format in formats {
-            popUpButton.addItem(withTitle: format.displayTitle)
-        }
-        if let idx = formats.firstIndex(of: selectedFormat) {
-            popUpButton.selectItem(at: idx)
-        }
-        popUpButton.target = self
-        popUpButton.action = #selector(formatChanged)
+        let label = UIComponentFactory.label(
+            L10n.tr("save.format.label"),
+            fontSize: 12,
+            weight: .regular
+        )
+        UIComponentFactory.configurePopup(
+            popUpButton,
+            options: formats.map { ($0.displayTitle, $0.rawValue) },
+            target: self,
+            action: #selector(formatChanged),
+            controlSize: nil
+        )
+        UIComponentFactory.selectPopupItem(
+            popUpButton,
+            rawValue: selectedFormat.rawValue,
+            fallbackFirst: true
+        )
 
-        let row = NSStackView(views: [label, popUpButton])
-        row.orientation = .horizontal
-        row.spacing = 8
+        let row = UIComponentFactory.row([label, popUpButton], spacing: 8)
         row.translatesAutoresizingMaskIntoConstraints = false
         containerView.addSubview(row)
         NSLayoutConstraint.activate([
@@ -47,9 +52,12 @@ final class SaveFormatAccessoryController: NSObject {
 
     @objc
     private func formatChanged() {
-        let index = popUpButton.indexOfSelectedItem
-        guard index >= 0, index < formats.count else { return }
-        selectedFormat = formats[index]
+        let raw = popUpButton.selectedItem?.representedObject as? String
+        guard let raw,
+              let format = ImageExportFormat(rawValue: raw),
+              formats.contains(format)
+        else { return }
+        selectedFormat = format
         guard let panel else { return }
         panel.allowedContentTypes = [selectedFormat.utType]
         let currentName = panel.nameFieldStringValue

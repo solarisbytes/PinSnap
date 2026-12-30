@@ -6,8 +6,16 @@ import Foundation
 @MainActor
 final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
-    private let messageLabel = NSTextField(wrappingLabelWithString: "")
-    private let hintLabel = NSTextField(wrappingLabelWithString: "")
+    private let messageLabel = UIComponentFactory.noteLabel(
+        "",
+        fontSize: 12,
+        color: .secondaryLabelColor
+    )
+    private let hintLabel = UIComponentFactory.noteLabel(
+        "",
+        fontSize: 12,
+        color: .secondaryLabelColor
+    )
     private let commandTextView = NSTextView(frame: NSRect(x: 0, y: 0, width: 572, height: 88))
     private let continueButton: NSButton
     private let settingsButton: NSButton
@@ -20,15 +28,11 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
         continueButton = NSButton(title: "", target: nil, action: nil)
         settingsButton = NSButton(title: "", target: nil, action: nil)
         rollbackButton = NSButton(title: "", target: nil, action: nil)
-        window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 660, height: 360),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
+        window = UtilityWindowSupport.makeWindow(
+            title: L10n.tr("update.quarantine.title"),
+            size: CGSize(width: 660, height: 360)
         )
         super.init()
-        window.title = L10n.tr("update.quarantine.title")
-        window.isReleasedWhenClosed = false
         window.animationBehavior = .none
         window.delegate = self
         setupContent(in: window)
@@ -106,18 +110,17 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
 
     private func setupContent(in window: NSWindow) {
         guard let contentView = window.contentView else { return }
-        let titleLabel = NSTextField(labelWithString: L10n.tr("update.quarantine.title"))
-        titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
+        let titleLabel = UIComponentFactory.label(
+            L10n.tr("update.quarantine.title"),
+            fontSize: 16,
+            weight: .semibold
+        )
 
-        messageLabel.font = .systemFont(ofSize: 12)
-        messageLabel.textColor = .secondaryLabelColor
         messageLabel.maximumNumberOfLines = 0
         messageLabel.lineBreakMode = .byWordWrapping
 
         let scrollView = makeCommandScrollView()
 
-        hintLabel.font = .systemFont(ofSize: 12)
-        hintLabel.textColor = .secondaryLabelColor
         hintLabel.maximumNumberOfLines = 0
         hintLabel.lineBreakMode = .byWordWrapping
 
@@ -128,8 +131,7 @@ final class QuarantineGuidanceWindowController: NSObject, NSWindowDelegate {
         ] {
             button.target = self
             button.action = action
-            button.bezelStyle = .rounded
-            button.font = .systemFont(ofSize: 12)
+            UIComponentFactory.styleRoundedButton(button, font: .systemFont(ofSize: 12))
         }
         continueButton.keyEquivalent = "\r"
         continueButton.bezelColor = .controlAccentColor

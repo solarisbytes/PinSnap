@@ -11,7 +11,7 @@ final class CodeCardBackgroundPopoverController: NSViewController {
         target: nil,
         action: nil
     )
-    private let solidRow = NSStackView()
+    private let solidRow = UIComponentFactory.row([])
     let solidColorWell = NSColorWell()
 
     private var currentStyle: CodeCardStyle = .default
@@ -75,9 +75,11 @@ final class CodeCardBackgroundPopoverController: NSViewController {
     }
 
     private func buildSolidRow() {
-        let label = NSTextField(labelWithString: L10n.tr("codeCard.more.customColor"))
-        label.font = .systemFont(ofSize: 12)
-        label.textColor = .labelColor
+        let label = UIComponentFactory.label(
+            L10n.tr("codeCard.more.customColor"),
+            fontSize: 12,
+            weight: .regular
+        )
 
         solidColorWell.target = self
         solidColorWell.action = #selector(solidColorChanged)
@@ -85,9 +87,6 @@ final class CodeCardBackgroundPopoverController: NSViewController {
         solidColorWell.heightAnchor.constraint(equalToConstant: 24).isActive = true
 
         solidRow.setViews([label, NSView(), solidColorWell], in: .leading)
-        solidRow.orientation = .horizontal
-        solidRow.alignment = .centerY
-        solidRow.spacing = 8
         solidRow.widthAnchor.constraint(equalToConstant: 192).isActive = true
     }
 

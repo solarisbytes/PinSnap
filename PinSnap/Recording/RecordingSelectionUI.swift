@@ -109,8 +109,12 @@ final class RecordingSelectionToolbarView: NSView {
         symbol: String,
         background: NSColor
     ) {
-        button.bezelStyle = .regularSquare
-        button.isBordered = false
+        HUDStyle.configureHUDChipButtonChrome(
+            button,
+            background: background,
+            minWidth: 62,
+            height: 26
+        )
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true
@@ -124,14 +128,6 @@ final class RecordingSelectionToolbarView: NSView {
         button.contentTintColor = .white
         button.toolTip = title
         button.setAccessibilityLabel(title)
-        button.wantsLayer = true
-        button.layer?.cornerRadius = HUDStyle.Radius.small
-        button.layer?.backgroundColor = background.cgColor
-        button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(equalToConstant: 26),
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 62)
-        ])
     }
 
     @objc

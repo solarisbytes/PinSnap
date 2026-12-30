@@ -16,8 +16,12 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
         category: "Update"
     )
 
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let detailLabel = NSTextField(wrappingLabelWithString: "")
+    private let titleLabel = UIComponentFactory.label("", fontSize: 16, weight: .semibold)
+    private let detailLabel = UIComponentFactory.noteLabel(
+        "",
+        fontSize: 12,
+        color: .secondaryLabelColor
+    )
     private let progressIndicator = NSProgressIndicator()
     private let notesScrollView = NSTextView.scrollableTextView()
     private let actionButton = NSButton(title: "", target: nil, action: nil)
@@ -35,14 +39,10 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
 
     init(installHandler: ((ValidatedReleaseUpdate) -> Void)? = nil) {
         self.installHandler = installHandler
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
+        let window = UtilityWindowSupport.makeWindow(
+            title: L10n.tr("update.prompt.windowTitle"),
+            size: CGSize(width: 480, height: 320)
         )
-        window.title = L10n.tr("update.prompt.windowTitle")
-        window.isReleasedWhenClosed = false
         window.animationBehavior = .none
         super.init(window: window)
         window.delegate = self
@@ -195,9 +195,6 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
     private func setupContent(in window: NSWindow) {
         guard let contentView = window.contentView else { return }
 
-        titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-        detailLabel.font = .systemFont(ofSize: 12)
-        detailLabel.textColor = .secondaryLabelColor
         detailLabel.maximumNumberOfLines = 0
         detailLabel.lineBreakMode = .byWordWrapping
 
@@ -269,8 +266,7 @@ final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
     private func configureButton(_ button: NSButton, action: Selector) {
         button.target = self
         button.action = action
-        button.bezelStyle = .rounded
-        button.font = .systemFont(ofSize: 12)
+        UIComponentFactory.styleRoundedButton(button, font: .systemFont(ofSize: 12))
     }
 
     @objc

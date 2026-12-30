@@ -53,20 +53,12 @@ final class StatusBarDropTargetView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let urls = sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL]
-        return (urls?.isEmpty == false) ? .copy : []
+        FileDropSupport.fileURLs(from: sender).isEmpty ? [] : .copy
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let urls = sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty else {
-            return false
-        }
+        let urls = FileDropSupport.fileURLs(from: sender)
+        guard !urls.isEmpty else { return false }
         onDropFileURLs?(urls)
         return true
     }

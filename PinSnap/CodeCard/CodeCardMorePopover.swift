@@ -19,7 +19,13 @@ final class CodeCardMorePopoverController: NSViewController {
     let dimCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     let hideDiffCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let clearAllButton = NSButton()
-    private let metaLabel = NSTextField(labelWithString: "")
+    private let metaLabel = UIComponentFactory.label(
+        "",
+        fontSize: 11,
+        weight: .regular,
+        color: .secondaryLabelColor,
+        alignment: .center
+    )
 
     private var currentStyle: CodeCardStyle = .default
     private var currentAnnotations = CodeLineAnnotations()
@@ -241,8 +247,6 @@ final class CodeCardMorePopoverController: NSViewController {
 
     private func configureMetaLabel() -> NSTextField {
         metaLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        metaLabel.textColor = .secondaryLabelColor
-        metaLabel.alignment = .center
         return metaLabel
     }
 

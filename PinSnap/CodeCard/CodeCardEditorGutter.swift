@@ -145,12 +145,12 @@ final class CodeEditorTextView: NSTextView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if !Self.droppedFileURLs(from: sender).isEmpty { return .copy }
+        if !FileDropSupport.fileURLs(from: sender).isEmpty { return .copy }
         return super.draggingEntered(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let urls = Self.droppedFileURLs(from: sender)
+        let urls = FileDropSupport.fileURLs(from: sender)
         if !urls.isEmpty {
             onDropFileURLs?(urls)
             return true
@@ -262,13 +262,6 @@ final class CodeEditorTextView: NSTextView {
             at: NSPoint(x: pillRect.midX - textSize.width * 0.5, y: pillRect.midY - textSize.height * 0.5),
             withAttributes: attrs
         )
-    }
-
-    static func droppedFileURLs(from sender: NSDraggingInfo) -> [URL] {
-        (sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL]) ?? []
     }
 }
 

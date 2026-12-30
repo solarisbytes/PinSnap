@@ -106,11 +106,7 @@ extension PinWindow {
     }
 
     private func makeOpacityMenuItem() -> NSMenuItem {
-        let opacityItem = NSMenuItem(
-            title: L10n.tr("pin.menu.opacity"),
-            action: nil,
-            keyEquivalent: ""
-        )
+        let opacityItem = UIComponentFactory.menuItem(title: L10n.tr("pin.menu.opacity"))
         let opacityMenu = NSMenu()
         for percent in [100, 80, 60, 40, 20] {
             let item = makeMenuItem("\(percent)%", action: #selector(setOpacityPreset(_:)))
@@ -133,19 +129,11 @@ extension PinWindow {
 
     private func makeCornerRadiusMenuItem() -> NSMenuItem {
         if hasBakedShadow || hasBakedCornerRadius {
-            let item = NSMenuItem(
-                title: L10n.tr("pin.menu.cornerRadius.baked"),
-                action: nil,
-                keyEquivalent: ""
-            )
+            let item = UIComponentFactory.menuItem(title: L10n.tr("pin.menu.cornerRadius.baked"))
             item.isEnabled = false
             return item
         }
-        let radiusItem = NSMenuItem(
-            title: L10n.tr("pin.menu.cornerRadius"),
-            action: nil,
-            keyEquivalent: ""
-        )
+        let radiusItem = UIComponentFactory.menuItem(title: L10n.tr("pin.menu.cornerRadius"))
         let submenu = NSMenu()
         for preset in PinGeometry.cornerRadiusPresets {
             let intValue = Int(preset)
@@ -160,9 +148,7 @@ extension PinWindow {
     }
 
     private func makeMenuItem(_ title: String, action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
+        UIComponentFactory.menuItem(title: title, target: self, action: action)
     }
 
     @objc
@@ -302,21 +288,13 @@ final class PinContainerView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let urls = sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL]
-        return (urls?.isEmpty == false) ? .copy : []
+        FileDropSupport.fileURLs(from: sender).isEmpty ? [] : .copy
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let windowOwner,
-              let urls = sender.draggingPasteboard.readObjects(
-                  forClasses: [NSURL.self],
-                  options: [.urlReadingFileURLsOnly: true]
-              ) as? [URL],
-              !urls.isEmpty
-        else { return false }
+        guard let windowOwner else { return false }
+        let urls = FileDropSupport.fileURLs(from: sender)
+        guard !urls.isEmpty else { return false }
         windowOwner.actionDelegate?.pinWindow(windowOwner, didDropFileURLs: urls)
         return true
     }

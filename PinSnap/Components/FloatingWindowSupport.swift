@@ -46,3 +46,50 @@ enum FloatingWindowSupport {
         }
     }
 }
+
+@MainActor
+enum UtilityWindowSupport {
+    static func makeWindow(
+        title: String,
+        size: CGSize,
+        styleMask: NSWindow.StyleMask = [.titled, .closable]
+    ) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: styleMask,
+            backing: .buffered,
+            defer: false
+        )
+        window.title = title
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    static func makeFloatingPanel(
+        title: String,
+        size: CGSize,
+        styleMask: NSWindow.StyleMask = [.titled]
+    ) -> NSPanel {
+        let panel = NSPanel(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: styleMask,
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = title
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        return panel
+    }
+
+    static func configureTransientPopover(
+        _ popover: NSPopover,
+        contentViewController: NSViewController,
+        delegate: NSPopoverDelegate? = nil
+    ) {
+        popover.behavior = .transient
+        popover.delegate = delegate
+        popover.contentViewController = contentViewController
+        contentViewController.loadViewIfNeeded()
+    }
+}

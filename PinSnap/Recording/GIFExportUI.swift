@@ -12,22 +12,16 @@ protocol GIFExportProgressPresenting: AnyObject {
 final class GIFExportProgressWindow: GIFExportProgressPresenting {
     var onCancel: (() -> Void)?
     private let panel: NSPanel
-    private let statusLabel = NSTextField(labelWithString: "")
+    private let statusLabel = UIComponentFactory.label("", fontSize: 13, weight: .regular)
     private let progressIndicator = NSProgressIndicator()
 
     init() {
-        panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 132),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
+        panel = UtilityWindowSupport.makeFloatingPanel(
+            title: L10n.tr("gif.progress.title"),
+            size: CGSize(width: 380, height: 132)
         )
-        panel.title = L10n.tr("gif.progress.title")
-        panel.isReleasedWhenClosed = false
-        panel.level = .floating
 
         let contentView = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 132))
-        statusLabel.font = .systemFont(ofSize: 13)
         statusLabel.maximumNumberOfLines = 2
         statusLabel.lineBreakMode = .byWordWrapping
 
@@ -42,11 +36,9 @@ final class GIFExportProgressWindow: GIFExportProgressPresenting {
             target: self,
             action: #selector(cancelClicked)
         )
-        cancelButton.bezelStyle = .rounded
+        UIComponentFactory.styleRoundedButton(cancelButton)
 
-        let buttonsRow = NSStackView(views: [NSView(), cancelButton])
-        buttonsRow.orientation = .horizontal
-        buttonsRow.alignment = .centerY
+        let buttonsRow = UIComponentFactory.row([NSView(), cancelButton])
 
         let stack = NSStackView(views: [statusLabel, progressIndicator, buttonsRow])
         stack.orientation = .vertical
@@ -112,15 +104,10 @@ final class GIFExportIntervalPanelSession {
         self.token = token
         self.sourceDuration = sourceDuration
         self.onComplete = onComplete
-        panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
+        panel = UtilityWindowSupport.makeFloatingPanel(
+            title: L10n.tr("gif.interval.title"),
+            size: CGSize(width: 440, height: 240)
         )
-        panel.title = L10n.tr("gif.interval.title")
-        panel.isReleasedWhenClosed = false
-        panel.level = .floating
         panel.contentView = makeContentView()
         panel.initialFirstResponder = startField
     }
@@ -153,10 +140,7 @@ final class GIFExportIntervalPanelSession {
             action: #selector(continueClicked)
         )
         continueButton.keyEquivalent = "\r"
-        let buttonsRow = NSStackView(views: [NSView(), cancelButton, continueButton])
-        buttonsRow.orientation = .horizontal
-        buttonsRow.alignment = .centerY
-        buttonsRow.spacing = 8
+        let buttonsRow = UIComponentFactory.row([NSView(), cancelButton, continueButton])
 
         let stack = NSStackView(views: [messageLabel, startRow, durationRow, buttonsRow])
         stack.orientation = .vertical
@@ -179,11 +163,7 @@ final class GIFExportIntervalPanelSession {
 
     private func makeFieldRow(title: String, field: NSTextField) -> NSStackView {
         let label = NSTextField(labelWithString: title)
-        let row = NSStackView(views: [label, NSView(), field])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 8
-        return row
+        return UIComponentFactory.row([label, NSView(), field], spacing: 8)
     }
 
     func show() {

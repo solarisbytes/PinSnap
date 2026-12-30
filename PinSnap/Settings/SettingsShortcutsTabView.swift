@@ -46,11 +46,11 @@ final class SettingsShortcutsTabView: NSView {
     }
 
     private func buildUI() {
-        let note = NSTextField(
-            wrappingLabelWithString: L10n.tr("settings.shortcuts.recordNote")
+        let note = UIComponentFactory.noteLabel(
+            L10n.tr("settings.shortcuts.recordNote"),
+            fontSize: 11,
+            color: .secondaryLabelColor
         )
-        note.font = .systemFont(ofSize: 11)
-        note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
 
         let form = SettingsFormSupport.makeScrollableForm(
@@ -90,20 +90,15 @@ final class SettingsShortcutsTabView: NSView {
 
         var views: [NSView] = [label, recorder]
         if action.defaultShortcut == nil {
-            let clearButton = NSButton(
+            let clearButton = UIComponentFactory.roundedSmallButton(
                 title: L10n.tr("settings.shortcuts.clear"),
                 target: self,
-                action: #selector(clearClicked(_:))
+                action: #selector(clearClicked(_:)),
+                tag: Int(action.carbonID)
             )
-            clearButton.bezelStyle = .rounded
-            clearButton.controlSize = .small
-            clearButton.tag = Int(action.carbonID)
             views.append(clearButton)
         }
-        let row = NSStackView(views: views)
-        row.orientation = .horizontal
-        row.spacing = 10
-        return row
+        return UIComponentFactory.row(views, spacing: 10)
     }
 
     private func configureRecorder(_ recorder: ShortcutRecorderButton) {

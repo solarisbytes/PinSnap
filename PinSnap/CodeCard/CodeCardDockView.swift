@@ -110,10 +110,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
 
     private func buildUI() {
         HUDCardStyle.apply(to: self, cornerRadius: HUDStyle.Radius.large)
-        layer?.shadowColor = HUDStyle.shadowColor
-        layer?.shadowOpacity = 0.22
-        layer?.shadowRadius = 16
-        layer?.shadowOffset = CGSize(width: 0, height: -4)
+        HUDStyle.applyShadow(to: layer, opacity: 0.22, radius: 16, offsetY: -4)
 
         let row = NSStackView(views: [
             makeLabeledControl(L10n.tr("codeCard.dock.theme"), control: configureThemePopup()),
@@ -142,10 +139,11 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     }
 
     private func configurePopovers() {
-        backgroundPopover.behavior = .transient
-        backgroundPopover.delegate = self
-        backgroundPopover.contentViewController = backgroundPopoverController
-        backgroundPopoverController.loadViewIfNeeded()
+        UtilityWindowSupport.configureTransientPopover(
+            backgroundPopover,
+            contentViewController: backgroundPopoverController,
+            delegate: self
+        )
         backgroundPopoverController.onStyleChanged = { [weak self] updated in
             guard let self else { return }
             currentStyle = updated
@@ -154,9 +152,10 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
             onStyleChanged?(updated)
         }
 
-        morePopover.behavior = .transient
-        morePopover.contentViewController = morePopoverController
-        morePopoverController.loadViewIfNeeded()
+        UtilityWindowSupport.configureTransientPopover(
+            morePopover,
+            contentViewController: morePopoverController
+        )
         morePopoverController.onStyleChanged = { [weak self] updated in
             guard let self else { return }
             currentStyle = updated

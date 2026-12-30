@@ -2,15 +2,27 @@ import Cocoa
 
 @MainActor
 final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
-    private let directoryLabel = NSTextField(labelWithString: L10n.tr("settings.save.notConfigured"))
+    private let directoryLabel = UIComponentFactory.label(
+        L10n.tr("settings.save.notConfigured"),
+        fontSize: 13,
+        weight: .regular,
+        color: .secondaryLabelColor
+    )
     private let clearDirectoryButton = NSButton(title: L10n.tr("settings.save.clear"), target: nil, action: nil)
     private let formatPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let qualitySlider = NSSlider(value: 90, minValue: 10, maxValue: 100, target: nil, action: nil)
     private let qualityValueLabel = NSTextField(labelWithString: "90%")
     private let templateField = NSTextField(string: SaveFileNameTemplate.defaultTemplate)
-    private let previewLabel = NSTextField(labelWithString: "")
-    private let dirNote = NSTextField(
-        wrappingLabelWithString: L10n.tr("settings.save.quickSaveNote")
+    private let previewLabel = UIComponentFactory.label(
+        "",
+        fontSize: 11,
+        weight: .regular,
+        color: .secondaryLabelColor
+    )
+    private let dirNote = UIComponentFactory.noteLabel(
+        L10n.tr("settings.save.quickSaveNote"),
+        fontSize: 11,
+        color: .secondaryLabelColor
     )
     private let autoSaveCheckbox = NSButton(
         checkboxWithTitle: L10n.tr("settings.save.autoSaveNote"),
@@ -33,8 +45,9 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
 
     var preferences: SavePreferences {
         get {
-            let idx = formatPopUp.indexOfSelectedItem
-            let format = (idx >= 0 && idx < supportedFormats.count) ? supportedFormats[idx] : .png
+            let raw = formatPopUp.selectedItem?.representedObject as? String
+            let format = raw.flatMap(ImageExportFormat.init(rawValue:))
+                .flatMap { supportedFormats.contains($0) ? $0 : nil } ?? .png
             return SavePreferences(
                 defaultFormat: format,
                 compressionQuality: SavePreferences.clampedQuality(qualitySlider.doubleValue / 100),
@@ -51,9 +64,11 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             currentDirectoryDisplayPath = newValue.defaultDirectoryDisplayPath
             updateDirectoryUI()
             let targetFormat = supportedFormats.contains(newValue.defaultFormat) ? newValue.defaultFormat : .png
-            if let idx = supportedFormats.firstIndex(of: targetFormat) {
-                formatPopUp.selectItem(at: idx)
-            }
+            UIComponentFactory.selectPopupItem(
+                formatPopUp,
+                rawValue: targetFormat.rawValue,
+                fallbackFirst: true
+            )
             let percent = (SavePreferences.clampedQuality(newValue.compressionQuality) * 100).rounded()
             qualitySlider.doubleValue = percent
             qualityValueLabel.stringValue = "\(Int(percent))%"
@@ -82,8 +97,6 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         let stack = SettingsFormSupport.makeFormStack(in: self)
 
         stack.addArrangedSubview(buildDirectoryRow())
-        dirNote.font = .systemFont(ofSize: 11)
-        dirNote.textColor = .secondaryLabelColor
         SettingsFormSupport.addFullWidth(dirNote, to: stack)
 
         stack.addArrangedSubview(buildFormatRow())
@@ -103,7 +116,6 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         let label = UIComponentFactory.label(L10n.tr("settings.save.defaultDirectory"))
 
         directoryLabel.lineBreakMode = .byTruncatingMiddle
-        directoryLabel.textColor = .secondaryLabelColor
         directoryLabel.translatesAutoresizingMaskIntoConstraints = false
         directoryLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 210).isActive = true
 
@@ -112,24 +124,23 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             target: self,
             action: #selector(chooseDirectoryClicked)
         )
-        chooseButton.bezelStyle = .rounded
+        UIComponentFactory.styleRoundedButton(chooseButton)
 
-        clearDirectoryButton.bezelStyle = .rounded
+        UIComponentFactory.styleRoundedButton(clearDirectoryButton)
         clearDirectoryButton.target = self
         clearDirectoryButton.action = #selector(clearDirectoryClicked)
 
-        let row = NSStackView(views: [label, directoryLabel, chooseButton, clearDirectoryButton])
-        row.orientation = .horizontal
-        row.spacing = 8
-        return row
+        return UIComponentFactory.row([label, directoryLabel, chooseButton, clearDirectoryButton])
     }
 
     private func buildFormatRow() -> NSStackView {
-        for format in supportedFormats {
-            formatPopUp.addItem(withTitle: format.displayTitle)
-        }
-        formatPopUp.target = self
-        formatPopUp.action = #selector(formatChanged)
+        UIComponentFactory.configurePopup(
+            formatPopUp,
+            options: supportedFormats.map { ($0.displayTitle, $0.rawValue) },
+            target: self,
+            action: #selector(formatChanged),
+            controlSize: nil
+        )
         return SettingsFormSupport.popUpRow(L10n.tr("settings.save.defaultFormat"), popUp: formatPopUp)
     }
 
@@ -140,10 +151,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         qualitySlider.translatesAutoresizingMaskIntoConstraints = false
         qualitySlider.widthAnchor.constraint(equalToConstant: 180).isActive = true
         qualityValueLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        let row = NSStackView(views: [label, qualitySlider, qualityValueLabel])
-        row.orientation = .horizontal
-        row.spacing = 8
-        return row
+        return UIComponentFactory.row([label, qualitySlider, qualityValueLabel], spacing: 8)
     }
 
     private func buildTemplateSection() -> NSStackView {
@@ -159,7 +167,6 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         section.addArrangedSubview(templateField)
 
         previewLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        previewLabel.textColor = .secondaryLabelColor
         section.addArrangedSubview(previewLabel)
 
         SettingsFormSupport.addFullWidth(

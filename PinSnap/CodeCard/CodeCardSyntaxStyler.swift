@@ -289,10 +289,7 @@ private enum CodeCardContextMenuBuilder {
         action: Selector,
         state: NSControl.StateValue
     ) -> NSMenuItem {
-        let menuItem = NSMenuItem(title: L10n.tr(key), action: action, keyEquivalent: "")
-        menuItem.target = target
-        menuItem.state = state
-        return menuItem
+        UIComponentFactory.menuItem(title: L10n.tr(key), state: state, target: target, action: action)
     }
 }
 

@@ -10,50 +10,44 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     var persistentToolTip: String?
     var baseToolTip = L10n.tr("app.defaultTooltip")
 
-    private let captureItem = NSMenuItem()
-    private let delayedCaptureItem = NSMenuItem()
-    private let pinItem = NSMenuItem()
-    private let whiteboardItem = NSMenuItem()
-    private let codeCardItem = NSMenuItem()
-    private let captureOCRItem = NSMenuItem()
-    private let recaptureCopyItem = NSMenuItem()
-    private let recapturePinItem = NSMenuItem()
-    private let cancelCaptureItem = NSMenuItem(title: L10n.tr("menu.cancelCapture"), action: nil, keyEquivalent: "")
-    private let recordScreenItem = NSMenuItem(title: L10n.tr("menu.recordScreen"), action: nil, keyEquivalent: "")
-    private let stopRecordingItem = NSMenuItem(title: L10n.tr("menu.stopRecording"), action: nil, keyEquivalent: "")
-    private let recordCursorItem = NSMenuItem(title: L10n.tr("menu.recordCursor"), action: nil, keyEquivalent: "")
-    let exportGIFItem = NSMenuItem(title: L10n.tr("menu.exportGIF"), action: nil, keyEquivalent: "")
-    let exportLastRecordingGIFItem = NSMenuItem(
-        title: L10n.tr("menu.exportLastRecordingGIF"),
-        action: nil,
-        keyEquivalent: ""
+    private let captureItem = UIComponentFactory.menuItem(title: "")
+    private let delayedCaptureItem = UIComponentFactory.menuItem(title: "")
+    private let pinItem = UIComponentFactory.menuItem(title: "")
+    private let whiteboardItem = UIComponentFactory.menuItem(title: "")
+    private let codeCardItem = UIComponentFactory.menuItem(title: "")
+    private let captureOCRItem = UIComponentFactory.menuItem(title: "")
+    private let recaptureCopyItem = UIComponentFactory.menuItem(title: "")
+    private let recapturePinItem = UIComponentFactory.menuItem(title: "")
+    private let cancelCaptureItem = UIComponentFactory.menuItem(title: L10n.tr("menu.cancelCapture"))
+    private let recordScreenItem = UIComponentFactory.menuItem(title: L10n.tr("menu.recordScreen"))
+    private let stopRecordingItem = UIComponentFactory.menuItem(title: L10n.tr("menu.stopRecording"))
+    private let recordCursorItem = UIComponentFactory.menuItem(title: L10n.tr("menu.recordCursor"))
+    let exportGIFItem = UIComponentFactory.menuItem(title: L10n.tr("menu.exportGIF"))
+    let exportLastRecordingGIFItem = UIComponentFactory.menuItem(
+        title: L10n.tr("menu.exportLastRecordingGIF")
     )
-    let chooseVideoForGIFItem = NSMenuItem(
-        title: L10n.tr("menu.chooseVideoForGIF"),
-        action: nil,
-        keyEquivalent: ""
+    let chooseVideoForGIFItem = UIComponentFactory.menuItem(
+        title: L10n.tr("menu.chooseVideoForGIF")
     )
-    private let pinsMenuItem = NSMenuItem(title: L10n.tr("menu.pins"), action: nil, keyEquivalent: "")
-    let togglePinsVisibilityItem = NSMenuItem()
-    let reopenClosedPinItem = NSMenuItem()
-    let closeAllPinsItem = NSMenuItem(title: L10n.tr("menu.pins.closeAll"), action: nil, keyEquivalent: "")
-    let restoreMouseItem = NSMenuItem(title: L10n.tr("menu.pins.restoreMouse"), action: nil, keyEquivalent: "")
-    private let magnifierItem = NSMenuItem(title: L10n.tr("menu.magnifier"), action: nil, keyEquivalent: "")
-    private let snappingItem = NSMenuItem(title: L10n.tr("menu.snapping"), action: nil, keyEquivalent: "")
-    private let copyAsFileItem = NSMenuItem(title: L10n.tr("menu.copyAsFile"), action: nil, keyEquivalent: "")
-    private let updateAvailableItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let currentVersionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let checkForUpdatesItem = NSMenuItem(title: L10n.tr("menu.checkUpdates"), action: nil, keyEquivalent: "")
-    private let autoCheckUpdatesItem = NSMenuItem(
-        title: L10n.tr("menu.autoCheckUpdates"),
-        action: nil,
-        keyEquivalent: ""
+    private let pinsMenuItem = UIComponentFactory.menuItem(title: L10n.tr("menu.pins"))
+    let togglePinsVisibilityItem = UIComponentFactory.menuItem(title: "")
+    let reopenClosedPinItem = UIComponentFactory.menuItem(title: "")
+    let closeAllPinsItem = UIComponentFactory.menuItem(title: L10n.tr("menu.pins.closeAll"))
+    let restoreMouseItem = UIComponentFactory.menuItem(title: L10n.tr("menu.pins.restoreMouse"))
+    private let magnifierItem = UIComponentFactory.menuItem(title: L10n.tr("menu.magnifier"))
+    private let snappingItem = UIComponentFactory.menuItem(title: L10n.tr("menu.snapping"))
+    private let copyAsFileItem = UIComponentFactory.menuItem(title: L10n.tr("menu.copyAsFile"))
+    private let updateAvailableItem = UIComponentFactory.menuItem(title: "")
+    private let currentVersionItem = UIComponentFactory.menuItem(title: "")
+    private let checkForUpdatesItem = UIComponentFactory.menuItem(title: L10n.tr("menu.checkUpdates"))
+    private let autoCheckUpdatesItem = UIComponentFactory.menuItem(
+        title: L10n.tr("menu.autoCheckUpdates")
     )
-    private let permissionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let shortcutSettingsItem = NSMenuItem(title: "", action: nil, keyEquivalent: ",")
-    private let openSettingsItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let checkPermissionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let quitItem = NSMenuItem(title: "", action: nil, keyEquivalent: "q")
+    private let permissionStatusItem = UIComponentFactory.menuItem(title: "")
+    private let shortcutSettingsItem = UIComponentFactory.menuItem(title: "", keyEquivalent: ",")
+    private let openSettingsItem = UIComponentFactory.menuItem(title: "")
+    private let checkPermissionItem = UIComponentFactory.menuItem(title: "")
+    private let quitItem = UIComponentFactory.menuItem(title: "", keyEquivalent: "q")
 
     var onCapture: (() -> Void)?
     var onDelayedCapture: ((Int?) -> Void)?
@@ -283,23 +277,19 @@ extension StatusBarController {
 
     private func makeDelayedCaptureSubmenu(defaultSeconds: Int) -> NSMenu {
         let submenu = NSMenu()
-        let defaultItem = NSMenuItem(
+        submenu.addItem(UIComponentFactory.menuItem(
             title: L10n.format("menu.delayedCapture.default", defaultSeconds),
-            action: #selector(delayedCaptureDefaultClicked),
-            keyEquivalent: ""
-        )
-        defaultItem.target = self
-        submenu.addItem(defaultItem)
+            target: self,
+            action: #selector(delayedCaptureDefaultClicked)
+        ))
         submenu.addItem(.separator())
         for seconds in [3, 5, 10] {
-            let item = NSMenuItem(
+            submenu.addItem(UIComponentFactory.menuItem(
                 title: L10n.format("menu.delayedCapture.seconds", seconds),
-                action: #selector(delayedCapturePresetClicked(_:)),
-                keyEquivalent: ""
-            )
-            item.tag = seconds
-            item.target = self
-            submenu.addItem(item)
+                tag: seconds,
+                target: self,
+                action: #selector(delayedCapturePresetClicked(_:))
+            ))
         }
         return submenu
     }

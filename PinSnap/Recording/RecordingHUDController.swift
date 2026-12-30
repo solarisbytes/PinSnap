@@ -12,34 +12,26 @@ enum RecordingHUDPlacement {
         gap: CGFloat = 12,
         margin: CGFloat = 8
     ) -> CGRect {
-        let maxWidth = max(1, visibleFrame.width - margin * 2)
-        let clampedSize = CGSize(
-            width: min(size.width, maxWidth),
-            height: min(size.height, max(1, visibleFrame.height - margin * 2))
-        )
-        let belowY = regionGlobalRect.minY - clampedSize.height - gap
+        let clampedHeight = min(size.height, max(1, visibleFrame.height - margin * 2))
+        let belowY = regionGlobalRect.minY - clampedHeight - gap
         let aboveY = regionGlobalRect.maxY + gap
+        let neitherSideFits = belowY < visibleFrame.minY + margin
+            && aboveY + clampedHeight > visibleFrame.maxY - margin
 
-        let preferredY: CGFloat = if belowY >= visibleFrame.minY + margin {
-            belowY
-        } else if aboveY + clampedSize.height <= visibleFrame.maxY - margin {
-            aboveY
-        } else {
-            visibleFrame.minY + margin
-        }
-
-        let rawX = regionGlobalRect.midX - clampedSize.width / 2
-        let minX = visibleFrame.minX + margin
-        let maxX = max(minX, visibleFrame.maxX - margin - clampedSize.width)
-        return CGRect(
-            x: min(max(rawX, minX), maxX),
-            y: min(
-                max(preferredY, visibleFrame.minY + margin),
-                max(visibleFrame.minY + margin, visibleFrame.maxY - margin - clampedSize.height)
-            ),
-            width: clampedSize.width,
-            height: clampedSize.height
+        var frame = FloatingPlacement.frameBelowOrAbove(
+            size: size,
+            anchor: regionGlobalRect,
+            in: visibleFrame,
+            gap: gap,
+            margin: margin,
+            alignment: .center,
+            preferBelow: true,
+            clampsSize: true
         )
+        if neitherSideFits {
+            frame.origin.y = visibleFrame.minY + margin
+        }
+        return frame
     }
 
     static func formatElapsed(_ seconds: TimeInterval) -> String {
@@ -91,7 +83,12 @@ final class RecordingHUDController: RecordingHUDControlling {
     private(set) var borderWindow: NSWindow?
     private(set) var panel: NSPanel?
 
-    private let timerLabel = NSTextField(labelWithString: "00:00")
+    private let timerLabel = UIComponentFactory.label(
+        "00:00",
+        fontSize: 14,
+        weight: .semibold,
+        color: .white
+    )
     private let stopButton = NSButton()
     private let cancelButton = NSButton()
     private var onStop: (@MainActor () -> Void)?
@@ -195,7 +192,6 @@ final class RecordingHUDController: RecordingHUDControlling {
         )
 
         timerLabel.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
-        timerLabel.textColor = .white
         timerLabel.translatesAutoresizingMaskIntoConstraints = false
 
         configure(button: stopButton, title: L10n.tr("record.hud.stop"), action: #selector(stopClicked))
@@ -220,9 +216,11 @@ final class RecordingHUDController: RecordingHUDControlling {
 
     private func configure(button: NSButton, title: String, action: Selector) {
         button.title = title
-        button.bezelStyle = .rounded
-        button.controlSize = .small
-        button.font = .systemFont(ofSize: 12, weight: .medium)
+        UIComponentFactory.styleRoundedButton(
+            button,
+            controlSize: .small,
+            font: .systemFont(ofSize: 12, weight: .medium)
+        )
         button.target = self
         button.action = action
         button.translatesAutoresizingMaskIntoConstraints = false

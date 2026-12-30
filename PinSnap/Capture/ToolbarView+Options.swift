@@ -327,24 +327,18 @@ extension ToolbarView {
     }
 
     func configureTextActionButton(_ button: NSButton, title: String, tooltip: String) {
-        button.bezelStyle = .regularSquare
-        button.isBordered = false
-        button.wantsLayer = true
-        button.layer?.cornerRadius = HUDStyle.Radius.small
+        HUDStyle.configureHUDChipButtonChrome(
+            button,
+            background: HUDStyle.subtleFill,
+            minWidth: 44,
+            height: 26,
+            constraintPriority: ToolbarLayoutMetrics.compressiblePriority
+        )
         button.title = title
         button.font = HUDStyle.Font.caption
         button.contentTintColor = HUDStyle.primaryText
-        button.layer?.backgroundColor = HUDStyle.subtleFill.cgColor
         button.toolTip = tooltip
         button.setAccessibilityLabel(tooltip)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .horizontal)
-        button.setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .vertical)
-        let buttonHeight = button.heightAnchor.constraint(equalToConstant: 26)
-        buttonHeight.priority = ToolbarLayoutMetrics.compressiblePriority
-        let buttonWidth = button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44)
-        buttonWidth.priority = ToolbarLayoutMetrics.compressiblePriority
-        NSLayoutConstraint.activate([buttonHeight, buttonWidth])
     }
 
     static func preferredFrame(

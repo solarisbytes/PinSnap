@@ -10,6 +10,16 @@ struct ImageReadAttempt {
     var blockedByFileURLMessage: String?
 }
 
+@MainActor
+enum FileDropSupport {
+    static func fileURLs(from draggingInfo: NSDraggingInfo) -> [URL] {
+        (draggingInfo.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL]) ?? []
+    }
+}
+
 extension PasteboardService {
     nonisolated static let maxExternalDropFiles = 5
 

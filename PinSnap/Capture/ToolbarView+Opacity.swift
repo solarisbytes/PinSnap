@@ -109,12 +109,13 @@ extension ToolbarView {
     }
 
     private func setupOpacityPopover() {
-        opacityPopover.delegate = self
-        opacityPopover.behavior = .transient
+        UtilityWindowSupport.configureTransientPopover(
+            opacityPopover,
+            contentViewController: opacityPopoverController,
+            delegate: self
+        )
         opacityPopover.animates = true
         opacityPopover.appearance = NSAppearance(named: .darkAqua)
-        opacityPopover.contentViewController = opacityPopoverController
-        opacityPopoverController.loadViewIfNeeded()
         opacityPopoverController.onValueChanged = { [weak self] value in
             self?.applyOpacityValue(value)
         }

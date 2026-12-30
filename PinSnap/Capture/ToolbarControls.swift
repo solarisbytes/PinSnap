@@ -108,38 +108,13 @@ final class ToolbarOptionSegmentedControl: NSSegmentedControl {
 
 extension ToolbarView {
     func configureCapsuleContainer(_ container: NSView, cornerRadius: CGFloat) {
-        container.wantsLayer = true
-        container.layer?.cornerRadius = cornerRadius
-        container.layer?.backgroundColor = NSColor.clear.cgColor
-        container.layer?.borderWidth = 1
-        container.layer?.borderColor = HUDStyle.border.cgColor
-        container.layer?.shadowColor = HUDStyle.shadowColor
-        container.layer?.shadowOpacity = 0.28
-        container.layer?.shadowRadius = 12
-        container.layer?.shadowOffset = CGSize(width: 0, height: -4)
-        container.layer?.masksToBounds = false
-
-        let blurView = NSVisualEffectView()
-        blurView.material = .hudWindow
-        blurView.blendingMode = .behindWindow
-        blurView.state = .active
-        blurView.wantsLayer = true
-        blurView.layer?.cornerRadius = cornerRadius
-        blurView.layer?.masksToBounds = true
-        let tintView = NSView()
-        tintView.wantsLayer = true
-        tintView.layer?.backgroundColor = HUDStyle.surfaceStrong.withAlphaComponent(0.72).cgColor
-        tintView.layer?.cornerRadius = cornerRadius
-        for subview in [blurView, tintView] {
-            subview.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(subview)
-            NSLayoutConstraint.activate([
-                subview.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                subview.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                subview.topAnchor.constraint(equalTo: container.topAnchor),
-                subview.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-            ])
-        }
+        HUDCardStyle.applyCapsuleSurface(
+            to: container,
+            cornerRadius: cornerRadius,
+            shadowOpacity: 0.28,
+            shadowRadius: 12,
+            shadowOffsetY: -4
+        )
     }
 
     func pinStack(_ stack: NSStackView, to container: NSView, insets: NSEdgeInsets) {

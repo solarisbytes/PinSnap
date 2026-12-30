@@ -68,11 +68,11 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        CodeEditorTextView.droppedFileURLs(from: sender).isEmpty ? [] : .copy
+        FileDropSupport.fileURLs(from: sender).isEmpty ? [] : .copy
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let urls = CodeEditorTextView.droppedFileURLs(from: sender)
+        let urls = FileDropSupport.fileURLs(from: sender)
         guard !urls.isEmpty else { return false }
         onDropFileURLs?(urls)
         return true
@@ -268,13 +268,11 @@ final class CodeCardCanvasView: NSView, NSTextViewDelegate, NSTextFieldDelegate 
         label.font = .systemFont(ofSize: 11.5, weight: .medium)
         label.textColor = .labelColor
 
-        let applyButton = NSButton(
+        let applyButton = UIComponentFactory.roundedSmallButton(
             title: L10n.tr("codeCard.diff.apply"),
             target: self,
             action: #selector(applyDetectedDiffClicked)
         )
-        applyButton.bezelStyle = .rounded
-        applyButton.controlSize = .small
 
         let dismissButton = NSButton(
             image: NSImage(

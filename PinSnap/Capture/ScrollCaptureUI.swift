@@ -65,8 +65,17 @@ final class ScrollPreviewPanel: NSPanel {
     var onCancel: (() -> Void)?
 
     private let imageView = NSImageView()
-    private let dimensionsLabel = NSTextField(labelWithString: "")
-    private let statusLabel = NSTextField(labelWithString: L10n.tr("scroll.status.initial"))
+    private let dimensionsLabel = UIComponentFactory.label(
+        "",
+        fontSize: 11,
+        weight: .medium,
+        color: .white
+    )
+    private let statusLabel = UIComponentFactory.noteLabel(
+        L10n.tr("scroll.status.initial"),
+        fontSize: 11,
+        color: .secondaryLabelColor
+    )
     private let continueButton = NSButton()
     private let doneButton = NSButton()
     private let permissionButton = NSButton()
@@ -194,9 +203,12 @@ final class ScrollPreviewPanel: NSPanel {
             root.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
 
-        let header = NSTextField(labelWithString: L10n.tr("scroll.panel.title"))
-        header.font = .systemFont(ofSize: 12, weight: .semibold)
-        header.textColor = .white
+        let header = UIComponentFactory.label(
+            L10n.tr("scroll.panel.title"),
+            fontSize: 12,
+            weight: .semibold,
+            color: .white
+        )
         root.addArrangedSubview(header)
 
         setupPreviewArea(in: root)
@@ -230,9 +242,6 @@ final class ScrollPreviewPanel: NSPanel {
 
     private func setupStatusLabels(in root: NSStackView) {
         dimensionsLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        dimensionsLabel.textColor = .white
-        statusLabel.font = .systemFont(ofSize: 11)
-        statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byWordWrapping
         statusLabel.maximumNumberOfLines = 2
         statusLabel.cell?.wraps = true
@@ -317,10 +326,7 @@ final class ScrollPreviewPanel: NSPanel {
 
     private func configureButton(_ button: NSButton, title: String, tooltip: String, action: Selector) {
         button.title = title
-        button.toolTip = tooltip
-        button.setAccessibilityLabel(tooltip)
-        button.bezelStyle = .rounded
-        button.controlSize = .small
+        UIComponentFactory.styleRoundedButton(button, controlSize: .small, tooltip: tooltip)
         button.target = self
         button.action = action
     }
