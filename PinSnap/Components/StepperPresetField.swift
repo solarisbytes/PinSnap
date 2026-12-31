@@ -57,11 +57,11 @@ final class StepperPresetField: NSView {
         stepper.target = self
         stepper.action = #selector(stepperChanged)
 
-        var views: [NSView] = [
-            UIComponentFactory.label(labelText),
-            textField,
-            stepper
-        ]
+        var views: [NSView] = []
+        if !labelText.isEmpty {
+            views.append(UIComponentFactory.label(labelText))
+        }
+        views.append(contentsOf: [textField, stepper])
         views.append(contentsOf: makePresetButtons(titles: presetTitles))
         if let trailingNote {
             views.append(UIComponentFactory.noteLabel(trailingNote, wrapping: false))

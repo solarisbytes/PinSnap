@@ -79,9 +79,22 @@
 
 "settings.window.title" = "设置";
 "settings.tab.general" = "通用";
+"settings.tab.general.subtitle" = "启动、界面语言、截图体验与本地 MCP 服务";
 "settings.tab.capturePin" = "截图与贴图";
+"settings.tab.capturePin.subtitle" = "延时、HDR 捕捉、新贴图外观、白板与忽略应用";
 "settings.tab.save" = "保存与导出";
+"settings.tab.save.subtitle" = "默认保存目录、格式质量、命名模板与自动保存";
 "settings.tab.shortcuts" = "快捷键";
+"settings.tab.shortcuts.subtitle" = "全局热键配置与冲突检测";
+"settings.section.system" = "启动与界面";
+"settings.section.behavior" = "截图体验";
+"settings.section.capture" = "截图";
+"settings.section.pin" = "新贴图默认外观";
+"settings.section.whiteboard" = "白板";
+"settings.section.ignoredApps" = "忽略热键的应用";
+"settings.section.saveLocation" = "保存位置";
+"settings.section.format" = "格式与质量";
+"settings.section.automation" = "自动化";
 "settings.button.save" = "保存";
 "settings.button.reset" = "恢复默认";
 "settings.language.label" = "界面语言：";
@@ -298,7 +311,6 @@
 "save.error.failedWithDetail" = "保存失败：%@";
 
 "settings.shortcuts.clear" = "清除";
-"settings.shortcuts.rowLabel" = "%@：";
 "update.prompt.releasePage" = "发布页";
 "update.prompt.remindLater" = "稍后提醒";
 "update.prompt.windowTitle" = "软件更新";

@@ -79,9 +79,22 @@
 
 "settings.window.title" = "Settings";
 "settings.tab.general" = "General";
+"settings.tab.general.subtitle" = "Startup, language, capture behavior, and local MCP server";
 "settings.tab.capturePin" = "Capture & Pin";
+"settings.tab.capturePin.subtitle" = "Delay, HDR capture, default pin style, whiteboard, and ignored apps";
 "settings.tab.save" = "Save & Export";
+"settings.tab.save.subtitle" = "Default folder, format quality, naming template, and auto-save";
 "settings.tab.shortcuts" = "Shortcuts";
+"settings.tab.shortcuts.subtitle" = "Global hotkeys and conflict detection";
+"settings.section.system" = "Startup & Appearance";
+"settings.section.behavior" = "Capture Behavior";
+"settings.section.capture" = "Capture";
+"settings.section.pin" = "New Pin Appearance";
+"settings.section.whiteboard" = "Whiteboard";
+"settings.section.ignoredApps" = "Ignored Applications";
+"settings.section.saveLocation" = "Save Location";
+"settings.section.format" = "Format & Quality";
+"settings.section.automation" = "Automation";
 "settings.button.save" = "Save";
 "settings.button.reset" = "Reset Defaults";
 "settings.language.label" = "Language:";
@@ -298,7 +311,6 @@
 "save.error.failedWithDetail" = "Save failed: %@";
 
 "settings.shortcuts.clear" = "Clear";
-"settings.shortcuts.rowLabel" = "%@:";
 "update.prompt.releasePage" = "Release Page";
 "update.prompt.remindLater" = "Remind Me Later";
 "update.prompt.windowTitle" = "Software Update";

@@ -3,7 +3,7 @@ import Cocoa
 @MainActor
 final class SettingsCapturePinTabView: NSView {
     private let delayInput = StepperPresetField(
-        labelText: L10n.tr("settings.capturePin.delayedSeconds"),
+        labelText: "",
         minValue: 1,
         maxValue: 15,
         initialValue: 3,
@@ -15,13 +15,9 @@ final class SettingsCapturePinTabView: NSView {
         ],
         trailingNote: L10n.tr("settings.capturePin.delayedSeconds.custom")
     )
-    private let defaultShadowCheckbox = NSButton(
-        checkboxWithTitle: L10n.tr("settings.capturePin.defaultShadow"),
-        target: nil,
-        action: nil
-    )
+    private let defaultShadowSwitch = SettingsFormSupport.makeSwitch()
     private let cornerRadiusInput = StepperPresetField(
-        labelText: L10n.tr("settings.capturePin.defaultCornerRadius"),
+        labelText: "",
         minValue: Double(PinGeometry.minCornerRadius),
         maxValue: Double(PinGeometry.maxCornerRadius),
         initialValue: Double(PinGeometry.defaultCornerRadius),
@@ -34,19 +30,15 @@ final class SettingsCapturePinTabView: NSView {
     private let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
     private let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
     private let ignoredTextView = NSTextView()
-    private let hdrCaptureCheckbox = NSButton(
-        checkboxWithTitle: L10n.tr("settings.capturePin.hdrCapture"),
-        target: nil,
-        action: nil
-    )
+    private let hdrCaptureSwitch = SettingsFormSupport.makeSwitch()
 
     var hdrCaptureEnabled: Bool {
-        get { hdrCaptureCheckbox.state == .on }
-        set { hdrCaptureCheckbox.state = newValue ? .on : .off }
+        get { hdrCaptureSwitch.state == .on }
+        set { hdrCaptureSwitch.state = newValue ? .on : .off }
     }
 
     var hdrCaptureControlEnabled: Bool {
-        hdrCaptureCheckbox.isEnabled
+        hdrCaptureSwitch.isEnabled
     }
 
     var whiteboardPreferences: WhiteboardPreferences {
@@ -78,8 +70,8 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     var defaultPinShadowEnabled: Bool {
-        get { defaultShadowCheckbox.state == .on }
-        set { defaultShadowCheckbox.state = newValue ? .on : .off }
+        get { defaultShadowSwitch.state == .on }
+        set { defaultShadowSwitch.state = newValue ? .on : .off }
     }
 
     var defaultPinCornerRadius: CGFloat {
@@ -108,79 +100,159 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     private func buildUI() {
-        let stack = SettingsFormSupport.makeFormStack(in: self, scrollable: true)
-
-        stack.addArrangedSubview(delayInput)
-        SettingsFormSupport.addFullWidth(
-            UIComponentFactory.noteLabel(L10n.tr("settings.capturePin.delayedNote")),
-            to: stack
+        let stack = SettingsFormSupport.makeFormStack(
+            in: self,
+            spacing: SettingsDesignSystem.sectionSpacing,
+            inset: 18,
+            scrollable: true
         )
 
-        stack.addArrangedSubview(defaultShadowCheckbox)
+        SettingsFormSupport.addFullWidth(buildCaptureSection(), to: stack)
+        SettingsFormSupport.addFullWidth(buildPinSection(), to: stack)
+        SettingsFormSupport.addFullWidth(buildWhiteboardSection(), to: stack)
+        SettingsFormSupport.addFullWidth(buildIgnoredAppsSection(), to: stack)
+    }
+
+    private func buildCaptureSection() -> NSStackView {
+        let card = SettingsCardView()
+
+        let delayRow = SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.capturePin.delayedSeconds"),
+            subtitle: L10n.tr("settings.capturePin.delayedNote"),
+            trailing: delayInput
+        )
+        card.addRow(delayRow)
+
         let systemSupportsHDR = HDRCaptureEligibility.isSystemSupported(
             osMajorVersion: HDRCaptureEligibility.currentOSMajorVersion,
             isAppleSilicon: HDRCaptureEligibility.currentIsAppleSilicon
         )
-        hdrCaptureCheckbox.isEnabled = systemSupportsHDR
-        stack.addArrangedSubview(hdrCaptureCheckbox)
-        SettingsFormSupport.addFullWidth(
-            UIComponentFactory.noteLabel(
-                systemSupportsHDR
-                    ? L10n.tr("settings.capturePin.hdrCaptureNote")
-                    : L10n.tr("settings.capturePin.hdrCaptureUnavailableNote")
-            ),
-            to: stack
+        hdrCaptureSwitch.isEnabled = systemSupportsHDR
+        let hdrRow = SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.capturePin.hdrCapture"),
+            subtitle: systemSupportsHDR
+                ? L10n.tr("settings.capturePin.hdrCaptureNote")
+                : L10n.tr("settings.capturePin.hdrCaptureUnavailableNote"),
+            trailing: hdrCaptureSwitch
         )
-        stack.addArrangedSubview(cornerRadiusInput)
-        SettingsFormSupport.addFullWidth(
-            UIComponentFactory.noteLabel(L10n.tr("settings.capturePin.defaultCornerRadius.unit")),
-            to: stack
+        card.addRow(hdrRow)
+
+        return SettingsFormSupport.makeSection(
+            title: L10n.tr("settings.section.capture"),
+            symbol: "camera.viewfinder",
+            card: card
         )
-        stack.addArrangedSubview(buildWhiteboardRow())
-
-        stack.addArrangedSubview(UIComponentFactory.label(L10n.tr("settings.capturePin.ignoredBundleIDs")))
-
-        let scrollView = NSScrollView()
-        scrollView.hasVerticalScroller = true
-        scrollView.borderType = .bezelBorder
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        ignoredTextView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        ignoredTextView.isRichText = false
-        ignoredTextView.isAutomaticDashSubstitutionEnabled = false
-        ignoredTextView.isAutomaticQuoteSubstitutionEnabled = false
-        ignoredTextView.isAutomaticSpellingCorrectionEnabled = false
-        ignoredTextView.isAutomaticTextReplacementEnabled = false
-        scrollView.documentView = ignoredTextView
-        stack.addArrangedSubview(scrollView)
-        NSLayoutConstraint.activate([
-            scrollView.heightAnchor.constraint(equalToConstant: 110),
-            scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor)
-        ])
     }
 
-    private func buildWhiteboardRow() -> NSStackView {
+    private func buildPinSection() -> NSStackView {
+        let card = SettingsCardView()
+
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.capturePin.defaultShadow"),
+            trailing: defaultShadowSwitch
+        ))
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.capturePin.defaultCornerRadius"),
+            subtitle: L10n.tr("settings.capturePin.defaultCornerRadius.unit"),
+            trailing: cornerRadiusInput
+        ))
+
+        return SettingsFormSupport.makeSection(
+            title: L10n.tr("settings.section.pin"),
+            symbol: "pin",
+            card: card
+        )
+    }
+
+    private func buildWhiteboardSection() -> NSStackView {
+        let card = SettingsCardView()
+
         UIComponentFactory.configurePopup(
             whiteboardBgPopUp,
             options: WhiteboardBackgroundPreset.allCases.map { ($0.displayTitle, $0.rawValue) },
             target: nil,
             action: nil,
-            controlSize: nil
+            controlSize: .regular
         )
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("whiteboard.label.preset"),
+            trailing: whiteboardBgPopUp
+        ))
+
         whiteboardWidthField.alignment = .center
         whiteboardHeightField.alignment = .center
+        whiteboardWidthField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        whiteboardHeightField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         whiteboardWidthField.translatesAutoresizingMaskIntoConstraints = false
         whiteboardHeightField.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            whiteboardWidthField.widthAnchor.constraint(equalToConstant: 56),
-            whiteboardHeightField.widthAnchor.constraint(equalToConstant: 56)
+            whiteboardWidthField.widthAnchor.constraint(equalToConstant: 64),
+            whiteboardHeightField.widthAnchor.constraint(equalToConstant: 64)
         ])
-        return UIComponentFactory.row([
-            UIComponentFactory.label(L10n.tr("whiteboard.label.preset")),
-            whiteboardBgPopUp,
-            UIComponentFactory.label(L10n.tr("whiteboard.label.size")),
+        let sizeControl = UIComponentFactory.row([
             whiteboardWidthField,
-            NSTextField(labelWithString: "×"),
+            UIComponentFactory.label("×", fontSize: 12, weight: .regular, color: .secondaryLabelColor),
             whiteboardHeightField
         ], spacing: 6)
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("whiteboard.label.size"),
+            trailing: sizeControl
+        ))
+
+        return SettingsFormSupport.makeSection(
+            title: L10n.tr("settings.section.whiteboard"),
+            symbol: "rectangle.on.rectangle",
+            card: card
+        )
+    }
+
+    private func buildIgnoredAppsSection() -> NSStackView {
+        let card = SettingsCardView()
+
+        let editorFrame = SettingsThemedView(
+            cornerRadius: 6,
+            borderWidth: 0.5,
+            backgroundColor: { .textBackgroundColor },
+            borderColor: { NSColor.separatorColor.withAlphaComponent(0.5) }
+        )
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = false
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        editorFrame.addSubview(scrollView)
+        NSLayoutConstraint.activate([
+            scrollView.leadingAnchor.constraint(equalTo: editorFrame.leadingAnchor, constant: 1),
+            scrollView.trailingAnchor.constraint(equalTo: editorFrame.trailingAnchor, constant: -1),
+            scrollView.topAnchor.constraint(equalTo: editorFrame.topAnchor, constant: 1),
+            scrollView.bottomAnchor.constraint(equalTo: editorFrame.bottomAnchor, constant: -1)
+        ])
+
+        ignoredTextView.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        ignoredTextView.isRichText = false
+        ignoredTextView.isAutomaticDashSubstitutionEnabled = false
+        ignoredTextView.isAutomaticQuoteSubstitutionEnabled = false
+        ignoredTextView.isAutomaticSpellingCorrectionEnabled = false
+        ignoredTextView.isAutomaticTextReplacementEnabled = false
+        ignoredTextView.textContainerInset = NSSize(width: 6, height: 6)
+        scrollView.documentView = ignoredTextView
+
+        let note = UIComponentFactory.noteLabel(L10n.tr("settings.capturePin.ignoredBundleIDs"))
+        let content = NSStackView(views: [note, editorFrame])
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = 8
+        NSLayoutConstraint.activate([
+            editorFrame.heightAnchor.constraint(equalToConstant: 82),
+            editorFrame.widthAnchor.constraint(equalTo: content.widthAnchor)
+        ])
+        card.addRow(content)
+
+        return SettingsFormSupport.makeSection(
+            title: L10n.tr("settings.section.ignoredApps"),
+            symbol: "nosign",
+            card: card
+        )
     }
 }

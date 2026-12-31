@@ -225,7 +225,12 @@ struct RoundOneHDRNoticeAndLayoutTests {
         #expect(outer.hasVerticalScroller)
         #expect(!outer.hasHorizontalScroller)
         #expect(outer.bounds.width > 100 && outer.bounds.height > 100)
-        control.scrollToVisible(control.bounds)
+        if let documentView = outer.documentView {
+            let rectInDocument = control.convert(control.bounds, to: documentView)
+            documentView.scrollToVisible(rectInDocument)
+        } else {
+            control.scrollToVisible(control.bounds)
+        }
         outer.layoutSubtreeIfNeeded()
         let converted = control.convert(control.bounds, to: outer.contentView)
         #expect(converted.width > 0 && converted.height > 0)

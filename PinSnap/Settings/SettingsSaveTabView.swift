@@ -4,7 +4,7 @@ import Cocoa
 final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     private let directoryLabel = UIComponentFactory.label(
         L10n.tr("settings.save.notConfigured"),
-        fontSize: 13,
+        fontSize: 12,
         weight: .regular,
         color: .secondaryLabelColor
     )
@@ -15,25 +15,12 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     private let templateField = NSTextField(string: SaveFileNameTemplate.defaultTemplate)
     private let previewLabel = UIComponentFactory.label(
         "",
-        fontSize: 11,
+        fontSize: 11.5,
         weight: .regular,
         color: .secondaryLabelColor
     )
-    private let dirNote = UIComponentFactory.noteLabel(
-        L10n.tr("settings.save.quickSaveNote"),
-        fontSize: 11,
-        color: .secondaryLabelColor
-    )
-    private let autoSaveCheckbox = NSButton(
-        checkboxWithTitle: L10n.tr("settings.save.autoSaveNote"),
-        target: nil,
-        action: nil
-    )
-    private let preferHDRHEICCheckbox = NSButton(
-        checkboxWithTitle: L10n.tr("settings.save.preferHDRHEIC"),
-        target: nil,
-        action: nil
-    )
+    private let autoSaveSwitch = SettingsFormSupport.makeSwitch()
+    private let preferHDRHEICSwitch = SettingsFormSupport.makeSwitch()
 
     private let supportedFormats: [ImageExportFormat]
     private var currentDirectoryDisplayPath: String?
@@ -54,8 +41,8 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
                 fileNameTemplate: templateField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     ? SaveFileNameTemplate.defaultTemplate
                     : templateField.stringValue,
-                autoSaveEnabled: autoSaveCheckbox.state == .on,
-                preferHDRHEIC: preferHDRHEICCheckbox.state == .on,
+                autoSaveEnabled: autoSaveSwitch.state == .on,
+                preferHDRHEIC: preferHDRHEICSwitch.state == .on,
                 defaultDirectoryDisplayPath: currentDirectoryDisplayPath
             )
         }
@@ -73,8 +60,8 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             qualitySlider.doubleValue = percent
             qualityValueLabel.stringValue = "\(Int(percent))%"
             templateField.stringValue = newValue.fileNameTemplate
-            autoSaveCheckbox.state = newValue.autoSaveEnabled ? .on : .off
-            preferHDRHEICCheckbox.state = newValue.preferHDRHEIC ? .on : .off
+            autoSaveSwitch.state = newValue.autoSaveEnabled ? .on : .off
+            preferHDRHEICSwitch.state = newValue.preferHDRHEIC ? .on : .off
             updateFormatDependentControls()
             updatePreview()
         }
@@ -94,95 +81,166 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     }
 
     private func buildUI() {
-        let stack = SettingsFormSupport.makeFormStack(in: self)
-
-        stack.addArrangedSubview(buildDirectoryRow())
-        SettingsFormSupport.addFullWidth(dirNote, to: stack)
-
-        stack.addArrangedSubview(buildFormatRow())
-        stack.addArrangedSubview(buildQualityRow())
-        let templateSection = buildTemplateSection()
-        stack.addArrangedSubview(templateSection)
-        templateField.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        stack.addArrangedSubview(autoSaveCheckbox)
-        stack.addArrangedSubview(preferHDRHEICCheckbox)
-        SettingsFormSupport.addFullWidth(
-            UIComponentFactory.noteLabel(L10n.tr("settings.save.preferHDRHEICNote")),
-            to: stack
+        let stack = SettingsFormSupport.makeFormStack(
+            in: self,
+            spacing: SettingsDesignSystem.sectionSpacing,
+            inset: 18,
+            scrollable: true
         )
+
+        SettingsFormSupport.addFullWidth(buildLocationSection(), to: stack)
+        SettingsFormSupport.addFullWidth(buildFormatSection(), to: stack)
+        SettingsFormSupport.addFullWidth(buildNamingSection(), to: stack)
+        SettingsFormSupport.addFullWidth(buildAutomationSection(), to: stack)
     }
 
-    private func buildDirectoryRow() -> NSStackView {
-        let label = UIComponentFactory.label(L10n.tr("settings.save.defaultDirectory"))
+    private func buildLocationSection() -> NSStackView {
+        let card = SettingsCardView()
 
         directoryLabel.lineBreakMode = .byTruncatingMiddle
-        directoryLabel.translatesAutoresizingMaskIntoConstraints = false
-        directoryLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 210).isActive = true
+        directoryLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let pathBox = makeTintedPillBox(containing: directoryLabel, verticalPadding: 6)
 
         let chooseButton = NSButton(
             title: L10n.tr("settings.save.chooseDirectory"),
             target: self,
             action: #selector(chooseDirectoryClicked)
         )
-        UIComponentFactory.styleRoundedButton(chooseButton)
+        UIComponentFactory.styleRoundedButton(chooseButton, controlSize: .small)
 
-        UIComponentFactory.styleRoundedButton(clearDirectoryButton)
+        UIComponentFactory.styleRoundedButton(clearDirectoryButton, controlSize: .small)
         clearDirectoryButton.target = self
         clearDirectoryButton.action = #selector(clearDirectoryClicked)
 
-        return UIComponentFactory.row([label, directoryLabel, chooseButton, clearDirectoryButton])
+        let buttons = UIComponentFactory.row([chooseButton, clearDirectoryButton], spacing: 8)
+        let titleHeader = SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.save.defaultDirectory"),
+            subtitle: L10n.tr("settings.save.quickSaveNote"),
+            trailing: buttons
+        )
+
+        let content = NSStackView(views: [titleHeader, pathBox])
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = 10
+        titleHeader.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        pathBox.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        card.addRow(content)
+
+        return SettingsFormSupport.makeSection(
+            title: L10n.tr("settings.section.saveLocation"),
+            symbol: "folder",
+            card: card
+        )
     }
 
-    private func buildFormatRow() -> NSStackView {
+    private func buildFormatSection() -> NSStackView {
+        let card = SettingsCardView()
+
         UIComponentFactory.configurePopup(
             formatPopUp,
             options: supportedFormats.map { ($0.displayTitle, $0.rawValue) },
             target: self,
             action: #selector(formatChanged),
-            controlSize: nil
+            controlSize: .regular
         )
-        return SettingsFormSupport.popUpRow(L10n.tr("settings.save.defaultFormat"), popUp: formatPopUp)
-    }
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.save.defaultFormat"),
+            trailing: formatPopUp
+        ))
 
-    private func buildQualityRow() -> NSStackView {
-        let label = UIComponentFactory.label(L10n.tr("settings.save.quality"))
         qualitySlider.target = self
         qualitySlider.action = #selector(qualityChanged)
         qualitySlider.translatesAutoresizingMaskIntoConstraints = false
-        qualitySlider.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        qualitySlider.widthAnchor.constraint(equalToConstant: 168).isActive = true
         qualityValueLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        return UIComponentFactory.row([label, qualitySlider, qualityValueLabel], spacing: 8)
+        qualityValueLabel.alignment = .right
+        qualityValueLabel.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        let qualityControl = UIComponentFactory.row([qualitySlider, qualityValueLabel], spacing: 8)
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.save.quality"),
+            trailing: qualityControl
+        ))
+
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.save.preferHDRHEIC"),
+            subtitle: L10n.tr("settings.save.preferHDRHEICNote"),
+            trailing: preferHDRHEICSwitch
+        ))
+
+        return SettingsFormSupport.makeSection(
+            title: L10n.tr("settings.section.format"),
+            symbol: "photo",
+            card: card
+        )
     }
 
-    private func buildTemplateSection() -> NSStackView {
-        let section = NSStackView()
-        section.orientation = .vertical
-        section.alignment = .leading
-        section.spacing = 6
-
-        section.addArrangedSubview(UIComponentFactory.label(L10n.tr("settings.save.fileNameTemplate")))
+    private func buildNamingSection() -> NSStackView {
+        let card = SettingsCardView()
 
         templateField.delegate = self
+        templateField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         templateField.translatesAutoresizingMaskIntoConstraints = false
-        section.addArrangedSubview(templateField)
 
         previewLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        section.addArrangedSubview(previewLabel)
+        previewLabel.lineBreakMode = .byTruncatingMiddle
+        let previewBox = makeTintedPillBox(containing: previewLabel, verticalPadding: 5)
 
-        SettingsFormSupport.addFullWidth(
-            UIComponentFactory.noteLabel(L10n.tr("settings.save.templateNote")),
-            to: section
+        let note = UIComponentFactory.noteLabel(L10n.tr("settings.save.templateNote"))
+        let content = NSStackView(views: [templateField, previewBox, note])
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = 8
+        templateField.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        previewBox.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        note.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        card.addRow(content)
+
+        return SettingsFormSupport.makeSection(
+            title: SettingsFormSupport.cleanLabelTitle(L10n.tr("settings.save.fileNameTemplate")),
+            symbol: "doc.text",
+            card: card
         )
-        return section
+    }
+
+    private func buildAutomationSection() -> NSStackView {
+        let card = SettingsCardView()
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: L10n.tr("settings.save.autoSaveNote"),
+            trailing: autoSaveSwitch
+        ))
+        return SettingsFormSupport.makeSection(
+            title: L10n.tr("settings.section.automation"),
+            symbol: "arrow.triangle.2.circlepath",
+            card: card
+        )
+    }
+
+    private func makeTintedPillBox(containing label: NSTextField, verticalPadding: CGFloat) -> NSView {
+        let box = SettingsThemedView(
+            cornerRadius: 6,
+            backgroundColor: { NSColor.labelColor.withAlphaComponent(0.05) }
+        )
+        label.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -10),
+            label.topAnchor.constraint(equalTo: box.topAnchor, constant: verticalPadding),
+            label.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -verticalPadding)
+        ])
+        return box
     }
 
     private func updateDirectoryUI() {
         if let path = currentDirectoryDisplayPath, !path.isEmpty {
             directoryLabel.stringValue = path
+            directoryLabel.textColor = .labelColor
             directoryLabel.toolTip = path
             clearDirectoryButton.isEnabled = true
         } else {
             directoryLabel.stringValue = L10n.tr("settings.save.notConfigured")
+            directoryLabel.textColor = .secondaryLabelColor
             directoryLabel.toolTip = nil
             clearDirectoryButton.isEnabled = false
         }

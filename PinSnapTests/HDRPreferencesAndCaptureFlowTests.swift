@@ -68,34 +68,38 @@ struct HDRPreferencesAndSettingsTests {
         )
         defer { controller.close() }
         let contentView = try #require(controller.window?.contentView)
-        let hdrCheckbox = try #require(findCheckbox(titled: L10n.tr("settings.capturePin.hdrCapture"), in: contentView))
-        #expect(hdrCheckbox.isEnabled == HDRCaptureEligibility.isSystemSupported(
+        let hdrSwitch = try #require(findSwitch(titled: L10n.tr("settings.capturePin.hdrCapture"), in: contentView))
+        #expect(hdrSwitch.isEnabled == HDRCaptureEligibility.isSystemSupported(
             osMajorVersion: HDRCaptureEligibility.currentOSMajorVersion,
             isAppleSilicon: HDRCaptureEligibility.currentIsAppleSilicon
         ))
         controller.selectTab(.save)
-        let preferCheckbox = try #require(findCheckbox(
+        let preferSwitch = try #require(findSwitch(
             titled: L10n.tr("settings.save.preferHDRHEIC"),
             in: contentView
         ))
-        #expect(preferCheckbox.state == .on)
-        preferCheckbox.performClick(nil)
+        #expect(preferSwitch.state == .on)
+        preferSwitch.performClick(nil)
         let saveButton = try #require(findButton(titled: L10n.tr("settings.button.save"), in: contentView))
         saveButton.performClick(nil)
         #expect(applied?.hdrCaptureEnabled == true)
         #expect(applied?.savePreferences.preferHDRHEIC == false)
     }
 
-    private func findCheckbox(titled title: String, in view: NSView) -> NSButton? {
+    private func findSwitch(titled title: String, in view: NSView) -> NSSwitch? {
         for subview in view.subviews {
-            if let button = subview as? NSButton, button.title == title { return button }
-            if let found = findCheckbox(titled: title, in: subview) { return found }
+            if let toggle = subview as? NSSwitch, toggle.accessibilityLabel() == title { return toggle }
+            if let found = findSwitch(titled: title, in: subview) { return found }
         }
         return nil
     }
 
     private func findButton(titled title: String, in view: NSView) -> NSButton? {
-        findCheckbox(titled: title, in: view)
+        for subview in view.subviews {
+            if let button = subview as? NSButton, button.title == title { return button }
+            if let found = findButton(titled: title, in: subview) { return found }
+        }
+        return nil
     }
 }
 

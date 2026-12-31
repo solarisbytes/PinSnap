@@ -54,41 +54,38 @@ final class SettingsShortcutsTabView: NSView {
         note.translatesAutoresizingMaskIntoConstraints = false
 
         let form = SettingsFormSupport.makeScrollableForm(
-            spacing: 10,
+            spacing: 12,
             inset: 8,
-            borderType: .bezelBorder,
+            borderType: .noBorder,
             autohidesScrollers: true,
-            drawsBackground: true
+            drawsBackground: false
         )
         let rowsStack = form.stack
 
+        let card = SettingsCardView()
         for action in HotKeyAction.allCases {
             guard let recorder = recorders[action] else { continue }
             configureRecorder(recorder)
-            rowsStack.addArrangedSubview(makeRow(for: action, recorder: recorder))
+            card.addRow(makeRow(for: action, recorder: recorder), insetVertical: 9)
         }
+        SettingsFormSupport.addFullWidth(card, to: rowsStack)
 
         let scrollView = form.scrollView
         addSubview(scrollView)
         addSubview(note)
         NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 14),
-            scrollView.bottomAnchor.constraint(equalTo: note.topAnchor, constant: -10),
-            note.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            note.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            scrollView.bottomAnchor.constraint(equalTo: note.topAnchor, constant: -8),
+            note.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
+            note.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -22),
             note.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
         ])
     }
 
-    private func makeRow(for action: HotKeyAction, recorder: ShortcutRecorderButton) -> NSStackView {
-        let label = NSTextField(labelWithString: L10n.format("settings.shortcuts.rowLabel", action.title))
-        label.alignment = .right
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.widthAnchor.constraint(equalToConstant: 175).isActive = true
-
-        var views: [NSView] = [label, recorder]
+    private func makeRow(for action: HotKeyAction, recorder: ShortcutRecorderButton) -> NSView {
+        var trailingViews: [NSView] = [recorder]
         if action.defaultShortcut == nil {
             let clearButton = UIComponentFactory.roundedSmallButton(
                 title: L10n.tr("settings.shortcuts.clear"),
@@ -96,9 +93,13 @@ final class SettingsShortcutsTabView: NSView {
                 action: #selector(clearClicked(_:)),
                 tag: Int(action.carbonID)
             )
-            views.append(clearButton)
+            trailingViews.append(clearButton)
         }
-        return UIComponentFactory.row(views, spacing: 10)
+        let trailing = UIComponentFactory.row(trailingViews, spacing: 8)
+        return SettingsFormSupport.makeSettingRow(
+            title: action.title,
+            trailing: trailing
+        )
     }
 
     private func configureRecorder(_ recorder: ShortcutRecorderButton) {
@@ -156,10 +157,12 @@ final class ShortcutRecorderButton: NSButton {
         self.shortcut = shortcut
         super.init(frame: .zero)
         bezelStyle = .rounded
+        controlSize = .small
+        font = .monospacedSystemFont(ofSize: 12, weight: .medium)
         title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
         target = self
         action = #selector(beginRecording)
-        widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
+        widthAnchor.constraint(greaterThanOrEqualToConstant: 148).isActive = true
     }
 
     @available(*, unavailable)
@@ -171,6 +174,7 @@ final class ShortcutRecorderButton: NSButton {
     func beginRecording() {
         isRecording = true
         state = .on
+        bezelColor = .controlAccentColor
         title = L10n.tr("settings.shortcuts.recording")
         onBeginRecording?(self)
         window?.makeFirstResponder(self)
@@ -180,6 +184,7 @@ final class ShortcutRecorderButton: NSButton {
         guard isRecording else { return }
         isRecording = false
         state = .off
+        bezelColor = nil
         title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
         onEndRecording?()
     }

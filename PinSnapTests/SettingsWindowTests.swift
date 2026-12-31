@@ -201,6 +201,60 @@ struct SettingsWindowTests {
         #expect(tab.defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
     }
 
+    @Test("Sidebar surface mounts content inside glass contentView and sidebar item supports press without drag")
+    func sidebarSurfaceAndItemContracts() throws {
+        let (surface, contentContainer) = SettingsDesignSystem.makeSidebarSurfaceView()
+        if #available(macOS 26.0, *) {
+            let glass = try #require(surface as? NSGlassEffectView)
+            #expect(glass.contentView === contentContainer)
+        } else {
+            #expect(surface === contentContainer)
+        }
+
+        let item = SettingsSidebarItemView(tab: .capturePin)
+        #expect(!item.mouseDownCanMoveWindow)
+        var selected: SettingsTab?
+        item.onSelect = { selected = $0 }
+        #expect(item.accessibilityPerformPress())
+        #expect(selected == .capturePin)
+    }
+
+    @Test("StepperPresetField omits empty leading label and General tab restores MCP status dot on toggle roundtrip")
+    func stepperEmptyLabelAndMCPToggleDotRestoration() throws {
+        let emptyLabelField = StepperPresetField(
+            labelText: "",
+            minValue: 1,
+            maxValue: 15,
+            initialValue: 3,
+            presets: [3, 5],
+            fallbackValue: 3
+        )
+        let row = try #require(emptyLabelField.subviews.first as? NSStackView)
+        #expect(row.arrangedSubviews.first === emptyLabelField.textField)
+
+        let tab = SettingsGeneralTabView(launchAtLoginService: StubLaunchAtLogin())
+        tab.mcpServerEnabled = true
+        tab.updateMCPStatus(
+            text: "Running",
+            screenRecordingGranted: true,
+            isError: false,
+            isListening: true
+        )
+        let pill = try #require(findViews(in: tab, ofType: SettingsStatusPillView.self).first {
+            $0.text == "Running"
+        })
+        #expect(pill.dotColor == .systemGreen)
+
+        let switches = findViews(in: tab, ofType: NSSwitch.self)
+        let mcpSwitch = try #require(switches.last)
+        mcpSwitch.performClick(nil)
+        #expect(!tab.mcpServerEnabled)
+        #expect(pill.dotColor == .tertiaryLabelColor)
+        mcpSwitch.performClick(nil)
+        #expect(tab.mcpServerEnabled)
+        #expect(pill.dotColor == .systemGreen)
+    }
+
     private func findCornerRadiusField(in view: NSView) -> NSTextField? {
         if let field = view as? NSTextField, field.accessibilityIdentifier() == "settings.defaultPinCornerRadius" {
             return field
