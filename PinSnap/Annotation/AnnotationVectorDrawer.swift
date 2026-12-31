@@ -50,10 +50,22 @@ enum AnnotationVectorDrawer {
         color: CGColor,
         lineWidth: CGFloat,
         lineStyle: AnnotationLineStyle,
-        doubleHeaded: Bool,
+        style: AnnotationArrowStyle,
         scale: CGFloat = 1,
         in context: CGContext
     ) {
+        if style == .tapered {
+            drawTaperedArrow(
+                from: start,
+                to: end,
+                color: color,
+                lineWidth: lineWidth,
+                scale: scale,
+                in: context
+            )
+            return
+        }
+
         let dx = end.x - start.x
         let dy = end.y - start.y
         let length = hypot(dx, dy)
@@ -62,6 +74,7 @@ enum AnnotationVectorDrawer {
         let angle = atan2(dy, dx)
         let headLength = max(12 * max(scale, 1), lineWidth * 4.2)
         let headWidth = headLength * 0.65
+        let doubleHeaded = style == .double
         let shaftEnd = CGPoint(
             x: end.x - cos(angle) * headLength * 0.65,
             y: end.y - sin(angle) * headLength * 0.65
@@ -91,6 +104,45 @@ enum AnnotationVectorDrawer {
         context.restoreGState()
     }
 
+    // swiftlint:disable:next function_parameter_count
+    private static func drawTaperedArrow(
+        from start: CGPoint,
+        to end: CGPoint,
+        color: CGColor,
+        lineWidth: CGFloat,
+        scale: CGFloat,
+        in context: CGContext
+    ) {
+        guard let shape = TaperedArrowGeometry.shape(
+            start: start,
+            end: end,
+            lineWidth: lineWidth,
+            scale: scale
+        ) else { return }
+        let angle = atan2(end.y - start.y, end.x - start.x)
+        context.saveGState()
+        context.setFillColor(color)
+        context.move(to: shape.tailTop)
+        context.addLine(to: shape.neckTop)
+        context.addLine(to: shape.barbTop)
+        context.addLine(to: shape.tip)
+        context.addLine(to: shape.barbBottom)
+        context.addLine(to: shape.neckBottom)
+        context.addLine(to: shape.tailBottom)
+        if shape.hasTailCap {
+            context.addArc(
+                center: start,
+                radius: shape.tailRadius,
+                startAngle: angle - .pi / 2,
+                endAngle: angle + .pi / 2,
+                clockwise: true
+            )
+        }
+        context.closePath()
+        context.fillPath()
+        context.restoreGState()
+    }
+
     private static func drawArrowHead(
         tip: CGPoint,
         angle: CGFloat,
@@ -112,7 +164,9 @@ enum AnnotationVectorDrawer {
         context.closePath()
         context.fillPath()
     }
+}
 
+extension AnnotationVectorDrawer {
     static func drawFreehand(
         points: [CGPoint],
         color: CGColor,

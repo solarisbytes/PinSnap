@@ -20,11 +20,15 @@ extension PinAnnotationCanvasView: AnnotationSessionHost {
         onToolbarSizeDidChange?()
     }
 
+    func sessionSyncToolbarSelectionState() {
+        syncToolbarSelectionState()
+    }
+
     func sessionResetStylePreferences() {
-        if let prefs = preferencesStore?.resetAnnotationDefaults() {
-            annotationState.apply(stylePreferences: prefs)
-        }
+        let prefs = preferencesStore?.resetAnnotationDefaults() ?? .default
+        annotationState.apply(stylePreferences: prefs)
         syncSessionToolbarFromActiveState()
+        sessionApplyResetDefaultsToSelectionIfNeeded()
         onToolbarSizeDidChange?()
     }
 

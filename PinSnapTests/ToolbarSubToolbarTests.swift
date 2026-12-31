@@ -138,7 +138,7 @@ struct ToolbarSubToolbarTests {
     }
 
     @MainActor
-    @Test("Pin move gestures and main finish actions dismiss the sub-toolbar")
+    @Test("Pin move gestures keep the selected annotation style sub-toolbar while main finish actions dismiss it")
     func moveAndMainActionsDismissSubToolbar() throws {
         let image = try ToolbarTestSupport.makeImage(width: 200, height: 200)
         let toolbar = ToolbarView(frame: .zero, mode: .pinAnnotation)
@@ -153,7 +153,8 @@ struct ToolbarSubToolbarTests {
         let item = AnnotationItem(kind: .rectangle(rect: CGRect(x: 40, y: 40, width: 60, height: 40)))
         canvas.history.append(item)
         canvas.handleMouseDown(at: CGPoint(x: 60, y: 60), clickCount: 1, isShiftPressed: false)
-        #expect(toolbar.presentedSubToolbar == nil)
+        #expect(canvas.selectedAnnotationID == item.id)
+        #expect(toolbar.presentedSubToolbar == .tool(.rectangle))
 
         let captureToolbar = ToolbarView(frame: .zero, mode: .capture)
         captureToolbar.selectedTool = .arrow
@@ -179,14 +180,14 @@ struct ToolbarSubToolbarTests {
         #expect(view.toolbarView.presentedSubToolbar == .tool(.rectangle))
 
         view.handleEscapeKey()
+        #expect(view.selectedAnnotationID == nil)
         #expect(view.toolbarView.presentedSubToolbar == nil)
         view.layoutToolbar()
         #expect(view.toolbarView.presentedSubToolbar == nil)
 
-        let selectButton = try #require(view.toolbarView.directToolButtons[.select])
-        view.toolbarView.toolButtonClicked(selectButton)
+        view.selectedAnnotationID = item.id
         #expect(view.toolbarView.presentedSubToolbar == .tool(.rectangle))
-        view.toolbarView.toolButtonClicked(selectButton)
+        view.selectedAnnotationID = nil
         #expect(view.toolbarView.presentedSubToolbar == nil)
     }
 
@@ -235,5 +236,60 @@ struct ToolbarSubToolbarTests {
         #expect(!toolbar.variantContainer.isHidden)
         #expect(toolbar.optionsContainer.isHidden)
         #expect(toolbar.moreContainer.isHidden)
+    }
+
+    @MainActor
+    @Test("Sub-toolbar resolves appropriate cursor across buttons, swatches, segments, slider, and padding")
+    func subToolbarCursorResolutionAcrossControls() throws {
+        let toolbar = ToolbarView(frame: .zero, mode: .capture)
+        let content = toolbar.subToolbarContentView
+        let brushButton = try #require(toolbar.groupToolButtons[.brush])
+        toolbar.groupButtonClicked(brushButton)
+        content.frame = CGRect(origin: .zero, size: content.fittingSize)
+        content.layoutSubtreeIfNeeded()
+
+        func center(of view: NSView) -> CGPoint {
+            content.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), from: view)
+        }
+
+        // Background padding stays arrow.
+        #expect(content.cursorKind(at: CGPoint(x: 2, y: 2)) == .arrow)
+
+        // Variant icon button, swatch, palette, and reset buttons resolve pointingHand when enabled, arrow when
+        // disabled.
+        let variant = try #require(toolbar.variantButtons[.freehand])
+        #expect(content.cursorKind(at: center(of: variant)) == .pointingHand)
+        variant.isEnabled = false
+        #expect(content.cursorKind(at: center(of: variant)) == .arrow)
+        variant.isEnabled = true
+
+        let swatch = try #require(toolbar.colorButtons.first?.button)
+        #expect(content.cursorKind(at: center(of: swatch)) == .pointingHand)
+        swatch.isEnabled = false
+        #expect(content.cursorKind(at: center(of: swatch)) == .arrow)
+        swatch.isEnabled = true
+
+        #expect(content.cursorKind(at: center(of: toolbar.customColorButton)) == .pointingHand)
+        #expect(content.cursorKind(at: center(of: toolbar.resetStyleButton)) == .pointingHand)
+
+        // Segmented control resolves per-segment enabled state.
+        let firstSegRect = toolbar.widthSegment.segmentFrame(for: 0)
+        let segPoint = content.convert(CGPoint(x: firstSegRect.midX, y: firstSegRect.midY), from: toolbar.widthSegment)
+        #expect(content.cursorKind(at: segPoint) == .pointingHand)
+        toolbar.widthSegment.setEnabled(false, forSegment: 0)
+        #expect(content.cursorKind(at: segPoint) == .arrow)
+        toolbar.widthSegment.setEnabled(true, forSegment: 0)
+
+        // Slider is clickable (pointingHand), while value label beside it stays arrow.
+        #expect(content.cursorKind(at: center(of: toolbar.opacitySlider)) == .pointingHand)
+        #expect(content.cursorKind(at: center(of: toolbar.opacityValueLabel)) == .arrow)
+
+        // More row text chip button resolves pointingHand when enabled, arrow when disabled.
+        toolbar.moreButtonClicked(toolbar.moreButton)
+        content.frame = CGRect(origin: .zero, size: content.fittingSize)
+        content.layoutSubtreeIfNeeded()
+        #expect(content.cursorKind(at: center(of: toolbar.exportStyleButton)) == .pointingHand)
+        toolbar.exportStyleButton.isEnabled = false
+        #expect(content.cursorKind(at: center(of: toolbar.exportStyleButton)) == .arrow)
     }
 }

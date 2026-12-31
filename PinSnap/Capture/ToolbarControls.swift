@@ -59,6 +59,20 @@ final class ToolbarOptionSegmentedControl: NSSegmentedControl {
         NSSize(width: preferredGroupWidth, height: 30)
     }
 
+    override var isEnabled: Bool {
+        didSet { window?.invalidateCursorRects(for: self) }
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: ToolbarCursorPolicy.cursor(isEnabled: true, isClickableControl: false).nsCursor)
+        guard isEnabled else { return }
+        for index in 0 ..< segmentCount {
+            let rect = segmentFrame(for: index)
+            guard !rect.isEmpty else { continue }
+            addCursorRect(rect, cursor: ToolbarCursorPolicy.cursor(isEnabled: isEnabled(forSegment: index)).nsCursor)
+        }
+    }
+
     func refreshLayout() {
         setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .horizontal)
         setContentCompressionResistancePriority(ToolbarLayoutMetrics.compressiblePriority, for: .vertical)
@@ -141,10 +155,15 @@ extension ToolbarView {
         return convert(mainBarContainer.bounds, from: mainBarContainer).contains(point)
     }
 
-    func dismissTransientUI() {
+    func hideTransientOverlaysForInteraction() {
         tooltipController.hide()
-        dismissSubToolbar()
+        SharedColorPanelCoordinator.shared.dismissIfOwned(by: self)
         resetHoverStates()
+    }
+
+    func dismissTransientUI() {
+        hideTransientOverlaysForInteraction()
+        dismissSubToolbar()
     }
 
     func resetHoverStates() {

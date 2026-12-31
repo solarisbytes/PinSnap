@@ -213,9 +213,10 @@
 "toolbar.lineStyle.dashed" = "虚线";
 "toolbar.lineStyle.dotted" = "点线";
 "toolbar.lineStyle.tooltip" = "线条样式：实线 / 虚线 / 点线";
-"toolbar.arrowStyle.single" = "单向";
-"toolbar.arrowStyle.double" = "双向";
-"toolbar.arrowStyle.tooltip" = "箭头样式：单向 / 双向";
+"toolbar.arrowStyle.single" = "细箭头";
+"toolbar.arrowStyle.double" = "双箭头";
+"toolbar.arrowStyle.tapered" = "渐粗实心";
+"toolbar.arrowStyle.tooltip" = "箭头样式：细箭头 / 渐粗实心箭头 / 双箭头";
 "toolbar.fillMode.filled" = "填充";
 "toolbar.fillMode.tooltip" = "形状模式：描边 / 填充";
 "toolbar.size.small" = "小";

@@ -9,9 +9,9 @@ struct AnnotationToolState: Equatable, Sendable {
     var lineWidth: CGFloat = 4
     var fontSize: CGFloat = 18
     var opacity: CGFloat = 1.0
-    var highlighterOpacity: CGFloat = 0.4
+    var highlighterOpacity: CGFloat = 1.0
     var lineStyle: AnnotationLineStyle = .solid
-    var arrowStyle: AnnotationArrowStyle = .single
+    var arrowStyle: AnnotationArrowStyle = .tapered
     var shapeFilled = false
     var textBackgroundEnabled = false
     var textStrokeEnabled = false
@@ -235,6 +235,17 @@ extension AnnotationEditing {
             showBorder: true,
             showConnector: showConnector
         )
+    }
+
+    @MainActor
+    static func drawHoverOverlay(for item: AnnotationItem) {
+        let rect = boundingRect(for: item)
+        guard !rect.isNull else { return }
+        let dash = NSBezierPath(rect: rect.insetBy(dx: -3, dy: -3))
+        dash.lineWidth = 1.5
+        dash.setLineDash([5, 4], count: 2, phase: 0)
+        NSColor.controlAccentColor.withAlphaComponent(0.85).setStroke()
+        dash.stroke()
     }
 
     @MainActor

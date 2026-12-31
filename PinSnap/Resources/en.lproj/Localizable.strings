@@ -213,9 +213,10 @@
 "toolbar.lineStyle.dashed" = "Dashed";
 "toolbar.lineStyle.dotted" = "Dotted";
 "toolbar.lineStyle.tooltip" = "Line style: solid / dashed / dotted";
-"toolbar.arrowStyle.single" = "Single";
+"toolbar.arrowStyle.single" = "Thin";
 "toolbar.arrowStyle.double" = "Double";
-"toolbar.arrowStyle.tooltip" = "Arrow style: single / double";
+"toolbar.arrowStyle.tapered" = "Tapered";
+"toolbar.arrowStyle.tooltip" = "Arrow style: thin / tapered / double";
 "toolbar.fillMode.filled" = "Filled";
 "toolbar.fillMode.tooltip" = "Shape mode: stroke / fill";
 "toolbar.size.small" = "Small";

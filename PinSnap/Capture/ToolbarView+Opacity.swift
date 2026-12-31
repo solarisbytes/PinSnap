@@ -5,11 +5,37 @@ final class OpacitySlider: NSSlider {
     var onEditingEnded: (() -> Void)?
     private(set) var isTrackingPointer = false
 
+    override var isEnabled: Bool {
+        didSet { window?.invalidateCursorRects(for: self) }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
         isTrackingPointer = true
+        NSCursor.closedHand.set()
         super.mouseDown(with: event)
         isTrackingPointer = false
+        restoreCursorAfterTracking()
         onEditingEnded?()
+    }
+
+    private func restoreCursorAfterTracking() {
+        guard let window else { return }
+        let location = window.mouseLocationOutsideOfEventStream
+        if let contentView = window.contentView as? ToolbarSubToolbarContentView {
+            let point = contentView.convert(location, from: nil)
+            contentView.cursorKind(at: point).nsCursor.set()
+            return
+        }
+        let localPoint = convert(location, from: nil)
+        let cursor = bounds.contains(localPoint)
+            ? ToolbarCursorPolicy.cursor(isEnabled: isEnabled)
+            : ToolbarCursorPolicy.cursor(isEnabled: true, isClickableControl: false)
+        cursor.nsCursor.set()
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: ToolbarCursorPolicy.cursor(isEnabled: isEnabled).nsCursor)
     }
 }
 

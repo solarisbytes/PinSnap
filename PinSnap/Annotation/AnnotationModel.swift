@@ -91,7 +91,11 @@ enum AnnotationLineStyle: String, CaseIterable, Equatable, Sendable {
 }
 
 enum AnnotationArrowStyle: String, CaseIterable, Equatable, Sendable {
+    /// Classic constant-width line arrow with a small solid head.
     case single
+    /// WeChat-style solid tapered arrow: thin rounded tail widening toward a sleek capped concave head.
+    case tapered
+    /// Classic constant-width line arrow with heads on both ends.
     case double
 }
 
@@ -155,7 +159,7 @@ struct AnnotationItem: Equatable, Sendable, Identifiable {
         lineWidth: CGFloat = 3,
         opacity: CGFloat = 1.0,
         lineStyle: AnnotationLineStyle = .solid,
-        arrowStyle: AnnotationArrowStyle = .single,
+        arrowStyle: AnnotationArrowStyle = .tapered,
         textStyle: AnnotationTextStyle = .none,
         isFilled: Bool = false
     ) {

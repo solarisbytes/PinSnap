@@ -104,10 +104,18 @@ extension SelectionView {
     /// Unified tiered Esc exit: inline confirmation/size input takes priority over text editing, and the capture
     /// session exits last.
     func handleEscapeKey() {
-        if toolbarView.dismissSubToolbarIfNeeded() { return }
         if isShowingInlineConfirmation { return cancelInlineConfirmation() }
         if isEditingExactSize { return cancelExactSizeInput() }
         if activeTextField != nil { return cancelActiveText() }
+        if selectedAnnotationID != nil {
+            selectedAnnotationID = nil
+            hoveredAnnotationID = nil
+            layoutToolbar()
+            needsDisplay = true
+            notifySceneSync()
+            return
+        }
+        if toolbarView.dismissSubToolbarIfNeeded() { return }
         onCancel?()
     }
 

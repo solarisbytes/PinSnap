@@ -35,6 +35,12 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
         didSet { syncToolbarSelectionState() }
     }
 
+    var hoveredAnnotationID: UUID?
+    var pendingSelectAnnotationID: UUID?
+    var hoverTrackingArea: NSTrackingArea?
+    var mouseDownViewPoint: CGPoint?
+    var didDragSinceMouseDown = false
+
     var activeTextField: NSTextField?
     var activeTextOrigin: CGPoint?
     var editingAnnotationID: UUID?
@@ -94,6 +100,10 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
         toolbarView.cleanup()
         detachColorPanelIfOwned()
         selectedAnnotationID = nil
+        hoveredAnnotationID = nil
+        pendingSelectAnnotationID = nil
+        mouseDownViewPoint = nil
+        didDragSinceMouseDown = false
         history.reset()
     }
 
@@ -132,8 +142,15 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
             screenSize: logicalSize,
             patchCache: effectPatchCache
         )
-        if let selected = selectedAnnotation, dragMode == nil {
+        if let selected = selectedAnnotation {
             AnnotationEditing.drawSelectionOverlay(for: selected)
+        }
+        let hovered = hoveredAnnotationID.flatMap { id -> AnnotationItem? in
+            guard id != selectedAnnotationID else { return nil }
+            return history.annotations.first(where: { $0.id == id })
+        }
+        if let hovered {
+            AnnotationEditing.drawHoverOverlay(for: hovered)
         }
     }
 
@@ -141,12 +158,16 @@ final class PinAnnotationCanvasView: NSView, NSTextFieldDelegate {
         guard let item = selectedAnnotation else {
             toolbarView.inspectedAnnotationTool = nil
             syncSessionToolbarFromActiveState()
+            toolbarView.syncSubToolbarForActiveTool(activeTool)
             onToolbarSizeDidChange?()
             return
         }
         let tool = AnnotationEditing.tool(for: item)
         toolbarView.inspectedAnnotationTool = tool
         sessionApplyItemStyleToToolbar(item, tool: tool)
+        if activeTextField == nil {
+            toolbarView.presentInspectedAnnotationSubToolbarIfNeeded()
+        }
         onToolbarSizeDidChange?()
     }
 }

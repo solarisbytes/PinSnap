@@ -26,7 +26,7 @@ extension SelectionView {
             return
         }
         if isPointOverToolbar(point) { return }
-        toolbarView.dismissTransientUI()
+        toolbarView.hideTransientOverlaysForInteraction()
         if activeTextField != nil { commitActiveTextIfNeeded() }
         window?.makeFirstResponder(self)
         mouseDownPoint = point
@@ -35,111 +35,7 @@ extension SelectionView {
         notifySceneSync()
     }
 
-    func handleMouseDown(at point: CGPoint, clickCount: Int = 1, isShiftPressed: Bool = false) {
-        let annotationPoint = contentSourcePointForInteraction(atDisplayPoint: point)
-        if let current = selectionRect, current.contains(point),
-           handleActiveToolMouseDown(at: annotationPoint, in: current, isShiftPressed: isShiftPressed) { return }
-        guard let current = selectionRect else {
-            beginNewSelection(at: point)
-            return
-        }
-        if activeTool == .select, handleSelectAnnotationMouseDown(at: annotationPoint, clickCount: clickCount) {
-            return
-        }
-        selectedAnnotationID = nil
-        handleSelectionRectMouseDown(at: point, current: current, clickCount: clickCount)
-    }
-
-    private func handleActiveToolMouseDown(
-        at point: CGPoint,
-        in current: CGRect,
-        isShiftPressed: Bool
-    ) -> Bool {
-        guard current.contains(point), activeTool != .select else { return false }
-        if activeTool == .eraser {
-            selectedAnnotationID = nil
-            let baseline = history.annotations
-            if let hitID = AnnotationEditing.hitTest(
-                point: point,
-                in: history.annotations,
-                tolerance: 6 / contentScaleFactor
-            ) {
-                history.previewRemove(id: hitID)
-            }
-            beginDragInteraction(.eraseAnnotations(baseline: baseline, lastPoint: point))
-            return true
-        }
-        if activeTool == .text {
-            selectedAnnotationID = nil
-            beginTextInput(at: point)
-            return true
-        }
-        if activeTool == .stepCounter {
-            let clamped = SelectionGeometry.clamp(point: point, to: interactionBounds)
-            history.append(AnnotationItem(
-                kind: .stepCounter(
-                    center: clamped,
-                    number: history.nextStepNumber,
-                    radius: AnnotationEditing.defaultStepRadius
-                ),
-                color: activeColor,
-                lineWidth: activeLineWidth,
-                opacity: activeOpacity
-            ))
-            syncSessionHistoryState()
-            needsDisplay = true
-            return true
-        }
-        selectedAnnotationID = nil
-        beginDragInteraction(
-            .drawAnnotation(
-                tool: activeTool,
-                start: point,
-                current: point,
-                points: [point],
-                isShiftPressed: isShiftPressed
-            )
-        )
-        return true
-    }
-
-    private func handleSelectAnnotationMouseDown(at point: CGPoint, clickCount: Int) -> Bool {
-        let zoomScale = contentScaleFactor
-        let action = AnnotationSessionLogic.selectAction(
-            at: point,
-            clickCount: clickCount,
-            selected: selectedAnnotation,
-            items: history.annotations,
-            tolerance: 6 / zoomScale,
-            handleHitRadius: 7 / zoomScale
-        )
-        switch action {
-        case let .resize(id, handle, original):
-            beginDragInteraction(.resizeAnnotation(
-                id: id,
-                handle: handle,
-                original: original,
-                baseline: history.annotations
-            ))
-            return true
-        case let .editText(item):
-            dragMode = nil
-            beginTextInput(at: point, editing: item)
-            selectedAnnotationID = item.id
-            return true
-        case let .move(id, original):
-            beginDragInteraction(
-                .moveAnnotation(id: id, startMouse: point, original: original, baseline: history.annotations),
-                cursorPoint: point
-            )
-            selectedAnnotationID = id
-            return true
-        case .none:
-            return false
-        }
-    }
-
-    private func handleSelectionRectMouseDown(at point: CGPoint, current: CGRect, clickCount: Int) {
+    func handleSelectionRectMouseDown(at point: CGPoint, current: CGRect, clickCount: Int) {
         if let handle = SelectionGeometry.hitTestHandle(at: point, in: current) {
             beginDragInteraction(.resize(handle: handle, originalRect: current))
         } else if current.contains(point) {
@@ -154,10 +50,10 @@ extension SelectionView {
         }
     }
 
-    private func beginDragInteraction(_ mode: DragMode, cursorPoint: CGPoint? = nil) {
+    func beginDragInteraction(_ mode: DragMode, cursorPoint: CGPoint? = nil) {
         dragMode = mode
-        toolbarView.dismissTransientUI()
-        toolbarView.isHidden = true
+        hoveredAnnotationID = nil
+        toolbarView.hideTransientOverlaysForInteraction()
         magnifierView.isHidden = true
         if let cursorPoint {
             updateCursor(for: cursorPoint)
@@ -173,7 +69,7 @@ extension SelectionView {
 
     func handleExternalDrag(toPrimaryLocal point: CGPoint, isShiftPressed: Bool) {
         guard let mode = dragMode else { return }
-        if let start = mouseDownPoint, hypot(point.x - start.x, point.y - start.y) >= 3 {
+        if let start = mouseDownPoint, AnnotationSessionLogic.exceedsDragThreshold(from: start, to: point) {
             didDragSinceMouseDown = true
         }
         applyDrag(mode, at: point, isShiftPressed: isShiftPressed)
@@ -230,7 +126,13 @@ extension SelectionView {
         case let .resizeAnnotation(id, handle, original, _):
             history.previewReplace(
                 id: id,
-                with: AnnotationEditing.resized(original, handle: handle, to: annotationPoint, in: activeBounds)
+                with: AnnotationEditing.resized(
+                    original,
+                    handle: handle,
+                    to: annotationPoint,
+                    in: activeBounds,
+                    lockAspectRatio: isShiftPressed
+                )
             )
         default:
             break
@@ -288,6 +190,7 @@ extension SelectionView {
             didDragSinceMouseDown = false
         }
         if finishAnnotationDragIfNeeded() {
+            updateCursor(for: releasePoint)
             onSceneNeedsSync?()
             return
         }
@@ -304,33 +207,6 @@ extension SelectionView {
         updateCursor(for: releasePoint)
         layoutToolbar()
         notifySceneSync()
-    }
-
-    private func finishAnnotationDragIfNeeded() -> Bool {
-        switch dragMode {
-        case let .drawAnnotation(tool, start, current, points, isShiftPressed):
-            if let item = makeAnnotationItem(
-                tool: tool,
-                start: start,
-                end: current,
-                points: points,
-                isShiftPressed: isShiftPressed
-            ) {
-                history.append(item)
-                syncSessionHistoryState()
-            }
-        case let .eraseAnnotations(baseline, _),
-             let .moveAnnotation(_, _, _, baseline),
-             let .resizeAnnotation(_, _, _, baseline):
-            history.commitChange(previousAnnotations: baseline)
-            syncSessionHistoryState()
-        default:
-            return false
-        }
-        dragMode = nil
-        layoutToolbar()
-        needsDisplay = true
-        return true
     }
 
     override func rightMouseDown(with _: NSEvent) {
@@ -364,6 +240,7 @@ extension SelectionView {
             magnifierView.isHidden = true
             _ = onMultiScreenMagnifierSync?(point)
         }
+        updateHoveredAnnotation(at: point)
         updateHoveredSnap(at: point)
     }
 }

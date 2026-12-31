@@ -102,8 +102,12 @@ extension ToolbarView {
         lineStyleSegment.setAccessibilityLabel(lineStyleSegment.toolTip)
         configureSegment(
             arrowStyleSegment,
-            labels: [L10n.tr("toolbar.arrowStyle.single"), L10n.tr("toolbar.arrowStyle.double")],
-            selected: 0,
+            labels: [
+                L10n.tr("toolbar.arrowStyle.single"),
+                L10n.tr("toolbar.arrowStyle.tapered"),
+                L10n.tr("toolbar.arrowStyle.double")
+            ],
+            selected: AnnotationArrowStyle.allCases.firstIndex(of: selectedArrowStyle) ?? 0,
             action: #selector(arrowStyleChanged(_:))
         )
         arrowStyleSegment.toolTip = L10n.tr("toolbar.arrowStyle.tooltip")
@@ -236,6 +240,10 @@ extension ToolbarView {
     }
 
     func setToggleHighlight(_ button: NSButton, active: Bool) {
+        if let textButton = button as? ToolbarTextButton {
+            textButton.setActive(active)
+            return
+        }
         button.layer?.backgroundColor = active
             ? HUDStyle.selectedFill.cgColor
             : HUDStyle.subtleFill.cgColor
@@ -269,6 +277,7 @@ extension ToolbarView {
         button.contentTintColor = HUDStyle.primaryText
         button.toolTip = tooltip
         button.setAccessibilityLabel(tooltip)
+        (button as? ToolbarTextButton)?.setActive(false)
     }
 
     static func preferredFrame(

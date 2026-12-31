@@ -4,7 +4,9 @@ extension SelectionView {
     func syncToolbarSelectionState() {
         guard let item = selectedAnnotation else {
             toolbarView.inspectedAnnotationTool = nil
-            toolbarView.isShapeFilled = activeShapeFilled
+            syncSessionToolbarFromActiveState()
+            toolbarView.syncSubToolbarForActiveTool(activeTool)
+            if dragMode == nil { layoutToolbar() }
             return
         }
         let tool = AnnotationEditing.tool(for: item)
@@ -14,9 +16,13 @@ extension SelectionView {
     }
 
     func layoutToolbar() {
-        guard let selection = selectionRect, hasValidSelection, dragMode == nil, !isInlineBarActive else {
+        guard let selection = selectionRect, hasValidSelection, !isInlineBarActive else {
             toolbarView.dismissTransientUI()
             toolbarView.isHidden = true
+            return
+        }
+        // Keep the toolbar and style sub-toolbar visible and frozen while drawing/moving/resizing.
+        if dragMode != nil {
             return
         }
         // Set a non-zero size before layout to avoid StackView constraint conflicts in a 0x0 container.

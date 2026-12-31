@@ -183,7 +183,8 @@ struct RenderVisionEdgeCaseTests {
         let arrow = AnnotationItem(
             kind: .arrow(start: CGPoint(x: 20, y: 50), end: CGPoint(x: 80, y: 50)),
             color: .green,
-            lineWidth: 2
+            lineWidth: 2,
+            arrowStyle: .single
         )
         let out1x = try #require(
             RenderEngine.render(

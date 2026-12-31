@@ -236,7 +236,7 @@ enum AnnotationRenderer {
                 color: item.color.cgColor,
                 lineWidth: item.lineWidth * avgScale,
                 lineStyle: item.lineStyle,
-                doubleHeaded: item.arrowStyle == .double,
+                style: item.arrowStyle,
                 scale: avgScale,
                 in: context
             )

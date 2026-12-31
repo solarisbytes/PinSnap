@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
@@ -10,13 +11,17 @@ enum AnnotationSelectHitAction {
 
 /// Pure hit-test and incremental update rules shared by selection-capture and pin re-annotation canvases.
 enum AnnotationSessionLogic {
+    static let defaultHitTolerance: CGFloat = 6
+    static let defaultHandleHitRadius: CGFloat = 7
+    static let dragThresholdPoints: CGFloat = 3
+
     static func selectAction(
         at point: CGPoint,
         clickCount: Int,
         selected: AnnotationItem?,
         items: [AnnotationItem],
-        tolerance: CGFloat = 6,
-        handleHitRadius: CGFloat = 7
+        tolerance: CGFloat = defaultHitTolerance,
+        handleHitRadius: CGFloat = defaultHandleHitRadius
     ) -> AnnotationSelectHitAction {
         if let selected, let handle = AnnotationEditing.hitTestHandle(
             at: point,
@@ -67,7 +72,21 @@ enum AnnotationSessionLogic {
         return updated
     }
 
+    static func exceedsDragThreshold(from start: CGPoint, to end: CGPoint) -> Bool {
+        hypot(end.x - start.x, end.y - start.y) >= dragThresholdPoints
+    }
+
     static func opacityDelta(scrollingDeltaY: CGFloat, hasPreciseDeltas: Bool) -> CGFloat {
         scrollingDeltaY * (hasPreciseDeltas ? 0.008 : 0.05)
+    }
+
+    static func arrowNudgeDelta(keyCode: UInt16, step: CGSize) -> CGPoint {
+        switch Int(keyCode) {
+        case kVK_LeftArrow: CGPoint(x: -step.width, y: 0)
+        case kVK_RightArrow: CGPoint(x: step.width, y: 0)
+        case kVK_UpArrow: CGPoint(x: 0, y: step.height)
+        case kVK_DownArrow: CGPoint(x: 0, y: -step.height)
+        default: .zero
+        }
     }
 }

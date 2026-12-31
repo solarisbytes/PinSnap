@@ -23,6 +23,10 @@ extension SelectionView: AnnotationSessionHost {
         needsDisplay = true
     }
 
+    func sessionSyncToolbarSelectionState() {
+        syncToolbarSelectionState()
+    }
+
     func sessionResetStylePreferences() {
         resetStylePreferences()
     }

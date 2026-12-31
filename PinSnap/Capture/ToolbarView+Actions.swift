@@ -79,12 +79,42 @@ extension ToolbarView {
 
     func presentInspectedAnnotationSubToolbarIfNeeded() {
         guard !suppressesInspectedAutoPresentation,
-              presentedSubToolbar == nil,
-              selectedTool == .select,
               let tool = inspectedAnnotationTool,
               tool.usesStyleOptions
         else { return }
-        presentSubToolbar(.tool(tool), toggle: false)
+        if selectedTool == .select {
+            if case let .tool(shown) = presentedSubToolbar, shown == tool { return }
+            presentSubToolbar(.tool(tool), toggle: false)
+            return
+        }
+        switch presentedSubToolbar {
+        case let .tool(shown) where shown == tool:
+            return
+        case let .group(group) where group.contains(tool):
+            updateControlStates()
+        default:
+            presentSubToolbar(.tool(tool), toggle: false)
+        }
+    }
+
+    func syncSubToolbarForActiveTool(_ tool: AnnotationTool) {
+        guard let presentation = subToolbarPresentation(for: tool) else {
+            dismissSubToolbar()
+            return
+        }
+        switch presentedSubToolbar {
+        case let .group(group) where group.contains(tool):
+            updateControlStates()
+        case let .tool(shown) where shown == tool:
+            updateControlStates()
+        case .more:
+            updateControlStates()
+        case .some:
+            presentSubToolbar(presentation, toggle: false)
+        case nil:
+            guard !suppressesInspectedAutoPresentation else { return }
+            presentSubToolbar(presentation, toggle: false)
+        }
     }
 
     private var isSubToolbarPresented: Bool {
@@ -147,6 +177,7 @@ extension ToolbarView {
         panel.setFrame(frame, display: true)
         content.frame = NSRect(origin: .zero, size: frame.size)
         content.layoutSubtreeIfNeeded()
+        panel.invalidateCursorRects(for: content)
         panel.orderFrontRegardless()
     }
 
@@ -223,7 +254,9 @@ extension ToolbarView {
 
     @objc
     func arrowStyleChanged(_ sender: NSSegmentedControl) {
-        selectedArrowStyle = sender.selectedSegment == 1 ? .double : .single
+        let styles = AnnotationArrowStyle.allCases
+        guard sender.selectedSegment >= 0, sender.selectedSegment < styles.count else { return }
+        selectedArrowStyle = styles[sender.selectedSegment]
         onSelectArrowStyle?(selectedArrowStyle)
     }
 

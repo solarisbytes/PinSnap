@@ -75,6 +75,10 @@ extension SelectionView {
         guard isArrow, !isInlineBarActive, flags.isDisjoint(with: [.command, .control]) else {
             return false
         }
+        if selectedAnnotationID != nil {
+            nudgeSelectedAnnotation(keyCode: keyCode, isShiftPressed: flags.contains(.shift))
+            return true
+        }
         if flags.contains(.option) {
             adjustSelectionEdge(keyCode: keyCode, shrink: flags.contains(.shift))
         } else {

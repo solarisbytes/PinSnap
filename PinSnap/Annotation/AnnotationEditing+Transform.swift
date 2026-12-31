@@ -8,13 +8,43 @@ extension AnnotationEditing {
         handle: AnnotationControlHandle,
         to point: CGPoint,
         in bounds: CGRect,
-        minSize: CGSize = CGSize(width: 4, height: 4)
+        minSize: CGSize = CGSize(width: 4, height: 4),
+        lockAspectRatio: Bool = false
     ) -> AnnotationItem {
         let clamped = SelectionGeometry.clamp(point: point, to: bounds)
-        if let rectKind = resizedRectKind(item.kind, handle: handle, to: clamped, in: bounds, minSize: minSize) {
+        if let pointKind = resizedPointKind(
+            item,
+            handle: handle,
+            to: clamped,
+            in: bounds,
+            minSize: minSize,
+            lockAspectRatio: lockAspectRatio
+        ) {
+            return clone(item, kind: pointKind)
+        }
+        if let rectKind = resizedRectKind(
+            item.kind,
+            handle: handle,
+            to: clamped,
+            in: bounds,
+            minSize: minSize,
+            lockAspectRatio: lockAspectRatio
+        ) {
             return clone(item, kind: rectKind)
         }
-        let newKind: AnnotationKind = switch (item.kind, handle) {
+        return clone(
+            item,
+            kind: resizedLinearOrMagnifierKind(item.kind, handle: handle, to: clamped, in: bounds)
+        )
+    }
+
+    private static func resizedLinearOrMagnifierKind(
+        _ kind: AnnotationKind,
+        handle: AnnotationControlHandle,
+        to clamped: CGPoint,
+        in bounds: CGRect
+    ) -> AnnotationKind {
+        switch (kind, handle) {
         case let (.line(_, end), .lineStart):
             .line(start: clamped, end: end)
         case let (.line(start, _), .lineEnd):
@@ -45,26 +75,29 @@ extension AnnotationEditing {
                 showConnector: showConnector
             )
         default:
-            item.kind
+            kind
         }
-        return clone(item, kind: newKind)
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func resizedRectKind(
         _ kind: AnnotationKind,
         handle: AnnotationControlHandle,
         to point: CGPoint,
         in bounds: CGRect,
-        minSize: CGSize
+        minSize: CGSize,
+        lockAspectRatio: Bool
     ) -> AnnotationKind? {
         guard case let .rectHandle(rectHandle) = handle else { return nil }
+        let aspect: SelectionAspectRatio = lockAspectRatio ? .square : .free
         let resize = { (rect: CGRect) in
             SelectionGeometry.resize(
                 rect: rect.standardized,
                 handle: rectHandle,
                 to: point,
                 in: bounds,
-                minSize: minSize
+                minSize: minSize,
+                aspectRatio: aspect
             )
         }
         switch kind {

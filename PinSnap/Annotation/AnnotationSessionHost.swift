@@ -25,6 +25,7 @@ protocol AnnotationSessionHost: NSTextFieldDelegate {
     func sessionPersistStylePreferences()
     func sessionNotifyAnnotationsChanged()
     func sessionLayoutToolbarAfterToolChange()
+    func sessionSyncToolbarSelectionState()
     func sessionResetStylePreferences()
     func sessionShowOpacityHint(_ opacity: CGFloat)
     func makeSessionTextFieldFrame(
@@ -147,20 +148,22 @@ extension AnnotationSessionHost {
     }
 
     func syncSessionToolbarFromActiveState() {
-        toolbarView.selectedTool = activeTool
-        toolbarView.selectedColor = activeColor
-        toolbarView.selectedLineWidth = activeLineWidth
-        toolbarView.selectedFontSize = activeFontSize
-        toolbarView.selectedOpacity = activeTool == .highlighter ? activeHighlighterOpacity : activeOpacity
-        toolbarView.selectedLineStyle = activeLineStyle
-        toolbarView.selectedArrowStyle = activeArrowStyle
-        toolbarView.isShapeFilled = activeShapeFilled
-        toolbarView.isTextBackgroundEnabled = activeTextBackgroundEnabled
-        toolbarView.isTextStrokeEnabled = activeTextStrokeEnabled
-        toolbarView.selectedMagnifierShape = activeMagnifierShape
-        toolbarView.selectedMagnifierFactor = activeMagnifierFactor
-        toolbarView.isMagnifierConnectorEnabled = activeMagnifierConnectorEnabled
-        syncSessionHistoryState()
+        toolbarView.performBatchUpdate {
+            toolbarView.selectedTool = activeTool
+            toolbarView.selectedColor = activeColor
+            toolbarView.selectedLineWidth = activeLineWidth
+            toolbarView.selectedFontSize = activeFontSize
+            toolbarView.selectedOpacity = activeTool == .highlighter ? activeHighlighterOpacity : activeOpacity
+            toolbarView.selectedLineStyle = activeLineStyle
+            toolbarView.selectedArrowStyle = activeArrowStyle
+            toolbarView.isShapeFilled = activeShapeFilled
+            toolbarView.isTextBackgroundEnabled = activeTextBackgroundEnabled
+            toolbarView.isTextStrokeEnabled = activeTextStrokeEnabled
+            toolbarView.selectedMagnifierShape = activeMagnifierShape
+            toolbarView.selectedMagnifierFactor = activeMagnifierFactor
+            toolbarView.isMagnifierConnectorEnabled = activeMagnifierConnectorEnabled
+            syncSessionHistoryState()
+        }
     }
 
     func syncSessionHistoryState() {
@@ -169,21 +172,23 @@ extension AnnotationSessionHost {
     }
 
     func sessionApplyItemStyleToToolbar(_ item: AnnotationItem, tool: AnnotationTool) {
-        if tool.usesColor { toolbarView.selectedColor = item.color }
-        if tool.usesLineWidth { toolbarView.selectedLineWidth = item.lineWidth }
-        if tool.usesLineStyle { toolbarView.selectedLineStyle = item.lineStyle }
-        if tool.usesArrowStyle { toolbarView.selectedArrowStyle = item.arrowStyle }
-        if tool.usesFillMode { toolbarView.isShapeFilled = item.isFilled }
-        if tool.usesOpacity { toolbarView.selectedOpacity = item.opacity }
-        if tool.usesTextStyle {
-            toolbarView.isTextBackgroundEnabled = item.textStyle.backgroundColor != nil
-            toolbarView.isTextStrokeEnabled = item.textStyle.strokeWidth > 0
-        }
-        if case let .text(_, _, fontSize) = item.kind { toolbarView.selectedFontSize = fontSize }
-        if case let .magnifier(_, _, factor, shape, _, connector) = item.kind {
-            toolbarView.selectedMagnifierFactor = factor
-            toolbarView.selectedMagnifierShape = shape
-            toolbarView.isMagnifierConnectorEnabled = connector
+        toolbarView.performBatchUpdate {
+            if tool.usesColor { toolbarView.selectedColor = item.color }
+            if tool.usesLineWidth { toolbarView.selectedLineWidth = item.lineWidth }
+            if tool.usesLineStyle { toolbarView.selectedLineStyle = item.lineStyle }
+            if tool.usesArrowStyle { toolbarView.selectedArrowStyle = item.arrowStyle }
+            if tool.usesFillMode { toolbarView.isShapeFilled = item.isFilled }
+            if tool.usesOpacity { toolbarView.selectedOpacity = item.opacity }
+            if tool.usesTextStyle {
+                toolbarView.isTextBackgroundEnabled = item.textStyle.backgroundColor != nil
+                toolbarView.isTextStrokeEnabled = item.textStyle.strokeWidth > 0
+            }
+            if case let .text(_, _, fontSize) = item.kind { toolbarView.selectedFontSize = fontSize }
+            if case let .magnifier(_, _, factor, shape, _, connector) = item.kind {
+                toolbarView.selectedMagnifierFactor = factor
+                toolbarView.selectedMagnifierShape = shape
+                toolbarView.isMagnifierConnectorEnabled = connector
+            }
         }
     }
 }
@@ -202,7 +207,7 @@ extension AnnotationSessionHost where Self: NSView {
             guard let self else { return }
             commitActiveTextIfNeeded()
             activeTool = tool
-            if tool != .select { selectedAnnotationID = nil }
+            if tool != .select, selectedAnnotationID != nil { selectedAnnotationID = nil }
             toolbarView.selectedOpacity = tool == .highlighter ? activeHighlighterOpacity : activeOpacity
             sessionLayoutToolbarAfterToolChange()
         }
@@ -304,11 +309,9 @@ extension AnnotationSessionHost where Self: NSView {
     }
 
     private func sessionUpdateTextStyleToggle(isBackground: Bool, enabled: Bool) {
-        guard let item = selectedAnnotation, case .text = item.kind else {
-            if isBackground { activeTextBackgroundEnabled = enabled } else { activeTextStrokeEnabled = enabled }
-            sessionPersistStylePreferences()
-            return
-        }
+        if isBackground { activeTextBackgroundEnabled = enabled } else { activeTextStrokeEnabled = enabled }
+        sessionPersistStylePreferences()
+        guard let item = selectedAnnotation, case .text = item.kind else { return }
         let bgOn = isBackground ? enabled : (item.textStyle.backgroundColor != nil)
         let strokeOn = isBackground ? (item.textStyle.strokeWidth > 0) : enabled
         let style = currentTextStyle(backgroundEnabled: bgOn, strokeEnabled: strokeOn, baseColor: item.color)
@@ -375,16 +378,6 @@ extension AnnotationSessionHost where Self: NSView {
         }
         syncSessionHistoryState()
         sessionNotifyAnnotationsChanged()
-    }
-
-    func deleteSelectedAnnotation() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, let id = selectedAnnotationID else { return }
-        if history.remove(id: id) {
-            selectedAnnotationID = nil
-            syncSessionHistoryState()
-            sessionNotifyAnnotationsChanged()
-        }
     }
 
     func commitPendingOpacityChangeIfNeeded() {

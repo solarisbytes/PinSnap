@@ -72,6 +72,13 @@ extension SelectionView {
         if let selectedItem = selectedAnnotation {
             drawAnnotationSelection(for: contentDisplayAnnotation(selectedItem))
         }
+        let hoveredItem = hoveredAnnotationID.flatMap { id -> AnnotationItem? in
+            guard id != selectedAnnotationID else { return nil }
+            return history.annotations.first(where: { $0.id == id })
+        }
+        if let hoveredItem {
+            AnnotationEditing.drawHoverOverlay(for: contentDisplayAnnotation(hoveredItem))
+        }
     }
 
     private func pendingDraftAnnotation() -> AnnotationItem? {

@@ -76,6 +76,9 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         didSet { syncToolbarSelectionState() }
     }
 
+    var hoveredAnnotationID: UUID?
+    var pendingSelectAnnotationID: UUID?
+
     let effectPatchCache = EffectPatchCache()
     var activeTextField: NSTextField?
     var exactSizeEditorView: NSView?
@@ -194,6 +197,8 @@ final class SelectionView: NSView, NSTextFieldDelegate {
             return
         }
         dragMode = .newSelection(start: point)
+        pendingSelectAnnotationID = nil
+        hoveredAnnotationID = nil
         toolbarView.dismissTransientUI()
         toolbarView.isHidden = true
         if hoveredSnapRect == nil { selectionRect = .zero }
@@ -212,6 +217,8 @@ final class SelectionView: NSView, NSTextFieldDelegate {
         removeInlineConfirmation()
         removeActiveTextField()
         selectedAnnotationID = nil
+        pendingSelectAnnotationID = nil
+        hoveredAnnotationID = nil
         history.reset()
         hoveredSnapRect = nil
         toolbarView.cleanup()

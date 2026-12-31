@@ -107,6 +107,8 @@ extension SelectionView {
         selectionRect = baseRect
         history = AnnotationHistory(initialAnnotations: restoredAnnotations)
         selectedAnnotationID = nil
+        hoveredAnnotationID = nil
+        pendingSelectAnnotationID = nil
         hoveredSnapRect = nil
         syncAfterReplayTransition(exportStyle: entry.exportStyle)
         let count = historyStore?.count ?? 0

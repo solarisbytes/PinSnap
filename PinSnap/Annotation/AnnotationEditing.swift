@@ -61,7 +61,15 @@ enum AnnotationEditing {
                 height: abs(end.y - start.y) + pad * 2
             )
         case let .arrow(start, end):
-            let pad = max(8, item.lineWidth * 2)
+            let basePad = max(8, item.lineWidth * 2)
+            let pad: CGFloat = if item.arrowStyle == .tapered {
+                max(basePad, TaperedArrowGeometry.metrics(
+                    forLength: hypot(end.x - start.x, end.y - start.y),
+                    lineWidth: item.lineWidth
+                ).headWidth / 2 + 2)
+            } else {
+                basePad
+            }
             return CGRect(
                 x: min(start.x, end.x) - pad,
                 y: min(start.y, end.y) - pad,
@@ -88,7 +96,7 @@ enum AnnotationEditing {
         }
     }
 
-    private static func pointsBounds(_ points: [CGPoint], pad: CGFloat) -> CGRect {
+    static func pointsBounds(_ points: [CGPoint], pad: CGFloat) -> CGRect {
         guard let first = points.first else { return .null }
         var minX = first.x
         var maxX = first.x
@@ -123,6 +131,12 @@ enum AnnotationEditing {
             let threshold = max(tolerance, item.lineWidth / 2 + 4)
             return distance(from: point, toSegmentFrom: start, to: end) <= threshold
         case let .arrow(start, end):
+            if item.arrowStyle == .tapered {
+                let shape = TaperedArrowGeometry.shape(start: start, end: end, lineWidth: item.lineWidth)
+                if let shape {
+                    return TaperedArrowGeometry.contains(point: point, shape: shape, tolerance: tolerance)
+                }
+            }
             let threshold = max(tolerance, item.lineWidth / 2 + 4)
             return distance(from: point, toSegmentFrom: start, to: end) <= threshold
         case let .freehand(points):
@@ -169,7 +183,13 @@ enum AnnotationEditing {
             }
             result.append((.magnifierSource, CGPoint(x: sourceRect.midX, y: sourceRect.midY)))
             return result
-        case .freehand, .highlighter, .text, .stepCounter:
+        case .freehand, .highlighter:
+            let centers = SelectionGeometry.handleCenters(for: boundingRect(for: item).standardized)
+            let cornerHandles: [SelectionHandle] = [.topLeft, .topRight, .bottomLeft, .bottomRight]
+            return cornerHandles.compactMap { handle in
+                centers[handle].map { (AnnotationControlHandle.rectHandle(handle), $0) }
+            }
+        case .text, .stepCounter:
             return []
         }
     }

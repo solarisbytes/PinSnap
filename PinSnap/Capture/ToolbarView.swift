@@ -5,10 +5,28 @@ import AppKit
 @MainActor
 final class ToolbarView: NSView {
     let mode: ToolbarMode
+    private var isUpdatingBatch = false
+
+    func performBatchUpdate(_ updates: () -> Void) {
+        let wasUpdating = isUpdatingBatch
+        isUpdatingBatch = true
+        updates()
+        isUpdatingBatch = wasUpdating
+        if !wasUpdating {
+            updateControlStates()
+        }
+    }
+
+    private func didChangeControlState() {
+        if !isUpdatingBatch {
+            updateControlStates()
+        }
+    }
+
     var selectedTool: AnnotationTool = .select {
         didSet {
             if oldValue == selectedTool {
-                updateControlStates()
+                didChangeControlState()
                 return
             }
             suppressesInspectedAutoPresentation = false
@@ -27,45 +45,47 @@ final class ToolbarView: NSView {
                     break
                 }
             }
-            updateControlStates()
+            didChangeControlState()
         }
     }
 
     var inspectedAnnotationTool: AnnotationTool? {
         didSet {
-            suppressesInspectedAutoPresentation = false
+            if inspectedAnnotationTool != nil {
+                suppressesInspectedAutoPresentation = false
+            }
             if selectedTool == .select {
                 if let tool = inspectedAnnotationTool, tool.usesStyleOptions {
                     if case .tool = presentedSubToolbar {
                         presentedSubToolbar = .tool(tool)
-                        updateControlStates()
+                        didChangeControlState()
                         return
                     }
                 } else if case .tool = presentedSubToolbar {
                     dismissSubToolbar()
                 }
             }
-            updateControlStates()
+            didChangeControlState()
         }
     }
 
-    var selectedColor: SRGBColor = .red { didSet { updateControlStates() } }
-    var selectedLineWidth: CGFloat = 4 { didSet { updateControlStates() } }
-    var selectedFontSize: CGFloat = 18 { didSet { updateControlStates() } }
-    var selectedOpacity: CGFloat = 1.0 { didSet { updateControlStates() } }
-    var selectedLineStyle: AnnotationLineStyle = .solid { didSet { updateControlStates() } }
-    var selectedArrowStyle: AnnotationArrowStyle = .single { didSet { updateControlStates() } }
-    var isShapeFilled = false { didSet { updateControlStates() } }
-    var isTextBackgroundEnabled = false { didSet { updateControlStates() } }
-    var isTextStrokeEnabled = false { didSet { updateControlStates() } }
-    var selectedMagnifierShape: MagnifierShape = .circle { didSet { updateControlStates() } }
-    var selectedMagnifierFactor: CGFloat = 2.0 { didSet { updateControlStates() } }
-    var isMagnifierConnectorEnabled = true { didSet { updateControlStates() } }
-    var selectedAspectRatio: SelectionAspectRatio = .free { didSet { updateControlStates() } }
-    var selectedSizeUnit: SizeDisplayUnit = .px { didSet { updateControlStates() } }
+    var selectedColor: SRGBColor = .red { didSet { didChangeControlState() } }
+    var selectedLineWidth: CGFloat = 4 { didSet { didChangeControlState() } }
+    var selectedFontSize: CGFloat = 18 { didSet { didChangeControlState() } }
+    var selectedOpacity: CGFloat = 1.0 { didSet { didChangeControlState() } }
+    var selectedLineStyle: AnnotationLineStyle = .solid { didSet { didChangeControlState() } }
+    var selectedArrowStyle: AnnotationArrowStyle = .tapered { didSet { didChangeControlState() } }
+    var isShapeFilled = false { didSet { didChangeControlState() } }
+    var isTextBackgroundEnabled = false { didSet { didChangeControlState() } }
+    var isTextStrokeEnabled = false { didSet { didChangeControlState() } }
+    var selectedMagnifierShape: MagnifierShape = .circle { didSet { didChangeControlState() } }
+    var selectedMagnifierFactor: CGFloat = 2.0 { didSet { didChangeControlState() } }
+    var isMagnifierConnectorEnabled = true { didSet { didChangeControlState() } }
+    var selectedAspectRatio: SelectionAspectRatio = .free { didSet { didChangeControlState() } }
+    var selectedSizeUnit: SizeDisplayUnit = .px { didSet { didChangeControlState() } }
     var canUndo = false { didSet { undoButton.isEnabled = canUndo } }
     var canRedo = false { didSet { redoButton.isEnabled = canRedo } }
-    var isExportStyleEnabled = false { didSet { updateControlStates() } }
+    var isExportStyleEnabled = false { didSet { didChangeControlState() } }
 
     var onSelectTool: ((AnnotationTool) -> Void)?
     var onSelectColor: ((SRGBColor) -> Void)?
@@ -131,19 +151,19 @@ final class ToolbarView: NSView {
     let fillModeSegment = ToolbarOptionSegmentedControl()
     let resetStyleButton = ToolbarIconButton()
     let fontSegment = ToolbarOptionSegmentedControl()
-    let textBackgroundButton = NSButton()
-    let textStrokeButton = NSButton()
+    let textBackgroundButton = ToolbarTextButton()
+    let textStrokeButton = ToolbarTextButton()
     let magnifierShapeSegment = ToolbarOptionSegmentedControl()
     let magnifierFactorSegment = ToolbarOptionSegmentedControl()
-    let magnifierConnectorButton = NSButton()
+    let magnifierConnectorButton = ToolbarTextButton()
     let opacityControl = NSView()
     let opacitySlider = OpacitySlider()
     let opacityValueLabel = NSTextField(labelWithString: "100%")
     let customColorButton = ToolbarIconButton()
-    let exportStyleButton = NSButton()
-    let sizeUnitButton = NSButton()
-    let exactSizeButton = NSButton()
-    let barcodeButton = NSButton()
+    let exportStyleButton = ToolbarTextButton()
+    let sizeUnitButton = ToolbarTextButton()
+    let exactSizeButton = ToolbarTextButton()
+    let barcodeButton = ToolbarTextButton()
     var aspectRatioButtons: [NSButton] = []
     var variantButtons: [AnnotationTool: ToolbarIconButton] = [:]
     var displayedVariantGroup: ToolbarToolGroup?
@@ -206,5 +226,9 @@ final class ToolbarView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let localPoint = convert(point, from: superview)
         return containsToolbarPoint(localPoint) ? super.hitTest(point) : nil
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: ToolbarCursorPolicy.cursor(isEnabled: true, isClickableControl: false).nsCursor)
     }
 }

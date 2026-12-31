@@ -22,49 +22,44 @@ extension SelectionView {
     }
 
     func updateCursor(for point: CGPoint) {
-        if let dragMode {
-            switch dragMode {
-            case .move, .moveAnnotation:
-                NSCursor.closedHand.set()
-            case let .resize(handle, _):
-                OverlayDrawing.resizeCursor(for: handle).set()
-            case let .resizeAnnotation(_, handle, _, _):
-                switch handle {
-                case let .rectHandle(rectHandle):
-                    OverlayDrawing.resizeCursor(for: rectHandle).set()
-                case .lineStart, .lineEnd, .arrowStart, .arrowEnd:
-                    NSCursor.crosshair.set()
-                case .magnifierSource:
-                    NSCursor.closedHand.set()
-                }
-            case .newSelection, .drawAnnotation, .eraseAnnotations:
-                NSCursor.crosshair.set()
-            }
-            return
-        }
-        if isPointOverToolbar(point) {
-            NSCursor.arrow.set()
-            return
-        }
-        if let selection = selectionRect, let selectionCursor = cursor(for: selection, at: point) {
-            selectionCursor.set()
-            return
-        }
-        (activeTool == .text ? NSCursor.iBeam : NSCursor.crosshair).set()
+        let overToolbar = isPointOverToolbar(point)
+        if dragMode == nil, overToolbar { return }
+        resolvedCursorKind(for: point, isOverToolbar: overToolbar).nsCursor.set()
     }
 
-    private func cursor(for selection: CGRect, at point: CGPoint) -> NSCursor? {
-        // Matches handleMouseDown priority: non-select tools draw or enter text inside the selection first.
-        if activeTool != .select, selection.contains(point) {
-            return activeTool == .text ? .iBeam : .crosshair
+    func resolvedCursorKind(for point: CGPoint, isOverToolbar: Bool) -> CanvasCursorKind {
+        let annotationPoint = contentSourcePointForInteraction(atDisplayPoint: point)
+        return CanvasCursorResolver.resolve(CanvasCursorContext(
+            activeTool: activeTool,
+            point: point,
+            annotationPoint: annotationPoint,
+            selection: selectionRect,
+            selectedAnnotation: selectedAnnotation,
+            isOverToolbar: isOverToolbar,
+            annotationHitTolerance: 6 / contentScaleFactor,
+            annotationHandleHitRadius: 7 / contentScaleFactor,
+            drag: cursorDragState
+        ))
+    }
+
+    private var cursorDragState: CanvasCursorDragState {
+        guard let dragMode else { return .none }
+        switch dragMode {
+        case .newSelection:
+            return .newSelection
+        case .move:
+            return .movingSelection
+        case let .resize(handle, _):
+            return .resizingSelection(handle)
+        case .drawAnnotation:
+            return .drawing
+        case .eraseAnnotations:
+            return .erasing
+        case .moveAnnotation:
+            return .movingAnnotation
+        case let .resizeAnnotation(_, handle, _, _):
+            return .resizingAnnotation(handle)
         }
-        if let handle = SelectionGeometry.hitTestHandle(at: point, in: selection) {
-            return OverlayDrawing.resizeCursor(for: handle)
-        }
-        if activeTool == .select, selection.contains(point) {
-            return .openHand
-        }
-        return nil
     }
 
     func handleColorPickKey() {
@@ -93,20 +88,18 @@ extension SelectionView {
 
     func moveSelectionWithArrow(keyCode: UInt16, isShiftPressed: Bool) {
         guard let selection = selectionRect else { return }
-        let stepPixels: CGFloat = isShiftPressed ? 10 : 1
-        let step = singlePixelStep(multiplier: stepPixels)
-        let delta: CGPoint = switch Int(keyCode) {
-        case kVK_LeftArrow: CGPoint(x: -step.width, y: 0)
-        case kVK_RightArrow: CGPoint(x: step.width, y: 0)
-        case kVK_UpArrow: CGPoint(x: 0, y: step.height)
-        case kVK_DownArrow: CGPoint(x: 0, y: -step.height)
-        default: .zero
-        }
+        let step = singlePixelStep(multiplier: isShiftPressed ? 10 : 1)
+        let delta = AnnotationSessionLogic.arrowNudgeDelta(keyCode: keyCode, step: step)
         guard delta != .zero else { return }
         let proposed = CGPoint(x: selection.origin.x + delta.x, y: selection.origin.y + delta.y)
         selectionRect = SelectionGeometry.move(rect: selection, proposedOrigin: proposed, in: interactionBounds)
         layoutToolbar()
         needsDisplay = true
+    }
+
+    func nudgeSelectedAnnotation(keyCode: UInt16, isShiftPressed: Bool) {
+        let step = singlePixelStep(multiplier: isShiftPressed ? 10 : 1)
+        sessionNudgeSelectedAnnotation(keyCode: keyCode, step: step)
     }
 
     func adjustSelectionEdge(keyCode: UInt16, shrink: Bool) {

@@ -64,6 +64,7 @@ final class ToolbarIconButton: NSButton {
                 isHovered = false
                 onHoverChanged?(self, false)
             }
+            window?.invalidateCursorRects(for: self)
             updateAppearance(animated: false)
         }
     }
@@ -134,7 +135,7 @@ final class ToolbarIconButton: NSButton {
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .arrow)
+        addCursorRect(bounds, cursor: ToolbarCursorPolicy.cursor(isEnabled: isEnabled).nsCursor)
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -258,65 +259,5 @@ final class ToolbarIconButton: NSButton {
             shadowOpacity: 0,
             tint: activeTint
         )
-    }
-}
-
-final class ToolbarColorSwatchButton: NSButton {
-    private let colorLayer = CALayer()
-    private let ringLayer = CALayer()
-
-    init(color: SRGBColor) {
-        super.init(frame: .zero)
-        title = ""
-        isBordered = false
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.clear.cgColor
-
-        colorLayer.cornerRadius = 9
-        colorLayer.backgroundColor = color.cgColor
-        colorLayer.borderWidth = 1
-        colorLayer.borderColor = HUDStyle.borderStrong.cgColor
-        layer?.addSublayer(colorLayer)
-
-        ringLayer.backgroundColor = NSColor.clear.cgColor
-        ringLayer.borderColor = NSColor.white.cgColor
-        ringLayer.isHidden = true
-        layer?.addSublayer(ringLayer)
-    }
-
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) {
-        nil
-    }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let ringSide = min(25, min(bounds.width, bounds.height))
-        let colorSide = ringSide * 18 / 25
-        ringLayer.cornerRadius = ringSide / 2
-        ringLayer.borderWidth = min(1.8, ringSide * 1.8 / 25)
-        ringLayer.frame = CGRect(
-            x: bounds.midX - ringSide / 2,
-            y: bounds.midY - ringSide / 2,
-            width: ringSide,
-            height: ringSide
-        )
-        colorLayer.cornerRadius = colorSide / 2
-        colorLayer.frame = CGRect(
-            x: bounds.midX - colorSide / 2,
-            y: bounds.midY - colorSide / 2,
-            width: colorSide,
-            height: colorSide
-        )
-        CATransaction.commit()
-    }
-
-    func setSelected(_ selected: Bool) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ringLayer.isHidden = !selected
-        CATransaction.commit()
     }
 }

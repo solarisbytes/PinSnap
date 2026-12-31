@@ -42,6 +42,7 @@ extension SelectionView {
             next = defaults
         }
         applyPreferences(next)
+        sessionApplyResetDefaultsToSelectionIfNeeded()
         if dragMode == nil { layoutToolbar() }
         needsDisplay = true
         showHint(L10n.tr("selection.hint.resetStyle"), duration: 1.4)

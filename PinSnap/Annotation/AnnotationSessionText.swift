@@ -66,16 +66,19 @@ extension AnnotationSessionHost where Self: NSView {
                 selectedAnnotationID = nil
             } else {
                 history.replace(id: editID, with: AnnotationEditing.updatedText(existing, content: trimmed))
+                selectedAnnotationID = editID
             }
             syncSessionHistoryState()
         } else if !trimmed.isEmpty {
-            history.append(AnnotationItem(
+            let item = AnnotationItem(
                 kind: .text(origin: origin, content: trimmed, fontSize: activeFontSize),
                 color: activeColor,
                 lineWidth: activeLineWidth,
                 opacity: activeOpacity,
                 textStyle: currentTextStyle()
-            ))
+            )
+            history.append(item)
+            selectedAnnotationID = item.id
             syncSessionHistoryState()
         }
         sessionNotifyAnnotationsChanged()

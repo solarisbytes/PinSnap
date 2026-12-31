@@ -159,8 +159,8 @@ struct ToolbarMouseRoutingTests {
         #expect(view.activeTool == .eraser)
     }
 
-    @Test("Starting a canvas drawing hides the main toolbar and dismisses the sub-toolbar")
-    func drawingHidesToolbarAndSubToolbar() throws {
+    @Test("Drawing keeps the toolbar and style sub-toolbar visible, frozen, and auto-selects the new shape")
+    func drawingKeepsToolbarVisibleAndAutoSelects() throws {
         let fixture = try makeFixture()
         defer { fixture.window.close() }
         let view = fixture.view
@@ -171,14 +171,23 @@ struct ToolbarMouseRoutingTests {
         toolbar.presentSubToolbar(.tool(.rectangle), toggle: false)
         #expect(!toolbar.isHidden)
         #expect(toolbar.presentedSubToolbar == .tool(.rectangle))
+        let frameBeforeDrag = toolbar.frame
 
         view.handleExternalMouseDown(atPrimaryLocal: CGPoint(x: 300, y: 300), clickCount: 1, isShiftPressed: false)
-        #expect(toolbar.isHidden)
-        #expect(toolbar.presentedSubToolbar == nil)
-
-        view.handleExternalMouseUp(atPrimaryLocal: CGPoint(x: 360, y: 340))
         #expect(!toolbar.isHidden)
-        #expect(toolbar.presentedSubToolbar == nil)
+        #expect(toolbar.presentedSubToolbar == .tool(.rectangle))
+        #expect(toolbar.frame == frameBeforeDrag)
+
+        view.handleExternalDrag(toPrimaryLocal: CGPoint(x: 380, y: 360), isShiftPressed: false)
+        #expect(!toolbar.isHidden)
+        #expect(toolbar.presentedSubToolbar == .tool(.rectangle))
+        #expect(toolbar.frame == frameBeforeDrag)
+
+        view.handleExternalMouseUp(atPrimaryLocal: CGPoint(x: 380, y: 360))
+        #expect(!toolbar.isHidden)
+        #expect(toolbar.presentedSubToolbar == .tool(.rectangle))
+        #expect(view.annotations.count == 1)
+        #expect(view.selectedAnnotationID == view.annotations.first?.id)
     }
 
     private func makeFixture() throws -> Fixture {

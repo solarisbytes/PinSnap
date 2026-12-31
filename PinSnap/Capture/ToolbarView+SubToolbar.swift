@@ -32,7 +32,7 @@ extension ToolbarView {
         pinStack(moreStack, to: moreContainer, insets: NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0))
 
         for (index, ratio) in SelectionAspectRatio.allCases.enumerated() {
-            let button = NSButton()
+            let button = ToolbarTextButton()
             configureTextActionButton(button, title: ratio.displayTitle, tooltip: ratio.displayTitle)
             button.tag = index
             button.target = self
@@ -85,6 +85,16 @@ extension ToolbarView {
     }
 
     private func currentStyleTool() -> AnnotationTool {
+        if let inspected = inspectedAnnotationTool, inspected.usesStyleOptions {
+            switch presentedSubToolbar {
+            case nil, .tool:
+                return inspected
+            case let .group(group) where group.contains(inspected):
+                return inspected
+            default:
+                break
+            }
+        }
         if let presentedSubToolbar {
             switch presentedSubToolbar {
             case let .group(group):
@@ -107,7 +117,10 @@ extension ToolbarView {
         customColorButton.isHidden = !styleTool.usesColor
         paletteSeparator.isHidden = !styleTool.usesColor
         widthSegment.isHidden = !styleTool.usesLineWidth
-        lineStyleSegment.isHidden = !styleTool.usesLineStyle || (styleTool.usesFillMode && isShapeFilled)
+        let taperedArrowHidesLineStyle = styleTool == .arrow && selectedArrowStyle == .tapered
+        lineStyleSegment.isHidden = !styleTool.usesLineStyle
+            || (styleTool.usesFillMode && isShapeFilled)
+            || taperedArrowHidesLineStyle
         arrowStyleSegment.isHidden = !styleTool.usesArrowStyle
         fillModeSegment.isHidden = !styleTool.usesFillMode
         fontSegment.isHidden = !styleTool.usesFontSize
@@ -185,7 +198,7 @@ extension ToolbarView {
         if let index = AnnotationLineStyle.allCases.firstIndex(of: selectedLineStyle) {
             lineStyleSegment.selectedSegment = index
         }
-        arrowStyleSegment.selectedSegment = selectedArrowStyle == .double ? 1 : 0
+        arrowStyleSegment.selectedSegment = AnnotationArrowStyle.allCases.firstIndex(of: selectedArrowStyle) ?? 0
         fillModeSegment.selectedSegment = isShapeFilled ? 1 : 0
         if let index = fontSizes.firstIndex(where: { abs($0 - selectedFontSize) < 0.5 }) {
             fontSegment.selectedSegment = index

@@ -8,9 +8,9 @@ struct CapturePreferences: Equatable, Sendable {
     var lineWidth: CGFloat = 4
     var fontSize: CGFloat = 18
     var opacity: CGFloat = 1.0
-    var highlighterOpacity: CGFloat = 0.4
+    var highlighterOpacity: CGFloat = 1.0
     var lineStyle: AnnotationLineStyle = .solid
-    var arrowStyle: AnnotationArrowStyle = .single
+    var arrowStyle: AnnotationArrowStyle = .tapered
     var shapeFilled: Bool = false
     var textBackgroundEnabled: Bool = false
     var textStrokeEnabled: Bool = false

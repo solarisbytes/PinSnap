@@ -299,6 +299,7 @@ struct MagnifierReplayAndLayoutTests {
         #expect(!view.toolbarView.isShapeFilled)
         view.toolbarView.onSelectTool?(.rectangle)
         #expect(view.activeShapeFilled)
+        #expect(view.selectedAnnotationID == nil)
         #expect(view.toolbarView.isShapeFilled)
 
         let draft = view.makeAnnotationItem(
