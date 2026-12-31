@@ -5,10 +5,12 @@ import AppKit
 final class StepperPresetField: NSView {
     let textField: NSTextField
     let stepper: NSStepper
+    private let contentRow = NSStackView()
 
     private let presets: [Double]
     private let fallbackValue: Double
     private let normalizeValue: (Double) -> Double
+    var onValueChanged: ((Double) -> Void)?
 
     var value: Double {
         get {
@@ -39,7 +41,7 @@ final class StepperPresetField: NSView {
         textField = NSTextField(string: "\(Int(initialValue.rounded()))")
         textField.alignment = .center
         textField.translatesAutoresizingMaskIntoConstraints = false
-        textField.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        textField.widthAnchor.constraint(equalToConstant: 40).isActive = true
         if let accessibilityIdentifier {
             textField.setAccessibilityIdentifier(accessibilityIdentifier)
         }
@@ -67,16 +69,16 @@ final class StepperPresetField: NSView {
             views.append(UIComponentFactory.noteLabel(trailingNote, wrapping: false))
         }
 
-        let row = NSStackView(views: views)
-        row.orientation = .horizontal
-        row.spacing = 8
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
+        contentRow.setViews(views, in: .leading)
+        contentRow.orientation = .horizontal
+        contentRow.spacing = 4
+        contentRow.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(contentRow)
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor),
-            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor)
+            contentRow.leadingAnchor.constraint(equalTo: leadingAnchor),
+            contentRow.trailingAnchor.constraint(equalTo: trailingAnchor),
+            contentRow.topAnchor.constraint(equalTo: topAnchor),
+            contentRow.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         applyValue(initialValue)
     }
@@ -84,6 +86,10 @@ final class StepperPresetField: NSView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         nil
+    }
+
+    override var intrinsicContentSize: NSSize {
+        contentRow.fittingSize
     }
 
     private func makePresetButtons(titles: [String]?) -> [NSButton] {
@@ -111,11 +117,13 @@ final class StepperPresetField: NSView {
     @objc
     private func textFieldChanged() {
         applyValue(value)
+        onValueChanged?(value)
     }
 
     @objc
     private func stepperChanged() {
         value = stepper.doubleValue
+        onValueChanged?(value)
     }
 
     @objc
@@ -123,5 +131,6 @@ final class StepperPresetField: NSView {
         let index = sender.tag
         guard presets.indices.contains(index) else { return }
         value = presets[index]
+        onValueChanged?(value)
     }
 }

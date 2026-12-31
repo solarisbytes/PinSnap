@@ -40,7 +40,27 @@ final class SettingsThemedView: NSView {
     }
 }
 
-/// Flipped, auto-laid-out container for grouped settings cards that updates border color on appearance changes.
+/// Handle for a card row so callers can hide/show the row together with its top divider.
+@MainActor
+final class SettingsCardRow {
+    private let rowView: NSView
+    private let dividerView: NSView?
+
+    init(rowView: NSView, dividerView: NSView?) {
+        self.rowView = rowView
+        self.dividerView = dividerView
+    }
+
+    var isHidden: Bool {
+        get { rowView.isHidden }
+        set {
+            rowView.isHidden = newValue
+            dividerView?.isHidden = newValue
+        }
+    }
+}
+
+/// Flipped, auto-laid-out container for grouped settings cards that updates colors on appearance changes.
 @MainActor
 final class SettingsCardView: NSView {
     private let rowsStack = NSStackView()
@@ -52,12 +72,13 @@ final class SettingsCardView: NSView {
         wantsLayer = true
         layer?.cornerRadius = SettingsDesignSystem.cardCornerRadius
         layer?.borderWidth = 0.5
-        layer?.masksToBounds = false
+        layer?.masksToBounds = true
         updateAppearanceColors()
 
         rowsStack.orientation = .vertical
         rowsStack.alignment = .leading
         rowsStack.spacing = 0
+        rowsStack.detachesHiddenViews = true
         rowsStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(rowsStack)
 
@@ -81,32 +102,21 @@ final class SettingsCardView: NSView {
 
     private func updateAppearanceColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.92).cgColor
-            layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.45).cgColor
+            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
         }
     }
 
     /// Adds a row view with an automatic hairline divider between consecutive rows.
+    @discardableResult
     func addRow(
         _ view: NSView,
         insetLeading: CGFloat = SettingsDesignSystem.cardHorizontalPadding,
         insetTrailing: CGFloat = SettingsDesignSystem.cardHorizontalPadding,
         insetVertical: CGFloat = SettingsDesignSystem.cardVerticalPadding
-    ) {
-        if rowCount > 0 {
-            let dividerWrapper = NSView()
-            dividerWrapper.translatesAutoresizingMaskIntoConstraints = false
-            let line = SettingsDesignSystem.makeHairlineDivider()
-            dividerWrapper.addSubview(line)
-            NSLayoutConstraint.activate([
-                line.leadingAnchor.constraint(
-                    equalTo: dividerWrapper.leadingAnchor,
-                    constant: SettingsDesignSystem.rowSeparatorLeadingInset
-                ),
-                line.trailingAnchor.constraint(equalTo: dividerWrapper.trailingAnchor),
-                line.topAnchor.constraint(equalTo: dividerWrapper.topAnchor),
-                line.bottomAnchor.constraint(equalTo: dividerWrapper.bottomAnchor)
-            ])
+    ) -> SettingsCardRow {
+        let dividerWrapper = makeDividerWrapperIfNeeded()
+        if let dividerWrapper {
             rowsStack.addArrangedSubview(dividerWrapper)
             dividerWrapper.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
         }
@@ -124,63 +134,46 @@ final class SettingsCardView: NSView {
         rowsStack.addArrangedSubview(wrapper)
         wrapper.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
         rowCount += 1
+        return SettingsCardRow(rowView: wrapper, dividerView: dividerWrapper)
     }
 
-    /// Adds a view that manages its own internal padding/dividers directly to the card.
-    func addRawContent(_ view: NSView) {
-        view.translatesAutoresizingMaskIntoConstraints = false
-        rowsStack.addArrangedSubview(view)
-        view.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
-        rowCount += 1
+    func resetRows() {
+        rowsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        rowCount = 0
+    }
+
+    private func makeDividerWrapperIfNeeded() -> NSView? {
+        guard rowCount > 0 else { return nil }
+        let dividerWrapper = NSView()
+        dividerWrapper.translatesAutoresizingMaskIntoConstraints = false
+        let line = SettingsDesignSystem.makeHairlineDivider()
+        dividerWrapper.addSubview(line)
+        NSLayoutConstraint.activate([
+            line.leadingAnchor.constraint(
+                equalTo: dividerWrapper.leadingAnchor,
+                constant: SettingsDesignSystem.rowSeparatorLeadingInset
+            ),
+            line.trailingAnchor.constraint(equalTo: dividerWrapper.trailingAnchor),
+            line.topAnchor.constraint(equalTo: dividerWrapper.topAnchor),
+            line.bottomAnchor.constraint(equalTo: dividerWrapper.bottomAnchor)
+        ])
+        return dividerWrapper
     }
 }
 
-/// Compact rounded status indicator with a colored dot and label text.
+/// Small appearance-reactive status dot used by the MCP status row.
 @MainActor
-final class SettingsStatusPillView: NSView {
-    private let dotView = NSView()
-    private let label = NSTextField(labelWithString: "")
-
-    var text: String {
-        get { label.stringValue }
-        set { label.stringValue = newValue }
-    }
-
+final class SettingsStatusDotView: NSView {
     var dotColor: NSColor = .tertiaryLabelColor {
-        didSet { updateColors() }
+        didSet { updateColor() }
     }
 
-    init(text: String = "", dotColor: NSColor = .tertiaryLabelColor) {
-        self.dotColor = dotColor
-        super.init(frame: .zero)
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        layer?.cornerRadius = 9
-        layer?.borderWidth = 0.5
-
-        dotView.translatesAutoresizingMaskIntoConstraints = false
-        dotView.wantsLayer = true
-        dotView.layer?.cornerRadius = 3.5
-
-        label.stringValue = text
-        label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.textColor = .secondaryLabelColor
-        label.lineBreakMode = .byTruncatingMiddle
-        label.translatesAutoresizingMaskIntoConstraints = false
-
-        addSubview(dotView)
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            dotView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            dotView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            dotView.widthAnchor.constraint(equalToConstant: 7),
-            dotView.heightAnchor.constraint(equalToConstant: 7),
-            label.leadingAnchor.constraint(equalTo: dotView.trailingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 3),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3)
-        ])
-        updateColors()
+        layer?.cornerRadius = 3.5
+        updateColor()
     }
 
     @available(*, unavailable)
@@ -190,14 +183,12 @@ final class SettingsStatusPillView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        updateColors()
+        updateColor()
     }
 
-    private func updateColors() {
+    private func updateColor() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            dotView.layer?.backgroundColor = dotColor.cgColor
-            layer?.backgroundColor = dotColor.withAlphaComponent(0.10).cgColor
-            layer?.borderColor = dotColor.withAlphaComponent(0.28).cgColor
+            layer?.backgroundColor = dotColor.cgColor
         }
     }
 }

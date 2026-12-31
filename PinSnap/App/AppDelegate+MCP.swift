@@ -39,7 +39,7 @@ extension AppDelegate {
         )
         mcpServerController = controller
         if prefs.enabled {
-            Task { await controller.applyConfiguration(enabled: true, port: prefs.port) }
+            applyMCPServerPreferences(prefs)
         }
     }
 
@@ -64,15 +64,15 @@ extension AppDelegate {
             refreshMCPSettingsStatus()
         }
         settingsController?.onMCPRetry = { [weak self] in
-            guard let self, let controller = mcpServerController else { return }
+            guard let self, mcpServerController != nil else { return }
             var prefs = mcpPreferencesStore.load()
             prefs.enabled = true
             mcpPreferencesStore.save(prefs)
             shortcutSettingsController?.setMCPServerEnabledInUI(true)
-            Task {
-                await controller.applyConfiguration(enabled: true, port: prefs.port)
-                await MainActor.run { [weak self] in self?.refreshMCPSettingsStatus() }
-            }
+            applyMCPServerPreferences(prefs)
+        }
+        settingsController?.onRefreshMCPStatus = { [weak self] in
+            self?.refreshMCPSettingsStatus()
         }
     }
 

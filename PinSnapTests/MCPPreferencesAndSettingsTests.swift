@@ -84,7 +84,7 @@ struct MCPPreferencesAndSettingsTests {
         await controller.stop()
     }
 
-    @Test("Settings general tab MCP snapshot roundtrip via Save button and invalid port blocks apply")
+    @Test("Settings MCP tab applies valid ports immediately and rejects invalid ports inline")
     func settingsSnapshotAndPortValidation() throws {
         let suite = "PinSnapTests.MCPSettings.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -108,7 +108,7 @@ struct MCPPreferencesAndSettingsTests {
             snapshot: initial,
             launchAtLoginService: StubLoginService(),
             savePreferencesStore: saveStore,
-            initialTab: .general,
+            initialTab: .mcp,
             onApply: { snapshot in applied = snapshot; return true }
         )
         windowController.loadWindow()
@@ -117,26 +117,26 @@ struct MCPPreferencesAndSettingsTests {
             $0.stringValue == "45123"
         })
         portField.stringValue = "65535"
-        clickSaveButton(in: contentView)
+        sendFieldAction(portField)
         #expect(applied?.mcpServerEnabled == true)
         #expect(applied?.mcpServerPort == 65535)
 
-        // Invalid port on Save must not apply snapshot and must keep window open
         applied = nil
         portField.stringValue = "80"
-        clickSaveButton(in: contentView)
+        sendFieldAction(portField)
         #expect(applied == nil)
         #expect(portField.stringValue == "80")
+        #expect(windowController.mcpTabView.isMCPPortValid == false)
         windowController.close()
     }
 
-    @Test("Settings general tab standalone port validation and MCP status strings never include token")
+    @Test("Settings MCP tab standalone port validation and MCP status strings never include token")
     func statusStringsAndStandaloneTabValidation() {
         let previousLanguage = L10n.overrideLanguage
         L10n.overrideLanguage = .en
         defer { L10n.overrideLanguage = previousLanguage }
 
-        let tab = SettingsGeneralTabView(launchAtLoginService: StubLoginService())
+        let tab = SettingsMCPView()
         for (port, valid) in [(1024, true), (65535, true), (1023, false), (65536, false), (43789, true)] {
             tab.mcpServerPort = port
             #expect(tab.isMCPPortValid == valid, "Port \(port) validity expected \(valid)")
@@ -145,9 +145,9 @@ struct MCPPreferencesAndSettingsTests {
         #expect(tab.mcpServerEnabled)
 
         let running = AppDelegate.mcpStatusText(state: .running(port: 45123), configuredPort: 45123)
-        #expect(running.0 == "Listening on http://127.0.0.1:45123/mcp (loopback only)" && !running.1)
+        #expect(running.0 == L10n.format("settings.mcp.statusListening", "45123") && !running.1)
         let off = AppDelegate.mcpStatusText(state: .stopped, configuredPort: 43789)
-        #expect(off.0 == "Off" && !off.1)
+        #expect(off.0 == L10n.tr("settings.mcp.statusOff") && !off.1)
         let portInUse = AppDelegate.mcpStatusText(state: .failed(.portInUse), configuredPort: 43789)
         #expect(portInUse.1 && portInUse.0.contains("43789"))
         let keychain = AppDelegate.mcpStatusText(state: .failed(.keychainUnavailable(-25308)), configuredPort: 43789)
@@ -167,9 +167,7 @@ private func findViews<T: NSView>(_ root: NSView, ofType type: T.Type) -> [T] {
 }
 
 @MainActor
-private func clickSaveButton(in contentView: NSView) {
-    let buttons = findViews(contentView, ofType: NSButton.self)
-    if let save = buttons.first(where: { $0.keyEquivalent == "\r" }) {
-        save.performClick(nil)
-    }
+private func sendFieldAction(_ field: NSTextField) {
+    guard let action = field.action else { return }
+    NSApp.sendAction(action, to: field.target, from: field)
 }

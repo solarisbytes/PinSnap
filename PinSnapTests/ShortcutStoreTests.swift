@@ -101,6 +101,7 @@ struct ShortcutStoreTests {
             let shortcuts: [HotKeyAction: HotKeyShortcut]
             let ignored: [String]
             let copyAsFile: Bool
+            let autoCheckUpdatesEnabled: Bool
         }
         var closeCount = 0
         var applied: AppliedSettings?
@@ -120,7 +121,8 @@ struct ShortcutStoreTests {
                 applied = AppliedSettings(
                     shortcuts: snapshot.shortcuts,
                     ignored: snapshot.ignoredBundleIDs,
-                    copyAsFile: snapshot.copyAsFileEnabled
+                    copyAsFile: snapshot.copyAsFileEnabled,
+                    autoCheckUpdatesEnabled: snapshot.autoCheckUpdatesEnabled
                 )
                 return true
             }
@@ -135,16 +137,27 @@ struct ShortcutStoreTests {
             ignoredBundleIDs: ["com.example.Blender"],
             copyAsFileEnabled: true
         ))
+        #expect(controller.shortcutsTabView.currentShortcuts()[.capture] == updatedCapture
+            && controller.shortcutsTabView.ignoredBundleIDs == ["com.example.blender"])
 
-        let saveButton = try #require(findButton(
-            titled: L10n.tr("settings.button.save"),
-            in: controller.window?.contentView
+        controller.selectTab(.general)
+        let contentView = try #require(controller.window?.contentView)
+        let updateSwitch = try #require(findSwitch(
+            titled: L10n.tr("settings.general.autoCheckUpdates"), in: contentView
         ))
-        saveButton.performClick(nil)
-        #expect(applied?.shortcuts[.capture] == updatedCapture)
-        #expect(applied?.shortcuts[.pin] == .defaultPin)
-        #expect(applied?.ignored == ["com.example.blender"])
-        #expect(applied?.copyAsFile == true)
+        updateSwitch.performClick(nil)
+        #expect(applied?.shortcuts[.capture] == updatedCapture && applied?.shortcuts[.pin] == .defaultPin)
+        #expect(applied?.ignored == ["com.example.blender"] && applied?.copyAsFile == true
+            && applied?.autoCheckUpdatesEnabled == false)
+    }
+
+    @MainActor
+    private func findSwitch(titled title: String, in view: NSView) -> NSSwitch? {
+        for subview in view.subviews {
+            if let toggle = subview as? NSSwitch, toggle.accessibilityLabel() == title { return toggle }
+            if let found = findSwitch(titled: title, in: subview) { return found }
+        }
+        return nil
     }
 
     @MainActor
@@ -174,11 +187,7 @@ struct ShortcutStoreTests {
         #expect(captureRecorder.title == L10n.tr("settings.shortcuts.recording"))
         #expect(recordingStates == [true])
 
-        let resetButton = try #require(findButton(
-            titled: L10n.tr("settings.button.reset"),
-            in: controller.window?.contentView
-        ))
-        resetButton.performClick(nil)
+        controller.selectTab(.save)
         #expect(captureRecorder.title == "F1")
         #expect(recordingStates == [true, false])
     }

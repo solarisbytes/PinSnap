@@ -1,12 +1,22 @@
 import Carbon.HIToolbox
 import Cocoa
+import UniformTypeIdentifiers
 
 @MainActor
 final class SettingsShortcutsTabView: NSView {
     private var recorders: [HotKeyAction: ShortcutRecorderButton] = [:]
+    private var errorLabels: [HotKeyAction: NSTextField] = [:]
+    private var clearButtons: [HotKeyAction: NSButton] = [:]
+    let ignoredAppsCard = SettingsCardView()
+    var ignoredApps: [String] = []
     private var isRecordingActive = false
+    private var isApplyingState = false
+
+    var onShortcutsChanged: (([HotKeyAction: HotKeyShortcut]) -> Void)?
+    var onIgnoredBundleIDsChanged: (([String]) -> Void)?
     var onRecordingStateChanged: ((Bool) -> Void)?
-    var onStatusMessage: ((String) -> Void)?
+    /// Test-injectable app chooser to avoid presenting a real NSOpenPanel.
+    var appPicker: (() -> [URL])?
 
     init(shortcuts: [HotKeyAction: HotKeyShortcut]) {
         super.init(frame: .zero)
@@ -14,6 +24,7 @@ final class SettingsShortcutsTabView: NSView {
             recorders[action] = ShortcutRecorderButton(shortcut: shortcuts[action])
         }
         buildUI()
+        reload(shortcuts: shortcuts)
     }
 
     @available(*, unavailable)
@@ -22,9 +33,21 @@ final class SettingsShortcutsTabView: NSView {
     }
 
     func reload(shortcuts: [HotKeyAction: HotKeyShortcut]) {
+        isApplyingState = true
+        defer { isApplyingState = false }
         cancelAllRecording()
         for action in HotKeyAction.allCases {
             recorders[action]?.shortcut = shortcuts[action]
+            setError("", for: action)
+            refreshRow(for: action)
+        }
+    }
+
+    var ignoredBundleIDs: [String] {
+        get { ignoredApps }
+        set {
+            ignoredApps = ShortcutStore.normalizeBundleIdentifiers(newValue)
+            renderIgnoredApps()
         }
     }
 
@@ -42,80 +65,185 @@ final class SettingsShortcutsTabView: NSView {
         for (_, recorder) in recorders {
             recorder.cancelRecording()
         }
+        clearAllErrors()
         syncRecordingState()
     }
 
     private func buildUI() {
-        let note = UIComponentFactory.noteLabel(
-            L10n.tr("settings.shortcuts.recordNote"),
-            fontSize: 11,
-            color: .secondaryLabelColor
-        )
-        note.translatesAutoresizingMaskIntoConstraints = false
+        let form = SettingsFormSupport.makeScrollableForm()
+        SettingsFormSupport.installScrollableForm(form, in: self)
+        let stack = form.stack
 
-        let form = SettingsFormSupport.makeScrollableForm(
-            spacing: 12,
-            inset: 8,
-            borderType: .noBorder,
-            autohidesScrollers: true,
-            drawsBackground: false
+        let captureActions: [HotKeyAction] = [
+            .capture,
+            .delayedCapture,
+            .captureLastRegionCopy,
+            .captureLastRegionPin,
+            .captureOCR,
+            .recordScreen
+        ]
+        let pinActions: [HotKeyAction] = [
+            .pin,
+            .togglePinsVisibility,
+            .restoreAllMouseEvents,
+            .reopenLastClosedPin,
+            .openWhiteboard,
+            .openCodeCard
+        ]
+        SettingsFormSupport.addFullWidth(
+            buildShortcutSection(
+                title: L10n.tr("settings.section.capture"),
+                actions: captureActions,
+                showsRecordNote: true
+            ),
+            to: stack
         )
-        let rowsStack = form.stack
+        SettingsFormSupport.addFullWidth(
+            buildShortcutSection(
+                title: L10n.tr("settings.section.pin"),
+                actions: pinActions,
+                showsRecordNote: false
+            ),
+            to: stack
+        )
+        SettingsFormSupport.addFullWidth(buildIgnoredAppsSection(), to: stack)
+    }
 
+    private func buildShortcutSection(
+        title: String,
+        actions: [HotKeyAction],
+        showsRecordNote: Bool
+    ) -> NSStackView {
         let card = SettingsCardView()
-        for action in HotKeyAction.allCases {
+        for action in actions {
             guard let recorder = recorders[action] else { continue }
-            configureRecorder(recorder)
-            card.addRow(makeRow(for: action, recorder: recorder), insetVertical: 9)
+            let row = makeRow(for: action, recorder: recorder)
+            card.addRow(row, insetVertical: 8)
         }
-        SettingsFormSupport.addFullWidth(card, to: rowsStack)
-
-        let scrollView = form.scrollView
-        addSubview(scrollView)
-        addSubview(note)
-        NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            scrollView.bottomAnchor.constraint(equalTo: note.topAnchor, constant: -8),
-            note.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
-            note.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -22),
-            note.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
-        ])
+        let section = SettingsFormSupport.makeSection(title: title, card: card)
+        if showsRecordNote {
+            let note = SettingsFormSupport.makeSectionDescription(L10n.tr("settings.shortcuts.recordNote"))
+            section.addArrangedSubview(note)
+            note.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
+            section.setCustomSpacing(8, after: card)
+        }
+        return section
     }
 
     private func makeRow(for action: HotKeyAction, recorder: ShortcutRecorderButton) -> NSView {
-        var trailingViews: [NSView] = [recorder]
-        if action.defaultShortcut == nil {
-            let clearButton = UIComponentFactory.roundedSmallButton(
-                title: L10n.tr("settings.shortcuts.clear"),
-                target: self,
-                action: #selector(clearClicked(_:)),
-                tag: Int(action.carbonID)
-            )
-            trailingViews.append(clearButton)
-        }
-        let trailing = UIComponentFactory.row(trailingViews, spacing: 8)
-        return SettingsFormSupport.makeSettingRow(
-            title: action.title,
-            trailing: trailing
-        )
+        let errorLabel = NSTextField(wrappingLabelWithString: "")
+        configureErrorLabel(errorLabel, for: action)
+        let textStack = makeTextStack(title: action.title, errorLabel: errorLabel)
+        let clearSlot = makeClearSlot(for: action)
+        configureRecorder(recorder, for: action)
+        let slot = UIComponentFactory.row([recorder, clearSlot], spacing: 6)
+        return SettingsFormSupport.makeRow(textContent: textStack, trailing: slot)
     }
 
-    private func configureRecorder(_ recorder: ShortcutRecorderButton) {
+    private func configureErrorLabel(_ label: NSTextField, for action: HotKeyAction) {
+        label.font = .systemFont(ofSize: 11.5)
+        label.textColor = .systemRed
+        label.isHidden = true
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        errorLabels[action] = label
+    }
+
+    private func makeTextStack(title: String, errorLabel: NSTextField) -> NSStackView {
+        let titleLabel = NSTextField(labelWithString: title)
+        titleLabel.font = .systemFont(ofSize: 13)
+        titleLabel.textColor = .labelColor
+        let stack = NSStackView(views: [titleLabel, errorLabel])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 2
+        return stack
+    }
+
+    private func makeClearSlot(for action: HotKeyAction) -> NSView {
+        let clearButton = NSButton(frame: .zero)
+        clearButton.isBordered = false
+        clearButton.setButtonType(.momentaryChange)
+        clearButton.imagePosition = .imageOnly
+        clearButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
+        clearButton.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
+        clearButton.contentTintColor = .tertiaryLabelColor
+        clearButton.target = self
+        clearButton.action = #selector(clearShortcutClicked(_:))
+        clearButton.tag = Int(action.carbonID)
+        clearButton.translatesAutoresizingMaskIntoConstraints = false
+        let clearLabel = L10n.format("settings.shortcuts.clearAccessibility", action.title)
+        clearButton.toolTip = clearLabel
+        clearButton.setAccessibilityLabel(clearLabel)
+        clearButtons[action] = clearButton
+        let slot = NSView()
+        slot.translatesAutoresizingMaskIntoConstraints = false
+        slot.addSubview(clearButton)
+        NSLayoutConstraint.activate([
+            slot.widthAnchor.constraint(equalToConstant: 20),
+            slot.heightAnchor.constraint(equalToConstant: 20),
+            clearButton.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+            clearButton.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
+            clearButton.topAnchor.constraint(equalTo: slot.topAnchor),
+            clearButton.bottomAnchor.constraint(equalTo: slot.bottomAnchor)
+        ])
+        return slot
+    }
+
+    private func configureRecorder(_ recorder: ShortcutRecorderButton, for action: HotKeyAction) {
+        recorder.translatesAutoresizingMaskIntoConstraints = false
+        recorder.widthAnchor.constraint(greaterThanOrEqualToConstant: 92).isActive = true
+        recorder.allowsClear = action.defaultShortcut == nil
+        recorder.actionTitle = action.title
+        recorder.validateCandidate = { [weak self] candidate in
+            guard let self else { return nil }
+            var candidateMap = currentShortcuts()
+            candidateMap[action] = candidate
+            guard let conflict = ShortcutStore.findConflict(in: candidateMap) else { return nil }
+            let other = conflict.0 == action ? conflict.1 : conflict.0
+            return L10n.format("settings.shortcuts.conflictInline", other.title)
+        }
         recorder.onValidationMessage = { [weak self] message in
-            self?.onStatusMessage?(message)
+            self?.setError(message, for: action)
         }
         recorder.onBeginRecording = { [weak self] active in
             guard let self else { return }
             for (_, other) in recorders where other !== active {
                 other.cancelRecording()
             }
-            onStatusMessage?("")
+            clearAllErrors()
             syncRecordingState()
         }
         recorder.onEndRecording = { [weak self] in
             self?.syncRecordingState()
+        }
+        recorder.onShortcutChanged = { [weak self] in
+            guard let self, !isApplyingState else { return }
+            refreshRow(for: action)
+            onShortcutsChanged?(currentShortcuts())
+        }
+    }
+
+    private func refreshRow(for action: HotKeyAction) {
+        guard let recorder = recorders[action] else { return }
+        let shortcut = recorder.shortcut
+        let current = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
+        recorder.setAccessibilityLabel(L10n.format("settings.shortcuts.accessibility", action.title, current))
+        if let clearButton = clearButtons[action] {
+            let canClear = action.defaultShortcut == nil && shortcut != nil
+            clearButton.isHidden = !canClear
+            clearButton.isEnabled = canClear
+        }
+    }
+
+    private func setError(_ message: String, for action: HotKeyAction) {
+        guard let label = errorLabels[action] else { return }
+        label.stringValue = message
+        label.isHidden = message.isEmpty
+    }
+
+    private func clearAllErrors() {
+        for action in HotKeyAction.allCases {
+            setError("", for: action)
         }
     }
 
@@ -127,103 +255,8 @@ final class SettingsShortcutsTabView: NSView {
     }
 
     @objc
-    private func clearClicked(_ sender: NSButton) {
+    private func clearShortcutClicked(_ sender: NSButton) {
         guard let action = HotKeyAction.from(carbonID: UInt32(max(0, sender.tag))) else { return }
-        recorders[action]?.cancelRecording()
-        recorders[action]?.shortcut = nil
-        onStatusMessage?("")
-    }
-}
-
-@MainActor
-final class ShortcutRecorderButton: NSButton {
-    var shortcut: HotKeyShortcut? {
-        didSet {
-            if !isRecording {
-                title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
-            }
-        }
-    }
-
-    var onValidationMessage: ((String) -> Void)?
-    var onBeginRecording: ((ShortcutRecorderButton) -> Void)?
-    var onEndRecording: (() -> Void)?
-
-    private(set) var isRecording = false
-
-    override var acceptsFirstResponder: Bool { true }
-
-    init(shortcut: HotKeyShortcut?) {
-        self.shortcut = shortcut
-        super.init(frame: .zero)
-        bezelStyle = .rounded
-        controlSize = .small
-        font = .monospacedSystemFont(ofSize: 12, weight: .medium)
-        title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
-        target = self
-        action = #selector(beginRecording)
-        widthAnchor.constraint(greaterThanOrEqualToConstant: 148).isActive = true
-    }
-
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) {
-        nil
-    }
-
-    @objc
-    func beginRecording() {
-        isRecording = true
-        state = .on
-        bezelColor = .controlAccentColor
-        title = L10n.tr("settings.shortcuts.recording")
-        onBeginRecording?(self)
-        window?.makeFirstResponder(self)
-    }
-
-    func cancelRecording() {
-        guard isRecording else { return }
-        isRecording = false
-        state = .off
-        bezelColor = nil
-        title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
-        onEndRecording?()
-    }
-
-    override func resignFirstResponder() -> Bool {
-        cancelRecording()
-        return super.resignFirstResponder()
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard isRecording, window?.firstResponder === self else {
-            return super.performKeyEquivalent(with: event)
-        }
-        return handleRecordedKey(event)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        guard isRecording else {
-            super.keyDown(with: event)
-            return
-        }
-        _ = handleRecordedKey(event)
-    }
-
-    private func handleRecordedKey(_ event: NSEvent) -> Bool {
-        if Int(event.keyCode) == kVK_Escape {
-            onValidationMessage?("")
-            cancelRecording()
-            return true
-        }
-        let modifiers = HotKeyShortcut.carbonModifiers(from: event.modifierFlags)
-        let candidate = HotKeyShortcut(keyCode: UInt32(event.keyCode), carbonModifiers: modifiers)
-        guard candidate.isValid else {
-            onValidationMessage?(L10n.tr("settings.shortcuts.modifierNote"))
-            return true
-        }
-        shortcut = candidate
-        onValidationMessage?("")
-        cancelRecording()
-        return true
+        recorders[action]?.clearShortcut()
     }
 }

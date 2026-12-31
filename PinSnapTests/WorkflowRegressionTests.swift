@@ -253,9 +253,9 @@ struct WorkflowRegressionTests {
     }
 
     @Test(
-        "Hidden hint overlays add no excluded window numbers; directory selection does not rewrite auth before save"
+        "Hidden hint overlays add no excluded window numbers; directory selection authorizes immediately"
     )
-    func hiddenToastAndStagedDirectoryBookmark() throws {
+    func hiddenToastAndImmediateDirectoryAuthorization() throws {
         let statusBar = StatusBarController()
         defer { NSStatusBar.system.removeStatusItem(statusBar.statusItem) }
         #expect(statusBar.toastWindowNumber == nil)
@@ -282,7 +282,10 @@ struct WorkflowRegressionTests {
             initialTab: .save,
             onApply: { snapshot in
                 appliedSnapshot = snapshot
-                return false
+                if case let .set(url) = snapshot.defaultDirectoryChange {
+                    try? store.saveDefaultDirectoryBookmark(for: url)
+                }
+                return true
             }
         )
         controller.saveTabView.directoryPicker = { dirB }
@@ -292,16 +295,10 @@ struct WorkflowRegressionTests {
 
         let chooseButton = try #require(findButton(title: L10n.tr("settings.save.chooseDirectory"), in: content))
         chooseButton.performClick(nil)
-        #expect(defaults.data(forKey: "save.defaultDirectoryBookmark") == originalBookmark)
-        #expect(store.load().defaultDirectoryDisplayPath == dirA.path)
-
-        let saveButton = try #require(findButton(
-            title: L10n.tr("settings.button.save"),
-            in: controller.window?.contentView
-        ))
-        saveButton.performClick(nil)
         #expect(appliedSnapshot?.defaultDirectoryChange == .set(dirB))
-        #expect(defaults.data(forKey: "save.defaultDirectoryBookmark") == originalBookmark)
+        #expect(store.load().defaultDirectoryDisplayPath == dirB.path)
+        #expect(defaults.data(forKey: "save.defaultDirectoryBookmark") != originalBookmark)
+        #expect(controller.saveTabView.directoryChange == .unchanged)
 
         controller.close()
     }

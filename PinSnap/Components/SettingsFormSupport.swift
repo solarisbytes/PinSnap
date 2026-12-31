@@ -1,46 +1,24 @@
 import AppKit
 
-/// Adaptive Liquid Glass (macOS 26+) / NSVisualEffectView (macOS 14–15) chrome and grouped card primitives
-/// used by the Settings window. Content cards remain semantic and opaque for high readability.
+/// Shared layout metrics and primitives for the Settings window.
 @MainActor
 enum SettingsDesignSystem {
-    static let sidebarWidth: CGFloat = 196
+    static let sidebarWidth: CGFloat = 212
     static let cardCornerRadius: CGFloat = 10
-    static let cardHorizontalPadding: CGFloat = 14
-    static let cardVerticalPadding: CGFloat = 11
-    static let rowSeparatorLeadingInset: CGFloat = 14
-    static let sectionSpacing: CGFloat = 18
+    static let cardHorizontalPadding: CGFloat = 16
+    static let cardVerticalPadding: CGFloat = 10
+    static let rowSeparatorLeadingInset: CGFloat = 16
+    static let sectionSpacing: CGFloat = 22
+    static let contentMaxWidth: CGFloat = 496
+    static let contentHorizontalInset: CGFloat = 32
+    static let contentTopInset: CGFloat = 4
+    static let contentBottomInset: CGFloat = 38
 
-    /// Adaptive frosted glass surface for navigation chrome (sidebar).
-    /// Uses native `NSGlassEffectView` on macOS 26+ (mounting children via `contentView`) and
-    /// falls back to `NSVisualEffectView(.sidebar)` on macOS 14–15.
-    static func makeSidebarSurfaceView() -> (surface: NSView, contentContainer: NSView) {
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.style = .regular
-            glass.translatesAutoresizingMaskIntoConstraints = false
-            let container = NSView()
-            container.translatesAutoresizingMaskIntoConstraints = false
-            glass.contentView = container
-            return (glass, container)
-        }
-        let effect = NSVisualEffectView()
-        effect.material = .sidebar
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.translatesAutoresizingMaskIntoConstraints = false
-        return (effect, effect)
-    }
-
-    static func makeHairlineDivider(orientation: NSUserInterfaceLayoutOrientation = .horizontal) -> NSView {
+    static func makeHairlineDivider() -> NSView {
         let view = SettingsThemedView(
-            backgroundColor: { NSColor.separatorColor.withAlphaComponent(0.55) }
+            backgroundColor: { NSColor.separatorColor.withAlphaComponent(0.45) }
         )
-        if orientation == .horizontal {
-            view.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
-        } else {
-            view.widthAnchor.constraint(equalToConstant: 0.5).isActive = true
-        }
+        view.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
         return view
     }
 }
@@ -57,61 +35,63 @@ enum SettingsFormSupport {
     }
 
     static func makeScrollableForm(
-        spacing: CGFloat = 14,
-        inset: CGFloat = 18,
-        borderType: NSBorderType = .noBorder,
-        autohidesScrollers: Bool = true,
-        drawsBackground: Bool = false
+        spacing: CGFloat = SettingsDesignSystem.sectionSpacing
     ) -> ScrollableForm {
         let stack = makeStack(spacing: spacing)
         let scrollView = NSScrollView()
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = autohidesScrollers
-        scrollView.drawsBackground = drawsBackground
-        scrollView.borderType = borderType
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.borderType = .noBorder
 
         let documentView = FlippedDocumentView()
         documentView.translatesAutoresizingMaskIntoConstraints = false
         documentView.addSubview(stack)
         scrollView.documentView = documentView
+
+        let maxWidth = stack.widthAnchor.constraint(equalToConstant: SettingsDesignSystem.contentMaxWidth)
+        maxWidth.priority = .defaultHigh
+        let fillWidth = stack.widthAnchor.constraint(
+            equalTo: documentView.widthAnchor,
+            constant: -SettingsDesignSystem.contentHorizontalInset * 2
+        )
+        fillWidth.priority = .defaultLow
+
         NSLayoutConstraint.activate([
             documentView.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
-            stack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: inset),
-            stack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -inset),
-            stack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: inset),
-            stack.bottomAnchor.constraint(equalTo: documentView.bottomAnchor, constant: -inset)
+            stack.topAnchor.constraint(
+                equalTo: documentView.topAnchor,
+                constant: SettingsDesignSystem.contentTopInset
+            ),
+            stack.bottomAnchor.constraint(
+                equalTo: documentView.bottomAnchor,
+                constant: -SettingsDesignSystem.contentBottomInset
+            ),
+            stack.centerXAnchor.constraint(equalTo: documentView.centerXAnchor),
+            stack.leadingAnchor.constraint(
+                greaterThanOrEqualTo: documentView.leadingAnchor,
+                constant: SettingsDesignSystem.contentHorizontalInset
+            ),
+            stack.trailingAnchor.constraint(
+                lessThanOrEqualTo: documentView.trailingAnchor,
+                constant: -SettingsDesignSystem.contentHorizontalInset
+            ),
+            maxWidth,
+            fillWidth
         ])
         return ScrollableForm(scrollView: scrollView, stack: stack)
     }
 
-    static func makeFormStack(
-        in container: NSView,
-        spacing: CGFloat = 14,
-        inset: CGFloat = 18,
-        scrollable: Bool = false
-    ) -> NSStackView {
-        if scrollable {
-            let form = makeScrollableForm(spacing: spacing, inset: inset)
-            container.addSubview(form.scrollView)
-            NSLayoutConstraint.activate([
-                form.scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                form.scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                form.scrollView.topAnchor.constraint(equalTo: container.topAnchor),
-                form.scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-            ])
-            return form.stack
-        }
-
-        let stack = makeStack(spacing: spacing)
-        container.addSubview(stack)
+    static func installScrollableForm(_ form: ScrollableForm, in container: NSView) {
+        container.addSubview(form.scrollView)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: inset),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -inset),
-            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: inset)
+            form.scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            form.scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            form.scrollView.topAnchor.constraint(equalTo: container.topAnchor),
+            form.scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
-        return stack
     }
 
     private static func makeStack(spacing: CGFloat) -> NSStackView {
@@ -128,39 +108,32 @@ enum SettingsFormSupport {
         view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }
 
-    static func sectionHeader(_ title: String, symbol: String? = nil) -> NSView {
+    static func sectionHeader(_ title: String) -> NSView {
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.font = .systemFont(ofSize: 12.5, weight: .semibold)
         label.textColor = .secondaryLabelColor
         label.translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = NSStackView()
-        stack.orientation = .horizontal
-        stack.alignment = .centerY
-        stack.spacing = 5
-        stack.edgeInsets = NSEdgeInsets(top: 2, left: 4, bottom: 0, right: 0)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-
-        if let symbol, let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
-            let icon = NSImageView(image: img)
-            icon.contentTintColor = .secondaryLabelColor
-            icon.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
-            icon.translatesAutoresizingMaskIntoConstraints = false
-            stack.addArrangedSubview(icon)
-        }
-        stack.addArrangedSubview(label)
-        return stack
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 2),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
+            label.topAnchor.constraint(equalTo: container.topAnchor),
+            label.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        return container
     }
 
-    static func makeSection(title: String, symbol: String? = nil, card: SettingsCardView) -> NSStackView {
+    static func makeSection(title: String, card: SettingsCardView) -> NSStackView {
         let section = NSStackView()
         section.orientation = .vertical
         section.alignment = .leading
-        section.spacing = 6
+        section.spacing = 7
         section.translatesAutoresizingMaskIntoConstraints = false
 
-        let header = sectionHeader(title, symbol: symbol)
-        section.addArrangedSubview(header)
+        addFullWidth(sectionHeader(title), to: section)
         addFullWidth(card, to: section)
         return section
     }
@@ -173,14 +146,14 @@ enum SettingsFormSupport {
         textStack.translatesAutoresizingMaskIntoConstraints = false
 
         let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        titleLabel.font = .systemFont(ofSize: 13)
         titleLabel.textColor = .labelColor
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textStack.addArrangedSubview(titleLabel)
 
         if let subtitle, !subtitle.isEmpty {
             let subLabel = NSTextField(wrappingLabelWithString: subtitle)
-            subLabel.font = .systemFont(ofSize: 11)
+            subLabel.font = .systemFont(ofSize: 11.5)
             subLabel.textColor = .secondaryLabelColor
             subLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             textStack.addArrangedSubview(subLabel)
@@ -188,8 +161,30 @@ enum SettingsFormSupport {
         return textStack
     }
 
-    static func cleanLabelTitle(_ title: String) -> String {
-        title.trimmingCharacters(in: CharacterSet(charactersIn: ":\u{FF1A}"))
+    static func makeRow(textContent: NSView, trailing: NSView) -> NSView {
+        let row = NSView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+
+        textContent.translatesAutoresizingMaskIntoConstraints = false
+        trailing.translatesAutoresizingMaskIntoConstraints = false
+        trailing.setContentHuggingPriority(.required, for: .horizontal)
+        trailing.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        row.addSubview(textContent)
+        row.addSubview(trailing)
+        NSLayoutConstraint.activate([
+            textContent.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            textContent.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor),
+            textContent.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor),
+            textContent.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            textContent.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -16),
+
+            trailing.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            trailing.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            trailing.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor),
+            trailing.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor)
+        ])
+        return row
     }
 
     /// Standard two-column settings row: left title (+ optional subtitle), right trailing control.
@@ -198,31 +193,9 @@ enum SettingsFormSupport {
         subtitle: String? = nil,
         trailing: NSView
     ) -> NSView {
-        let row = NSView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-
-        let cleanTitle = cleanLabelTitle(title)
-        let textStack = makeTitleSubtitle(title: cleanTitle, subtitle: subtitle)
-        trailing.translatesAutoresizingMaskIntoConstraints = false
-        if trailing is NSSwitch { trailing.setAccessibilityLabel(cleanTitle) }
-        trailing.setContentHuggingPriority(.required, for: .horizontal)
-        trailing.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        row.addSubview(textStack)
-        row.addSubview(trailing)
-        NSLayoutConstraint.activate([
-            textStack.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            textStack.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor),
-            textStack.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor),
-            textStack.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -16),
-
-            trailing.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            trailing.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            trailing.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor),
-            trailing.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor)
-        ])
-        return row
+        let textStack = makeTitleSubtitle(title: title, subtitle: subtitle)
+        if trailing is NSSwitch { trailing.setAccessibilityLabel(title) }
+        return makeRow(textContent: textStack, trailing: trailing)
     }
 
     static func makeSwitch(target: AnyObject? = nil, action: Selector? = nil) -> NSSwitch {
@@ -234,11 +207,37 @@ enum SettingsFormSupport {
         return toggle
     }
 
-    static func popUpRow(_ labelText: String, popUp: NSPopUpButton) -> NSStackView {
-        fieldRow(labelText, view: popUp)
+    static func makeLinkButton(title: String, target: AnyObject?, action: Selector?) -> NSButton {
+        let button = NSButton(title: title, target: target, action: action)
+        button.isBordered = false
+        button.setButtonType(.momentaryChange)
+        button.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 12),
+                .foregroundColor: NSColor.linkColor
+            ]
+        )
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.setAccessibilityLabel(title)
+        return button
     }
 
-    static func fieldRow(_ labelText: String, view: NSView) -> NSStackView {
-        UIComponentFactory.labeledRow(labelText, control: view, labelWeight: .medium, spacer: false)
+    static func makeValueLabel(_ text: String = "") -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        label.textColor = .secondaryLabelColor
+        label.alignment = .right
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }
+
+    static func makeSectionDescription(_ text: String) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: 11.5)
+        label.textColor = .secondaryLabelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
     }
 }

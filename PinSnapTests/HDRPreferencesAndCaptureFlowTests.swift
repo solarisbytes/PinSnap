@@ -80,8 +80,6 @@ struct HDRPreferencesAndSettingsTests {
         ))
         #expect(preferSwitch.state == .on)
         preferSwitch.performClick(nil)
-        let saveButton = try #require(findButton(titled: L10n.tr("settings.button.save"), in: contentView))
-        saveButton.performClick(nil)
         #expect(applied?.hdrCaptureEnabled == true)
         #expect(applied?.savePreferences.preferHDRHEIC == false)
     }

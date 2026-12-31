@@ -1,36 +1,45 @@
 import Cocoa
 
 @MainActor
-final class SettingsCapturePinTabView: NSView {
+final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
     private let delayInput = StepperPresetField(
         labelText: "",
         minValue: 1,
         maxValue: 15,
         initialValue: 3,
-        presets: [3, 5],
+        presets: [],
         fallbackValue: 3,
-        presetTitles: [
-            L10n.tr("settings.capturePin.delayedSeconds.3"),
-            L10n.tr("settings.capturePin.delayedSeconds.5")
-        ],
-        trailingNote: L10n.tr("settings.capturePin.delayedSeconds.custom")
+        accessibilityIdentifier: "settings.delayedCaptureSeconds"
     )
-    private let defaultShadowSwitch = SettingsFormSupport.makeSwitch()
-    private let cornerRadiusInput = StepperPresetField(
-        labelText: "",
-        minValue: Double(PinGeometry.minCornerRadius),
-        maxValue: Double(PinGeometry.maxCornerRadius),
-        initialValue: Double(PinGeometry.defaultCornerRadius),
-        presets: [0, 8, 12],
-        fallbackValue: Double(PinGeometry.defaultCornerRadius),
-        accessibilityIdentifier: "settings.defaultPinCornerRadius",
-        normalize: { Double(PinGeometry.clampedCornerRadius(CGFloat($0))).rounded() }
-    )
-    private let whiteboardBgPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
-    private let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
-    private let ignoredTextView = NSTextView()
     private let hdrCaptureSwitch = SettingsFormSupport.makeSwitch()
+    private let magnifierSwitch = SettingsFormSupport.makeSwitch()
+    private let windowSnappingSwitch = SettingsFormSupport.makeSwitch()
+    private let copyAsFileSwitch = SettingsFormSupport.makeSwitch()
+    private let defaultShadowSwitch = SettingsFormSupport.makeSwitch()
+    private let cornerRadiusSlider = NSSlider(
+        value: Double(PinGeometry.defaultCornerRadius),
+        minValue: 0,
+        maxValue: 32,
+        target: nil,
+        action: nil
+    )
+    private let cornerRadiusValueLabel = SettingsFormSupport.makeValueLabel()
+    let whiteboardBgPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
+    let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
+    let whiteboardSizeErrorLabel = NSTextField(wrappingLabelWithString: "")
+    var lastValidWhiteboardPreferences = WhiteboardPreferences.default
+
+    var isApplyingState = false
+
+    var onDelayedCaptureChanged: ((Int) -> Void)?
+    var onHDRCaptureChanged: ((Bool) -> Void)?
+    var onMagnifierChanged: ((Bool) -> Void)?
+    var onWindowSnappingChanged: ((Bool) -> Void)?
+    var onCopyAsFileChanged: ((Bool) -> Void)?
+    var onDefaultPinShadowChanged: ((Bool) -> Void)?
+    var onDefaultPinCornerRadiusChanged: ((CGFloat) -> Void)?
+    var onWhiteboardPreferencesChanged: ((WhiteboardPreferences) -> Void)?
 
     var hdrCaptureEnabled: Bool {
         get { hdrCaptureSwitch.state == .on }
@@ -39,6 +48,21 @@ final class SettingsCapturePinTabView: NSView {
 
     var hdrCaptureControlEnabled: Bool {
         hdrCaptureSwitch.isEnabled
+    }
+
+    var magnifierEnabled: Bool {
+        get { magnifierSwitch.state == .on }
+        set { magnifierSwitch.state = newValue ? .on : .off }
+    }
+
+    var windowSnappingEnabled: Bool {
+        get { windowSnappingSwitch.state == .on }
+        set { windowSnappingSwitch.state = newValue ? .on : .off }
+    }
+
+    var copyAsFileEnabled: Bool {
+        get { copyAsFileSwitch.state == .on }
+        set { copyAsFileSwitch.state = newValue ? .on : .off }
     }
 
     var whiteboardPreferences: WhiteboardPreferences {
@@ -55,12 +79,11 @@ final class SettingsCapturePinTabView: NSView {
                 width: newValue.defaultWidth,
                 height: newValue.defaultHeight
             )
-            UIComponentFactory.selectPopupItem(
-                whiteboardBgPopUp,
-                rawValue: norm.backgroundColorHex
-            )
+            UIComponentFactory.selectPopupItem(whiteboardBgPopUp, rawValue: norm.backgroundColorHex)
             whiteboardWidthField.stringValue = "\(norm.defaultWidth)"
             whiteboardHeightField.stringValue = "\(norm.defaultHeight)"
+            lastValidWhiteboardPreferences = norm
+            clearWhiteboardError()
         }
     }
 
@@ -75,17 +98,10 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     var defaultPinCornerRadius: CGFloat {
-        get { CGFloat(cornerRadiusInput.value) }
-        set { cornerRadiusInput.value = Double(newValue) }
-    }
-
-    var ignoredBundleIDs: [String] {
-        get {
-            let lines = ignoredTextView.string.components(separatedBy: .newlines)
-            return ShortcutStore.normalizeBundleIdentifiers(lines)
-        }
+        get { CGFloat(cornerRadiusSlider.doubleValue.rounded()) }
         set {
-            ignoredTextView.string = newValue.joined(separator: "\n")
+            cornerRadiusSlider.doubleValue = Double(PinGeometry.clampedCornerRadius(newValue).rounded())
+            updateCornerRadiusLabel()
         }
     }
 
@@ -100,159 +116,144 @@ final class SettingsCapturePinTabView: NSView {
     }
 
     private func buildUI() {
-        let stack = SettingsFormSupport.makeFormStack(
-            in: self,
-            spacing: SettingsDesignSystem.sectionSpacing,
-            inset: 18,
-            scrollable: true
-        )
+        let form = SettingsFormSupport.makeScrollableForm()
+        SettingsFormSupport.installScrollableForm(form, in: self)
+        let stack = form.stack
 
         SettingsFormSupport.addFullWidth(buildCaptureSection(), to: stack)
         SettingsFormSupport.addFullWidth(buildPinSection(), to: stack)
         SettingsFormSupport.addFullWidth(buildWhiteboardSection(), to: stack)
-        SettingsFormSupport.addFullWidth(buildIgnoredAppsSection(), to: stack)
     }
 
     private func buildCaptureSection() -> NSStackView {
         let card = SettingsCardView()
+        card.addRow(makeDelayRow())
+        card.addRow(makeHDRRow())
+        addSwitchRow(
+            to: card,
+            switchControl: magnifierSwitch,
+            title: L10n.tr("settings.general.magnifier")
+        )
+        addSwitchRow(
+            to: card,
+            switchControl: windowSnappingSwitch,
+            title: L10n.tr("settings.general.windowSnapping")
+        )
+        addSwitchRow(
+            to: card,
+            switchControl: copyAsFileSwitch,
+            title: L10n.tr("settings.general.copyAsFile"),
+            subtitle: L10n.tr("settings.general.copyAsFileNote")
+        )
+        return SettingsFormSupport.makeSection(title: L10n.tr("settings.section.capture"), card: card)
+    }
 
-        let delayRow = SettingsFormSupport.makeSettingRow(
+    private func makeDelayRow() -> NSView {
+        delayInput.onValueChanged = { [weak self] _ in
+            guard let self, !isApplyingState else { return }
+            onDelayedCaptureChanged?(delayedCaptureSeconds)
+        }
+        delayInput.textField.setAccessibilityLabel(L10n.tr("settings.capturePin.delayedSeconds"))
+        let unitLabel = UIComponentFactory.label(
+            L10n.tr("settings.unit.seconds"),
+            fontSize: 12,
+            weight: .regular,
+            color: .secondaryLabelColor
+        )
+        unitLabel.setContentHuggingPriority(.required, for: .horizontal)
+        unitLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let delayTrailing = UIComponentFactory.row([delayInput, unitLabel], spacing: 6)
+        return SettingsFormSupport.makeSettingRow(
             title: L10n.tr("settings.capturePin.delayedSeconds"),
             subtitle: L10n.tr("settings.capturePin.delayedNote"),
-            trailing: delayInput
+            trailing: delayTrailing
         )
-        card.addRow(delayRow)
+    }
 
+    private func makeHDRRow() -> NSView {
         let systemSupportsHDR = HDRCaptureEligibility.isSystemSupported(
             osMajorVersion: HDRCaptureEligibility.currentOSMajorVersion,
             isAppleSilicon: HDRCaptureEligibility.currentIsAppleSilicon
         )
         hdrCaptureSwitch.isEnabled = systemSupportsHDR
-        let hdrRow = SettingsFormSupport.makeSettingRow(
+        hdrCaptureSwitch.target = self
+        hdrCaptureSwitch.action = #selector(switchChanged(_:))
+        let subtitle = systemSupportsHDR
+            ? L10n.tr("settings.capturePin.hdrCaptureNote")
+            : L10n.tr("settings.capturePin.hdrCaptureUnavailableNote")
+        return SettingsFormSupport.makeSettingRow(
             title: L10n.tr("settings.capturePin.hdrCapture"),
-            subtitle: systemSupportsHDR
-                ? L10n.tr("settings.capturePin.hdrCaptureNote")
-                : L10n.tr("settings.capturePin.hdrCaptureUnavailableNote"),
+            subtitle: subtitle,
             trailing: hdrCaptureSwitch
         )
-        card.addRow(hdrRow)
+    }
 
-        return SettingsFormSupport.makeSection(
-            title: L10n.tr("settings.section.capture"),
-            symbol: "camera.viewfinder",
-            card: card
-        )
+    private func addSwitchRow(
+        to card: SettingsCardView,
+        switchControl: NSSwitch,
+        title: String,
+        subtitle: String? = nil
+    ) {
+        switchControl.target = self
+        switchControl.action = #selector(switchChanged(_:))
+        card.addRow(SettingsFormSupport.makeSettingRow(
+            title: title,
+            subtitle: subtitle,
+            trailing: switchControl
+        ))
     }
 
     private func buildPinSection() -> NSStackView {
         let card = SettingsCardView()
 
+        defaultShadowSwitch.target = self
+        defaultShadowSwitch.action = #selector(switchChanged(_:))
         card.addRow(SettingsFormSupport.makeSettingRow(
             title: L10n.tr("settings.capturePin.defaultShadow"),
             trailing: defaultShadowSwitch
         ))
+
+        cornerRadiusSlider.target = self
+        cornerRadiusSlider.action = #selector(cornerRadiusChanged)
+        cornerRadiusSlider.isContinuous = true
+        cornerRadiusSlider.translatesAutoresizingMaskIntoConstraints = false
+        cornerRadiusSlider.widthAnchor.constraint(equalToConstant: 148).isActive = true
+        cornerRadiusSlider.setAccessibilityLabel(L10n.tr("settings.capturePin.defaultCornerRadius"))
+        cornerRadiusValueLabel.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        updateCornerRadiusLabel()
+        let radiusTrailing = UIComponentFactory.row([cornerRadiusSlider, cornerRadiusValueLabel], spacing: 8)
         card.addRow(SettingsFormSupport.makeSettingRow(
             title: L10n.tr("settings.capturePin.defaultCornerRadius"),
-            subtitle: L10n.tr("settings.capturePin.defaultCornerRadius.unit"),
-            trailing: cornerRadiusInput
+            trailing: radiusTrailing
         ))
 
-        return SettingsFormSupport.makeSection(
-            title: L10n.tr("settings.section.pin"),
-            symbol: "pin",
-            card: card
-        )
+        return SettingsFormSupport.makeSection(title: L10n.tr("settings.section.pin"), card: card)
     }
 
-    private func buildWhiteboardSection() -> NSStackView {
-        let card = SettingsCardView()
-
-        UIComponentFactory.configurePopup(
-            whiteboardBgPopUp,
-            options: WhiteboardBackgroundPreset.allCases.map { ($0.displayTitle, $0.rawValue) },
-            target: nil,
-            action: nil,
-            controlSize: .regular
-        )
-        card.addRow(SettingsFormSupport.makeSettingRow(
-            title: L10n.tr("whiteboard.label.preset"),
-            trailing: whiteboardBgPopUp
-        ))
-
-        whiteboardWidthField.alignment = .center
-        whiteboardHeightField.alignment = .center
-        whiteboardWidthField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        whiteboardHeightField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        whiteboardWidthField.translatesAutoresizingMaskIntoConstraints = false
-        whiteboardHeightField.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            whiteboardWidthField.widthAnchor.constraint(equalToConstant: 64),
-            whiteboardHeightField.widthAnchor.constraint(equalToConstant: 64)
-        ])
-        let sizeControl = UIComponentFactory.row([
-            whiteboardWidthField,
-            UIComponentFactory.label("×", fontSize: 12, weight: .regular, color: .secondaryLabelColor),
-            whiteboardHeightField
-        ], spacing: 6)
-        card.addRow(SettingsFormSupport.makeSettingRow(
-            title: L10n.tr("whiteboard.label.size"),
-            trailing: sizeControl
-        ))
-
-        return SettingsFormSupport.makeSection(
-            title: L10n.tr("settings.section.whiteboard"),
-            symbol: "rectangle.on.rectangle",
-            card: card
-        )
+    private func updateCornerRadiusLabel() {
+        cornerRadiusValueLabel.stringValue = "\(Int(defaultPinCornerRadius)) pt"
     }
 
-    private func buildIgnoredAppsSection() -> NSStackView {
-        let card = SettingsCardView()
+    @objc
+    private func switchChanged(_ sender: NSSwitch) {
+        guard !isApplyingState else { return }
+        if sender === hdrCaptureSwitch {
+            onHDRCaptureChanged?(sender.state == .on)
+        } else if sender === magnifierSwitch {
+            onMagnifierChanged?(sender.state == .on)
+        } else if sender === windowSnappingSwitch {
+            onWindowSnappingChanged?(sender.state == .on)
+        } else if sender === copyAsFileSwitch {
+            onCopyAsFileChanged?(sender.state == .on)
+        } else if sender === defaultShadowSwitch {
+            onDefaultPinShadowChanged?(sender.state == .on)
+        }
+    }
 
-        let editorFrame = SettingsThemedView(
-            cornerRadius: 6,
-            borderWidth: 0.5,
-            backgroundColor: { .textBackgroundColor },
-            borderColor: { NSColor.separatorColor.withAlphaComponent(0.5) }
-        )
-        let scrollView = NSScrollView()
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.borderType = .noBorder
-        scrollView.drawsBackground = false
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        editorFrame.addSubview(scrollView)
-        NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: editorFrame.leadingAnchor, constant: 1),
-            scrollView.trailingAnchor.constraint(equalTo: editorFrame.trailingAnchor, constant: -1),
-            scrollView.topAnchor.constraint(equalTo: editorFrame.topAnchor, constant: 1),
-            scrollView.bottomAnchor.constraint(equalTo: editorFrame.bottomAnchor, constant: -1)
-        ])
-
-        ignoredTextView.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
-        ignoredTextView.isRichText = false
-        ignoredTextView.isAutomaticDashSubstitutionEnabled = false
-        ignoredTextView.isAutomaticQuoteSubstitutionEnabled = false
-        ignoredTextView.isAutomaticSpellingCorrectionEnabled = false
-        ignoredTextView.isAutomaticTextReplacementEnabled = false
-        ignoredTextView.textContainerInset = NSSize(width: 6, height: 6)
-        scrollView.documentView = ignoredTextView
-
-        let note = UIComponentFactory.noteLabel(L10n.tr("settings.capturePin.ignoredBundleIDs"))
-        let content = NSStackView(views: [note, editorFrame])
-        content.orientation = .vertical
-        content.alignment = .leading
-        content.spacing = 8
-        NSLayoutConstraint.activate([
-            editorFrame.heightAnchor.constraint(equalToConstant: 82),
-            editorFrame.widthAnchor.constraint(equalTo: content.widthAnchor)
-        ])
-        card.addRow(content)
-
-        return SettingsFormSupport.makeSection(
-            title: L10n.tr("settings.section.ignoredApps"),
-            symbol: "nosign",
-            card: card
-        )
+    @objc
+    private func cornerRadiusChanged() {
+        updateCornerRadiusLabel()
+        guard !isApplyingState else { return }
+        onDefaultPinCornerRadiusChanged?(defaultPinCornerRadius)
     }
 }

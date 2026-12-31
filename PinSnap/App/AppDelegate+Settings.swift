@@ -39,7 +39,8 @@ extension AppDelegate {
     }
 
     private func currentSettingsSnapshot() -> AppSettingsSnapshot {
-        AppSettingsSnapshot(
+        let mcpPrefs = mcpPreferencesStore.load()
+        return AppSettingsSnapshot(
             shortcuts: shortcutStore.allShortcuts,
             ignoredBundleIDs: shortcutStore.ignoredBundleIdentifiers,
             copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
@@ -53,8 +54,8 @@ extension AppDelegate {
             appLanguage: L10n.loadPreference(),
             whiteboardPreferences: whiteboardPreferencesStore.load(),
             hdrCaptureEnabled: capturePreferencesStore.load().hdrCaptureEnabled,
-            mcpServerEnabled: mcpPreferencesStore.load().enabled,
-            mcpServerPort: mcpPreferencesStore.load().port
+            mcpServerEnabled: mcpPrefs.enabled,
+            mcpServerPort: mcpPrefs.port
         )
     }
 
@@ -76,13 +77,44 @@ extension AppDelegate {
     }
 
     private func applySettings(_ snapshot: AppSettingsSnapshot) -> Bool {
+        let current = currentSettingsSnapshot()
+        let directoryChange = snapshot.defaultDirectoryChange
         let preparedBookmark: (data: Data, path: String)?
         do {
-            preparedBookmark = try prepareDirectoryBookmark(snapshot.defaultDirectoryChange)
+            preparedBookmark = try prepareDirectoryBookmark(directoryChange)
         } catch {
             showAlert(title: L10n.tr("settings.error.saveTitle"), message: L10n.tr("settings.error.invalidDirectory"))
             return false
         }
+        guard applyHotKeyChanges(from: current, to: snapshot) else { return false }
+        applyAppPreferenceChanges(from: current, to: snapshot)
+        applyCapturePreferenceChanges(from: current, to: snapshot)
+        applySavePreferenceChanges(from: current, to: snapshot)
+        applyMCPAndLanguageChanges(from: current, to: snapshot)
+        if directoryChange != .unchanged {
+            commitDirectoryChange(directoryChange, prepared: preparedBookmark)
+        }
+        let appPreferencesChanged = snapshot.copyAsFileEnabled != current.copyAsFileEnabled
+            || snapshot.magnifierEnabled != current.magnifierEnabled
+            || snapshot.windowSnappingEnabled != current.windowSnappingEnabled
+            || snapshot.delayedCaptureSeconds != current.delayedCaptureSeconds
+            || snapshot.defaultPinShadowEnabled != current.defaultPinShadowEnabled
+            || snapshot.defaultPinCornerRadius != current.defaultPinCornerRadius
+        if appPreferencesChanged {
+            persistAppPreferences()
+        }
+        let menuNeedsRefresh = appPreferencesChanged
+            || snapshot.shortcuts != current.shortcuts
+            || snapshot.autoCheckUpdatesEnabled != current.autoCheckUpdatesEnabled
+            || snapshot.appLanguage != current.appLanguage
+        if menuNeedsRefresh {
+            statusBarController?.refreshMenu()
+        }
+        return true
+    }
+
+    private func applyHotKeyChanges(from current: AppSettingsSnapshot, to snapshot: AppSettingsSnapshot) -> Bool {
+        guard snapshot.shortcuts != current.shortcuts else { return true }
         let failures = hotKeyManager.update(shortcuts: snapshot.shortcuts, rollbackOnFailure: true)
         if !failures.isEmpty {
             let rollbackMessage = hotKeyManager.lastUpdateRolledBackCleanly
@@ -101,41 +133,75 @@ extension AppDelegate {
         for action in HotKeyAction.allCases {
             shortcutStore.setShortcut(snapshot.shortcuts[action], for: action)
         }
-        shortcutStore.ignoredBundleIdentifiers = snapshot.ignoredBundleIDs
-        captureManager.isCopyAsFileEnabled = snapshot.copyAsFileEnabled
-        captureManager.scrollCaptureCoordinator.updateCopyAsFileEnabled(snapshot.copyAsFileEnabled)
-        captureManager.isMagnifierEnabled = snapshot.magnifierEnabled
-        captureManager.isWindowSnappingEnabled = snapshot.windowSnappingEnabled
-        updateService.setAutoCheckEnabled(snapshot.autoCheckUpdatesEnabled)
-        delayedCaptureSeconds = min(max(snapshot.delayedCaptureSeconds, 1), 15)
-        pinManager.setDefaultShadowEnabled(snapshot.defaultPinShadowEnabled, applyToExisting: false)
-        pinManager.setDefaultCornerRadius(snapshot.defaultPinCornerRadius, applyToExisting: false)
-        savePreferencesStore.save(snapshot.savePreferences)
-        var capturePrefs = capturePreferencesStore.load()
-        capturePrefs.hdrCaptureEnabled = snapshot.hdrCaptureEnabled
-        capturePreferencesStore.save(capturePrefs)
-        whiteboardPreferencesStore.save(snapshot.whiteboardPreferences)
-        applyMCPPreferencesFromSnapshot(snapshot)
-        L10n.savePreference(snapshot.appLanguage)
-        commitDirectoryChange(snapshot.defaultDirectoryChange, prepared: preparedBookmark)
-        persistAppPreferences()
-        if !snapshot.copyAsFileEnabled {
-            cancelPendingCodeCardFileCopy()
-            captureManager.cancelPendingFileCopies()
-            pasteboardService.tempFileStore.cleanupAll()
-        }
-        statusBarController?.refreshMenu()
         return true
     }
 
-    private func applyMCPPreferencesFromSnapshot(_ snapshot: AppSettingsSnapshot) {
+    private func applyAppPreferenceChanges(from current: AppSettingsSnapshot, to snapshot: AppSettingsSnapshot) {
+        if snapshot.ignoredBundleIDs != current.ignoredBundleIDs {
+            shortcutStore.ignoredBundleIdentifiers = snapshot.ignoredBundleIDs
+        }
+        if snapshot.copyAsFileEnabled != current.copyAsFileEnabled {
+            captureManager.isCopyAsFileEnabled = snapshot.copyAsFileEnabled
+            captureManager.scrollCaptureCoordinator.updateCopyAsFileEnabled(snapshot.copyAsFileEnabled)
+            if !snapshot.copyAsFileEnabled {
+                cancelPendingCodeCardFileCopy()
+                captureManager.cancelPendingFileCopies()
+                pasteboardService.tempFileStore.cleanupAll()
+            }
+        }
+        if snapshot.magnifierEnabled != current.magnifierEnabled {
+            captureManager.isMagnifierEnabled = snapshot.magnifierEnabled
+        }
+        if snapshot.windowSnappingEnabled != current.windowSnappingEnabled {
+            captureManager.isWindowSnappingEnabled = snapshot.windowSnappingEnabled
+        }
+        if snapshot.autoCheckUpdatesEnabled != current.autoCheckUpdatesEnabled {
+            updateService.setAutoCheckEnabled(snapshot.autoCheckUpdatesEnabled)
+        }
+    }
+
+    private func applyCapturePreferenceChanges(from current: AppSettingsSnapshot, to snapshot: AppSettingsSnapshot) {
+        if snapshot.delayedCaptureSeconds != current.delayedCaptureSeconds {
+            delayedCaptureSeconds = min(max(snapshot.delayedCaptureSeconds, 1), 15)
+        }
+        if snapshot.defaultPinShadowEnabled != current.defaultPinShadowEnabled {
+            pinManager.setDefaultShadowEnabled(snapshot.defaultPinShadowEnabled, applyToExisting: false)
+        }
+        if snapshot.defaultPinCornerRadius != current.defaultPinCornerRadius {
+            pinManager.setDefaultCornerRadius(snapshot.defaultPinCornerRadius, applyToExisting: false)
+        }
+        if snapshot.hdrCaptureEnabled != current.hdrCaptureEnabled {
+            var capturePrefs = capturePreferencesStore.load()
+            capturePrefs.hdrCaptureEnabled = snapshot.hdrCaptureEnabled
+            capturePreferencesStore.save(capturePrefs)
+        }
+        if snapshot.whiteboardPreferences != current.whiteboardPreferences {
+            whiteboardPreferencesStore.save(snapshot.whiteboardPreferences)
+        }
+    }
+
+    private func applySavePreferenceChanges(from current: AppSettingsSnapshot, to snapshot: AppSettingsSnapshot) {
+        guard snapshot.savePreferences != current.savePreferences else { return }
+        savePreferencesStore.save(snapshot.savePreferences)
+    }
+
+    private func applyMCPAndLanguageChanges(from current: AppSettingsSnapshot, to snapshot: AppSettingsSnapshot) {
         let mcpPrefs = MCPPreferences(
             enabled: snapshot.mcpServerEnabled,
             port: snapshot.mcpServerPort
         ).normalized()
-        mcpPreferencesStore.save(mcpPrefs)
-        if !Self.isRunningUnitTests {
-            applyMCPServerPreferences(mcpPrefs)
+        let currentMCPPrefs = MCPPreferences(
+            enabled: current.mcpServerEnabled,
+            port: current.mcpServerPort
+        ).normalized()
+        if mcpPrefs != currentMCPPrefs {
+            mcpPreferencesStore.save(mcpPrefs)
+            if !Self.isRunningUnitTests {
+                applyMCPServerPreferences(mcpPrefs)
+            }
+        }
+        if snapshot.appLanguage != current.appLanguage {
+            L10n.savePreference(snapshot.appLanguage)
         }
     }
 }

@@ -24,7 +24,6 @@ struct SettingsWindowTests {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        // Simulate configuration saved by an older version
         defaults.set(Int(kVK_F2), forKey: "shortcut.capture.keyCode")
         defaults.set(0, forKey: "shortcut.capture.modifiers")
         let store = ShortcutStore(defaults: defaults)
@@ -49,8 +48,8 @@ struct SettingsWindowTests {
         #expect(conflict?.1 == .delayedCapture)
     }
 
-    @Test("Multi-tab settings window supports loading, saving, and resetting defaults")
-    func multiTabSettingsWindowSaveAndReset() throws {
+    @Test("Settings window applies changes immediately without Save or Reset buttons")
+    func instantApplySettingsWindow() throws {
         let suiteName = "PinSnapTests.SettingsWindow.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -68,7 +67,9 @@ struct SettingsWindowTests {
             defaultPinShadowEnabled: false,
             defaultPinCornerRadius: 16,
             savePreferences: SavePreferences(
-                defaultFormat: .jpeg, compressionQuality: 0.75, fileNameTemplate: "Snap_{counter}",
+                defaultFormat: .jpeg,
+                compressionQuality: 0.75,
+                fileNameTemplate: "Snap_{counter}",
                 autoSaveEnabled: true
             )
         )
@@ -82,36 +83,36 @@ struct SettingsWindowTests {
                 return true
             }
         )
+        let contentView = try #require(controller.window?.contentView)
+        let buttons = findViews(in: contentView, ofType: NSButton.self)
+        #expect(!buttons.contains { $0.keyEquivalent == "\r" })
 
-        let saveButton = try #require(findButton(
-            titled: L10n.tr("settings.button.save"),
-            in: controller.window?.contentView
+        controller.selectTab(.capturePin)
+        let magnifierSwitch = try #require(findSwitch(
+            titled: L10n.tr("settings.general.magnifier"),
+            in: contentView
         ))
-        saveButton.performClick(nil)
-        #expect(applied == initial)
-
-        let resetButton = try #require(findButton(
-            titled: L10n.tr("settings.button.reset"),
-            in: controller.window?.contentView
-        ))
-        resetButton.performClick(nil)
-        saveButton.performClick(nil)
-        #expect(applied?.delayedCaptureSeconds == 3)
-        #expect(applied?.defaultPinShadowEnabled == true)
-        #expect(applied?.defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
+        magnifierSwitch.performClick(nil)
         #expect(applied?.magnifierEnabled == true)
-        #expect(applied?.windowSnappingEnabled == false); #expect(applied?.autoCheckUpdatesEnabled == true)
-        #expect(applied?.copyAsFileEnabled == false)
-        #expect(applied?.savePreferences.defaultFormat == .png)
-        #expect(applied?.savePreferences.autoSaveEnabled == false)
+        #expect(controller.capturePinTabView.magnifierEnabled == true)
+
+        controller.selectTab(.general)
+        let updateSwitch = try #require(findSwitch(
+            titled: L10n.tr("settings.general.autoCheckUpdates"),
+            in: contentView
+        ))
+        updateSwitch.performClick(nil)
+        #expect(applied?.autoCheckUpdatesEnabled == true)
     }
 
     @Test("Scrollable settings tabs use flipped document views so content starts at the top")
     func scrollableSettingsTabsUseFlippedDocumentViews() throws {
         let tabs: [(view: NSView, expectedTopInset: CGFloat)] = [
-            (SettingsGeneralTabView(launchAtLoginService: StubLaunchAtLogin()), 18),
-            (SettingsCapturePinTabView(), 18),
-            (SettingsShortcutsTabView(shortcuts: [:]), 8)
+            (SettingsGeneralTabView(launchAtLoginService: StubLaunchAtLogin()), SettingsDesignSystem.contentTopInset),
+            (SettingsCapturePinTabView(), SettingsDesignSystem.contentTopInset),
+            (SettingsSaveTabView(savePreferencesStore: SavePreferencesStore()), SettingsDesignSystem.contentTopInset),
+            (SettingsShortcutsTabView(shortcuts: [:]), SettingsDesignSystem.contentTopInset),
+            (SettingsMCPView(), SettingsDesignSystem.contentTopInset)
         ]
 
         for (tab, expectedTopInset) in tabs {
@@ -148,6 +149,14 @@ struct SettingsWindowTests {
         if let button = view as? NSButton, button.title == title { return button }
         for subview in view.subviews {
             if let found = findButton(titled: title, in: subview) { return found }
+        }
+        return nil
+    }
+
+    private func findSwitch(titled title: String, in view: NSView) -> NSSwitch? {
+        for subview in view.subviews {
+            if let toggle = subview as? NSSwitch, toggle.accessibilityLabel() == title { return toggle }
+            if let found = findSwitch(titled: title, in: subview) { return found }
         }
         return nil
     }
@@ -190,37 +199,63 @@ struct SettingsWindowTests {
         #expect(store.load().defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
 
         let tab = SettingsCapturePinTabView()
-        let radiusField = try #require(findCornerRadiusField(in: tab))
-        radiusField.stringValue = "12.6"
+        tab.defaultPinCornerRadius = 12.6
         #expect(tab.defaultPinCornerRadius == 13)
-        radiusField.stringValue = "0.4"
+        tab.defaultPinCornerRadius = 0.4
         #expect(tab.defaultPinCornerRadius == 0)
-        radiusField.stringValue = "abc"
-        #expect(tab.defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
-        radiusField.stringValue = ""
-        #expect(tab.defaultPinCornerRadius == PinGeometry.defaultCornerRadius)
     }
 
-    @Test("Sidebar surface mounts content inside glass contentView and sidebar item supports press without drag")
-    func sidebarSurfaceAndItemContracts() throws {
-        let (surface, contentContainer) = SettingsDesignSystem.makeSidebarSurfaceView()
-        if #available(macOS 26.0, *) {
-            let glass = try #require(surface as? NSGlassEffectView)
-            #expect(glass.contentView === contentContainer)
-        } else {
-            #expect(surface === contentContainer)
-        }
+    @Test("Whiteboard size validation rejects out-of-range values and only applies valid sizes")
+    func whiteboardSizeValidation() throws {
+        let tab = SettingsCapturePinTabView()
+        var changed: WhiteboardPreferences?
+        tab.onWhiteboardPreferencesChanged = { changed = $0 }
 
-        let item = SettingsSidebarItemView(tab: .capturePin)
-        #expect(!item.mouseDownCanMoveWindow)
-        var selected: SettingsTab?
-        item.onSelect = { selected = $0 }
-        #expect(item.accessibilityPerformPress())
-        #expect(selected == .capturePin)
+        let widthField = try #require(findField(identifier: "settings.whiteboardWidth", in: tab))
+        let heightField = try #require(findField(identifier: "settings.whiteboardHeight", in: tab))
+
+        widthField.stringValue = "100"
+        sendFieldAction(widthField)
+        #expect(changed == nil)
+
+        heightField.stringValue = "9999"
+        sendFieldAction(heightField)
+        #expect(changed == nil)
+
+        widthField.stringValue = "800"
+        heightField.stringValue = "600"
+        sendFieldAction(widthField)
+        #expect(changed?.defaultWidth == 800)
+        #expect(changed?.defaultHeight == 600)
     }
 
-    @Test("StepperPresetField omits empty leading label and General tab restores MCP status dot on toggle roundtrip")
-    func stepperEmptyLabelAndMCPToggleDotRestoration() throws {
+    @Test("Sidebar uses native split view and source list; selecting tabs swaps the detail pane")
+    func nativeSidebarAndTabSwitching() throws {
+        let controller = ShortcutSettingsWindowController(
+            snapshot: AppSettingsSnapshot(shortcuts: [:], ignoredBundleIDs: [], copyAsFileEnabled: false),
+            launchAtLoginService: StubLaunchAtLogin(),
+            savePreferencesStore: SavePreferencesStore(),
+            initialTab: .general,
+            onApply: { _ in true }
+        )
+        defer { controller.close() }
+        let contentView = try #require(controller.window?.contentView)
+        #expect(controller.window?.contentViewController is NSSplitViewController)
+        let outlineView = try #require(findViews(in: contentView, ofType: NSOutlineView.self).first)
+        #expect(outlineView.style == .sourceList)
+
+        #expect(controller.generalTabView.isDescendant(of: contentView))
+        controller.selectTab(.save)
+        contentView.layoutSubtreeIfNeeded()
+        #expect(controller.saveTabView.isDescendant(of: contentView))
+        #expect(!controller.generalTabView.isDescendant(of: contentView))
+        controller.selectTab(.mcp)
+        contentView.layoutSubtreeIfNeeded()
+        #expect(controller.mcpTabView.isDescendant(of: contentView))
+    }
+
+    @Test("StepperPresetField omits empty leading label and MCP status colors follow state")
+    func stepperEmptyLabelAndMCPStatusColors() throws {
         let emptyLabelField = StepperPresetField(
             labelText: "",
             minValue: 1,
@@ -232,7 +267,7 @@ struct SettingsWindowTests {
         let row = try #require(emptyLabelField.subviews.first as? NSStackView)
         #expect(row.arrangedSubviews.first === emptyLabelField.textField)
 
-        let tab = SettingsGeneralTabView(launchAtLoginService: StubLaunchAtLogin())
+        let tab = SettingsMCPView()
         tab.mcpServerEnabled = true
         tab.updateMCPStatus(
             text: "Running",
@@ -240,28 +275,30 @@ struct SettingsWindowTests {
             isError: false,
             isListening: true
         )
-        let pill = try #require(findViews(in: tab, ofType: SettingsStatusPillView.self).first {
-            $0.text == "Running"
-        })
-        #expect(pill.dotColor == .systemGreen)
+        #expect(tab.mcpStatusText == "Running")
+        #expect(tab.mcpStatusDotColor == .systemGreen)
 
-        let switches = findViews(in: tab, ofType: NSSwitch.self)
-        let mcpSwitch = try #require(switches.last)
+        let mcpSwitch = tab.mcpSwitchControl
         mcpSwitch.performClick(nil)
         #expect(!tab.mcpServerEnabled)
-        #expect(pill.dotColor == .tertiaryLabelColor)
+        #expect(tab.mcpStatusDotColor == .tertiaryLabelColor)
         mcpSwitch.performClick(nil)
         #expect(tab.mcpServerEnabled)
-        #expect(pill.dotColor == .systemGreen)
+        #expect(tab.mcpStatusDotColor == .systemOrange)
     }
 
-    private func findCornerRadiusField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField, field.accessibilityIdentifier() == "settings.defaultPinCornerRadius" {
+    private func findField(identifier: String, in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.accessibilityIdentifier() == identifier {
             return field
         }
         for subview in view.subviews {
-            if let found = findCornerRadiusField(in: subview) { return found }
+            if let found = findField(identifier: identifier, in: subview) { return found }
         }
         return nil
+    }
+
+    private func sendFieldAction(_ field: NSTextField) {
+        guard let action = field.action else { return }
+        NSApp.sendAction(action, to: field.target, from: field)
     }
 }

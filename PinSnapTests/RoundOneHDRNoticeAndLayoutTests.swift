@@ -191,7 +191,7 @@ struct RoundOneHDRNoticeAndLayoutTests {
         defer { controller.close() }
         let contentView = try #require(controller.window?.contentView)
 
-        controller.selectTab(.general)
+        controller.selectTab(.mcp)
         contentView.layoutSubtreeIfNeeded()
         let permissionButton = try #require(findButton(
             titled: L10n.tr("settings.mcp.checkPermission"), in: contentView
@@ -200,9 +200,10 @@ struct RoundOneHDRNoticeAndLayoutTests {
 
         controller.selectTab(.capturePin)
         contentView.layoutSubtreeIfNeeded()
-        let textViews = findAll(contentView, of: NSTextView.self)
-        let textView = try #require(textViews.first)
-        try assertReachableInOuterScroll(textView, in: contentView)
+        let heightField = try #require(findAll(contentView, of: NSTextField.self).first {
+            $0.accessibilityIdentifier() == "settings.whiteboardHeight"
+        })
+        try assertReachableInOuterScroll(heightField, in: contentView)
     }
 
     private func findPopUp(in view: NSView?) -> NSPopUpButton? {
