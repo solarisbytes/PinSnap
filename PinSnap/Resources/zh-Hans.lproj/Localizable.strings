@@ -229,25 +229,14 @@
 "toolbar.magnifierConnector.tooltip" = "显示/隐藏放大镜连线";
 "toolbar.size.medium" = "中";
 "toolbar.fillMode.stroke" = "描边";
-"toolbar.group.hint" = "更多选项";
+"toolbar.group.hint" = "打开子工具栏";
 "toolbar.group.extras" = "更多标注（序号 / 放大镜）";
 "toolbar.more.tooltip" = "更多操作与选区设置";
 "toolbar.menu.barcode" = "识别二维码 / 条形码";
 "toolbar.menu.exportStyle" = "导出样式：圆角与阴影";
-"toolbar.menu.aspectRatio" = "宽高比";
 "toolbar.menu.sizeUnit" = "尺寸单位";
 "toolbar.menu.sizeUnitValue" = "%@：%@ (U)";
 "toolbar.menu.exactSize" = "输入精确尺寸… (⇧⌘E)";
-"toolbar.menu.tool.rectangle" = "矩形";
-"toolbar.menu.tool.roundedRectangle" = "圆角矩形";
-"toolbar.menu.tool.ellipse" = "椭圆";
-"toolbar.menu.tool.line" = "直线";
-"toolbar.menu.tool.freehand" = "画笔";
-"toolbar.menu.tool.highlighter" = "荧光笔";
-"toolbar.menu.tool.mosaic" = "马赛克";
-"toolbar.menu.tool.blur" = "高斯模糊";
-"toolbar.menu.tool.stepCounter" = "序号标注";
-"toolbar.menu.tool.magnifier" = "放大镜标注";
 
 "settings.general.launchAtLogin" = "登录时自动启动 PinSnap";
 "settings.general.openLoginItems" = "打开登录项设置";

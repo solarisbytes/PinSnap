@@ -77,6 +77,11 @@ enum AnnotationTool: CaseIterable, Sendable {
     var usesMagnifierStyle: Bool {
         self == .magnifier
     }
+
+    var usesStyleOptions: Bool {
+        usesColor || usesLineWidth || usesFontSize || usesLineStyle || usesArrowStyle
+            || usesFillMode || usesTextStyle || usesOpacity || usesMagnifierStyle
+    }
 }
 
 enum AnnotationLineStyle: String, CaseIterable, Equatable, Sendable {

@@ -118,22 +118,28 @@ struct AnnotationEditingTests {
     }
 
     @MainActor
-    @Test("ToolbarView shows matching style options and highlights when select tool targets an annotation")
+    @Test("ToolbarView keeps main height fixed and presents a sub-toolbar when select targets an annotation")
     func toolbarShowsOptionsForSelectedAnnotation() {
         let toolbar = ToolbarView(frame: CGRect(x: 0, y: 0, width: 420, height: 60))
         toolbar.selectedTool = .select
         toolbar.inspectedAnnotationTool = nil
         #expect(toolbar.fittingSize.height < 50)
+        #expect(toolbar.presentedSubToolbar == nil)
 
         toolbar.inspectedAnnotationTool = .rectangle
         toolbar.selectedColor = .blue
         toolbar.selectedLineWidth = 7
+        toolbar.presentInspectedAnnotationSubToolbarIfNeeded()
         toolbar.layoutSubtreeIfNeeded()
-        #expect(toolbar.fittingSize.height > 50)
+        #expect(toolbar.fittingSize.height < 50)
+        #expect(toolbar.presentedSubToolbar == .tool(.rectangle))
+        #expect(!toolbar.optionsContainer.isHidden)
 
         toolbar.inspectedAnnotationTool = nil
         toolbar.layoutSubtreeIfNeeded()
         #expect(toolbar.fittingSize.height < 50)
+        #expect(toolbar.presentedSubToolbar == nil)
+        #expect(toolbar.optionsContainer.isHidden)
     }
 
     @Test(

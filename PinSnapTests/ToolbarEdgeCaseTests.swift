@@ -71,53 +71,6 @@ struct ToolbarEdgeCaseTests {
         }
     }
 
-    @Test("Dropdown hit target covers the full visible chevron including stroke edges")
-    func dropdownHitTargetCoversVisibleChevron() throws {
-        let button = ToolbarIconButton(frame: CGRect(x: 0, y: 0, width: 34, height: 30))
-        button.showsDropdownIndicator = true
-        button.layout()
-        let path = try #require(button.dropdownLayer.path)
-        let strokedBounds = path.boundingBox.insetBy(dx: -0.6, dy: -0.6)
-        let candidates = [
-            NSPoint(x: strokedBounds.minX, y: strokedBounds.minY),
-            NSPoint(x: strokedBounds.minX, y: strokedBounds.maxY),
-            NSPoint(x: strokedBounds.maxX, y: strokedBounds.minY)
-        ]
-        for point in candidates {
-            #expect(button.isDropdownCornerHit(at: point), "Visible chevron point \(point) was outside hit target")
-        }
-    }
-
-    @Test("Dropdown chevron is a right-angle corner arrow anchored at bottom-right")
-    func dropdownChevronAnchorsRightAngleToBottomRight() throws {
-        let button = ToolbarIconButton(frame: CGRect(x: 0, y: 0, width: 34, height: 30))
-        button.showsDropdownIndicator = true
-        button.layout()
-        let path = try #require(button.dropdownLayer.path)
-        var points: [CGPoint] = []
-        path.applyWithBlock { element in
-            switch element.pointee.type {
-            case .moveToPoint, .addLineToPoint:
-                points.append(element.pointee.points[0])
-            default:
-                break
-            }
-        }
-
-        try #require(points.count == 3)
-        let inset: CGFloat = 1.8
-        let armLength: CGFloat = 4.4
-        let tolerance: CGFloat = 0.001
-        let expectedTip = CGPoint(x: button.bounds.width - inset, y: button.bounds.height - inset)
-        let left = points[0]
-        let tip = points[1]
-        let up = points[2]
-        #expect(abs(tip.x - expectedTip.x) < tolerance && abs(tip.y - expectedTip.y) < tolerance)
-        #expect(abs(left.y - tip.y) < tolerance && left.x < tip.x)
-        #expect(abs(up.x - tip.x) < tolerance && up.y < tip.y)
-        #expect(abs(tip.x - left.x - armLength) < tolerance && abs(tip.y - up.y - armLength) < tolerance)
-    }
-
     @Test("Standalone pin annotation panel routes mouse clicks to its toolbar buttons")
     func pinAnnotationToolbarPanelRoutesClicks() throws {
         let hostVisible = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -125,6 +78,7 @@ struct ToolbarEdgeCaseTests {
         let toolbar = panel.toolbarView
         toolbar.selectedTool = .arrow
         panel.orderFrontRegardless()
+        toolbar.presentSubToolbar(.tool(.arrow), toggle: false)
         defer { panel.close() }
         panel.reposition(
             aroundPinFrame: CGRect(x: hostVisible.midX - 100, y: hostVisible.midY, width: 200, height: 160),
@@ -132,6 +86,22 @@ struct ToolbarEdgeCaseTests {
         )
         panel.layoutIfNeeded()
         panel.toolbarView.layoutSubtreeIfNeeded()
+
+        let lineWidth = XCTestExpectation(description: "Pin toolbar line width")
+        let originalWidthHandler = toolbar.onSelectLineWidth
+        toolbar.onSelectLineWidth = { value in
+            originalWidthHandler?(value)
+            lineWidth.fulfill()
+        }
+        let lastSegment = toolbar.widthSegment.segmentFrame(for: 2)
+        let subToolbarWindow = try #require(toolbar.widthSegment.window)
+        try ToolbarTestSupport.postClick(
+            at: NSPoint(x: lastSegment.midX, y: lastSegment.midY),
+            in: toolbar.widthSegment,
+            window: subToolbarWindow
+        )
+        #expect(XCTWaiter.wait(for: [lineWidth], timeout: 1) == .completed)
+        #expect(toolbar.selectedLineWidth == 7)
 
         let confirm = XCTestExpectation(description: "Pin toolbar confirm")
         panel.toolbarView.onConfirmCopy = { confirm.fulfill() }
@@ -141,21 +111,7 @@ struct ToolbarEdgeCaseTests {
             window: panel
         )
         #expect(XCTWaiter.wait(for: [confirm], timeout: 1) == .completed)
-
-        let lineWidth = XCTestExpectation(description: "Pin toolbar line width")
-        let originalWidthHandler = toolbar.onSelectLineWidth
-        toolbar.onSelectLineWidth = { value in
-            originalWidthHandler?(value)
-            lineWidth.fulfill()
-        }
-        let lastSegment = toolbar.widthSegment.segmentFrame(for: 2)
-        try ToolbarTestSupport.postClick(
-            at: NSPoint(x: lastSegment.midX, y: lastSegment.midY),
-            in: toolbar.widthSegment,
-            window: panel
-        )
-        #expect(XCTWaiter.wait(for: [lineWidth], timeout: 1) == .completed)
-        #expect(toolbar.selectedLineWidth == 7)
+        #expect(toolbar.presentedSubToolbar == nil)
 
         let narrowVisible = CGRect(x: -500, y: 100, width: 650, height: 500)
         panel.reposition(

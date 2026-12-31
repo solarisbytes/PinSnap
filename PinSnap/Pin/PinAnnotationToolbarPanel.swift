@@ -33,5 +33,6 @@ final class PinAnnotationToolbarPanel: NSPanel {
             visibleFrame: visibleFrame
         )
         setFrame(frame, display: true)
+        toolbarView.repositionSubToolbarIfNeeded()
     }
 }

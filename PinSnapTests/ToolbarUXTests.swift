@@ -15,8 +15,10 @@ struct ToolbarUXTests {
         for (tool, count) in seen {
             #expect(count == 1, "Tool \(tool) should belong to exactly one group")
         }
-        #expect(ToolbarToolGroup.group(containing: .ellipse) == .shape)
-        #expect(ToolbarToolGroup.group(containing: .roundedRectangle) == .shape)
+        #expect(ToolbarToolGroup.group(containing: .ellipse) == nil)
+        #expect(ToolbarToolGroup.group(containing: .rectangle) == nil)
+        #expect(ToolbarToolGroup.group(containing: .roundedRectangle) == nil)
+        #expect(ToolbarToolGroup.group(containing: .line) == nil)
         #expect(ToolbarToolGroup.group(containing: .highlighter) == .brush)
         #expect(ToolbarToolGroup.group(containing: .blur) == .privacy)
         #expect(ToolbarToolGroup.group(containing: .magnifier) == .extras)
@@ -24,8 +26,8 @@ struct ToolbarUXTests {
         #expect(ToolbarToolGroup.group(containing: .arrow) == nil)
         #expect(ToolbarToolGroup.group(containing: .text) == nil)
         #expect(ToolbarToolGroup.group(containing: .eraser) == nil)
-        #expect(ToolbarToolGroup.extras.alwaysOpensMenuOnClick)
-        #expect(!ToolbarToolGroup.shape.alwaysOpensMenuOnClick)
+        #expect(ToolbarToolGroup.extras.opensSubToolbarWithoutChangingTool)
+        #expect(!ToolbarToolGroup.brush.opensSubToolbarWithoutChangingTool)
     }
 
     @Test("ToolbarTooltipPolicy uses initial delay when cold and short delay during warm switch")
@@ -124,30 +126,42 @@ struct ToolbarUXTests {
 
     @MainActor
     @Test("ToolbarView is compact in both capture and pinAnnotation modes")
-    func compactToolbarWidth() {
+    func compactToolbarWidth() throws {
         let captureToolbar = ToolbarView(frame: .zero, mode: .capture)
         captureToolbar.selectedTool = .select
         #expect(
-            captureToolbar.fittingSize.width < 660,
+            captureToolbar.fittingSize.width < 680,
             "fit=\(captureToolbar.fittingSize) stack=\(captureToolbar.stackView.fittingSize)"
         )
         #expect(captureToolbar.fittingSize.height < 50)
+        #expect(captureToolbar.directToolButtons[.rectangle] != nil)
+        #expect(captureToolbar.directToolButtons[.ellipse] != nil)
+        #expect(captureToolbar.groupToolButtons[.brush] != nil)
+        #expect(captureToolbar.groupToolButtons[.privacy] != nil)
+        #expect(captureToolbar.groupToolButtons[.extras] != nil)
 
         let pinToolbar = ToolbarView(frame: .zero, mode: .pinAnnotation)
         pinToolbar.selectedTool = .select
-        #expect(pinToolbar.fittingSize.width < 460)
+        #expect(pinToolbar.fittingSize.width < 500)
         #expect(pinToolbar.fittingSize.height < 50)
 
         captureToolbar.frame.size = captureToolbar.fittingSize
         captureToolbar.layoutSubtreeIfNeeded()
         #expect(captureToolbar.confirmButton.title.isEmpty && captureToolbar.confirmButton.isProminent)
         #expect(captureToolbar.confirmButton.frame.size == CGSize(width: 32, height: 30))
+        #expect(captureToolbar.presentedSubToolbar == nil)
         #expect(captureToolbar.optionsContainer.isHidden)
-        let mainWidth = captureToolbar.stackView.fittingSize.width
+        let mainSize = captureToolbar.fittingSize
         captureToolbar.selectedTool = .arrow
+        #expect(captureToolbar.presentedSubToolbar == nil)
+        #expect(captureToolbar.fittingSize == mainSize)
+        let arrowButton = try #require(captureToolbar.directToolButtons[.arrow])
+        captureToolbar.toolButtonClicked(arrowButton)
+        #expect(captureToolbar.presentedSubToolbar == .tool(.arrow))
         #expect(!captureToolbar.optionsContainer.isHidden)
-        #expect(abs(captureToolbar.stackView.fittingSize.width - mainWidth) < 0.5)
-        captureToolbar.selectedTool = .select
+        #expect(captureToolbar.fittingSize == mainSize)
+        captureToolbar.toolButtonClicked(arrowButton)
+        #expect(captureToolbar.presentedSubToolbar == nil)
         #expect(captureToolbar.optionsContainer.isHidden)
     }
 
@@ -166,46 +180,35 @@ struct ToolbarUXTests {
         toolbar.isExportStyleEnabled = true
         #expect(toolbar.moreButton.showsStatusDot)
 
-        toolbar.selectedTool = .ellipse
-        #expect(toolbar.lastToolByGroup[.shape] == .ellipse)
-        let shapeButton = try #require(toolbar.groupToolButtons[.shape])
-        #expect(shapeButton.isActiveHighlight)
+        toolbar.selectedTool = .highlighter
+        #expect(toolbar.lastToolByGroup[.brush] == .highlighter)
+        let brushButton = try #require(toolbar.groupToolButtons[.brush])
+        #expect(brushButton.isActiveHighlight)
         #expect(toolbar.directToolButtons[.select]?.isActiveHighlight == false)
-        #expect(shapeButton.toolTip == nil)
-        #expect(shapeButton.accessibilityLabel()?.contains(ToolbarIconLibrary.tooltip(for: .ellipse)) == true)
+        #expect(brushButton.toolTip == nil)
+        #expect(brushButton.accessibilityLabel()?.contains(ToolbarIconLibrary.tooltip(for: .highlighter)) == true)
 
         toolbar.selectedTool = .arrow
-        #expect(!shapeButton.isActiveHighlight)
-        #expect(toolbar.lastToolByGroup[.shape] == .ellipse)
+        #expect(!brushButton.isActiveHighlight)
+        #expect(toolbar.lastToolByGroup[.brush] == .highlighter)
         #expect(toolbar.directToolButtons[.arrow]?.isActiveHighlight == true)
     }
 
     @MainActor
-    @Test("ToolbarIconButton places dropdown caret at bottom-right and status dot at top-right in unflipped space")
-    func badgeGeometryMatchesVisualCorners() throws {
+    @Test("ToolbarIconButton places status dot at top-right in unflipped space")
+    func statusDotGeometryMatchesVisualCorner() throws {
         let parent = NSView(frame: CGRect(x: 0, y: 0, width: 100, height: 60))
         parent.wantsLayer = true
         let button = ToolbarIconButton(frame: CGRect(x: 10, y: 20, width: 30, height: 26))
-        button.showsDropdownIndicator = true
         button.showsStatusDot = true
         parent.addSubview(button)
         parent.layoutSubtreeIfNeeded()
 
         let parentLayer = try #require(parent.layer)
         let buttonLayer = try #require(button.layer)
-        let pathBounds = try #require(button.dropdownLayer.path?.boundingBox)
-        let caretInParent = buttonLayer.convert(pathBounds, to: parentLayer)
         let dotInParent = buttonLayer.convert(button.statusDotLayer.frame, to: parentLayer)
-
-        // In unflipped parent (y=20 bottom, y=46 top), caret must sit lower than status dot.
-        #expect(caretInParent.maxX > 34)
-        #expect(caretInParent.midY < button.frame.midY)
         #expect(dotInParent.maxX > 34)
         #expect(dotInParent.midY > button.frame.midY)
-
-        // Hit area in flipped NSButton space matches bottom-right caret and rejects top-right.
-        #expect(button.isDropdownCornerHit(at: CGPoint(x: 26, y: 22)))
-        #expect(!button.isDropdownCornerHit(at: CGPoint(x: 26, y: 4)))
     }
 
     @MainActor
@@ -304,37 +307,6 @@ struct ToolbarUXTests {
         #expect(tooltipHiddenDuringSave)
         #expect(overlayHiddenDuringSave)
         #expect(!session.selectionView.toolbarView.tooltipController.isVisible)
-    }
-
-    @MainActor
-    @Test("aspectRatioItemClicked applies selected ratio without cycling when callback is unset")
-    func aspectRatioAndGroupButtonWiring() throws {
-        let toolbar = ToolbarView(frame: .zero, mode: .capture)
-        let menuItem = NSMenuItem(title: "16:9", action: nil, keyEquivalent: "")
-        menuItem.tag = SelectionAspectRatio.allCases.firstIndex(of: .sixteenNine) ?? 3
-
-        var selectedRatioFromCallback: SelectionAspectRatio?
-        toolbar.onSelectAspectRatio = { selectedRatioFromCallback = $0 }
-        toolbar.aspectRatioItemClicked(menuItem)
-        #expect(toolbar.selectedAspectRatio == .sixteenNine)
-        #expect(selectedRatioFromCallback == .sixteenNine)
-        #expect(toolbar.moreButton.showsStatusDot)
-
-        // Clicking an inactive non-extras group button immediately selects its remembered tool.
-        toolbar.selectedTool = .select
-        var selectedFromCallback: AnnotationTool?
-        toolbar.onSelectTool = { selectedFromCallback = $0 }
-        let shapeButton = try #require(toolbar.groupToolButtons[.shape])
-        toolbar.groupButtonClicked(shapeButton)
-        #expect(toolbar.selectedTool == .rectangle)
-        #expect(selectedFromCallback == .rectangle)
-
-        // Toggling export style updates moreButton status dot.
-        toolbar.selectedAspectRatio = .free
-        #expect(!toolbar.moreButton.showsStatusDot)
-        toolbar.exportStyleClicked()
-        #expect(toolbar.isExportStyleEnabled)
-        #expect(toolbar.moreButton.showsStatusDot)
     }
 }
 

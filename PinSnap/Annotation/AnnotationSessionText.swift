@@ -2,6 +2,7 @@ import AppKit
 
 extension AnnotationSessionHost where Self: NSView {
     func beginTextInput(at point: CGPoint, editing item: AnnotationItem? = nil) {
+        toolbarView.dismissSubToolbar()
         removeActiveTextField()
         let fontSize: CGFloat
         let color: SRGBColor

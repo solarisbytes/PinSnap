@@ -7,8 +7,8 @@ enum ToolbarMode: Equatable, Sendable {
 
 enum ToolbarLayoutMetrics {
     static let mainBarInsets = NSEdgeInsets(top: 5, left: 6, bottom: 5, right: 6)
-    static let optionsInsets = NSEdgeInsets(top: 6, left: 9, bottom: 6, right: 9)
-    static let capsuleSpacing: CGFloat = 8
+    static let subToolbarInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+    static let subToolbarRowSpacing: CGFloat = 6
     /// Below 500 so AppKit's NSWindow minimum-size solver does not turn preferred stack sizes into hard minimums.
     static let compressiblePriority = NSLayoutConstraint.Priority(rawValue: 499)
 }
@@ -130,32 +130,20 @@ extension ToolbarView {
 
     override var fittingSize: NSSize {
         let mainInsets = ToolbarLayoutMetrics.mainBarInsets
-        let optionInsets = ToolbarLayoutMetrics.optionsInsets
-        let mainSize = CGSize(
+        return CGSize(
             width: stackView.fittingSize.width + mainInsets.left + mainInsets.right,
             height: stackView.fittingSize.height + mainInsets.top + mainInsets.bottom
-        )
-        guard !optionsContainer.isHidden else { return mainSize }
-        let optionsSize = CGSize(
-            width: optionsStack.fittingSize.width + optionInsets.left + optionInsets.right,
-            height: optionsStack.fittingSize.height + optionInsets.top + optionInsets.bottom
-        )
-        return CGSize(
-            width: max(mainSize.width, optionsSize.width),
-            height: mainSize.height + ToolbarLayoutMetrics.capsuleSpacing + optionsSize.height
         )
     }
 
     func containsToolbarPoint(_ point: NSPoint) -> Bool {
-        for container in [optionsContainer, mainBarContainer] where !container.isHiddenOrHasHiddenAncestor {
-            if convert(container.bounds, from: container).contains(point) { return true }
-        }
-        return false
+        guard !mainBarContainer.isHiddenOrHasHiddenAncestor else { return false }
+        return convert(mainBarContainer.bounds, from: mainBarContainer).contains(point)
     }
 
     func dismissTransientUI() {
         tooltipController.hide()
-        if opacityPopover.isShown { opacityPopover.performClose(nil) }
+        dismissSubToolbar()
         resetHoverStates()
     }
 

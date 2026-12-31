@@ -229,25 +229,14 @@
 "toolbar.magnifierConnector.tooltip" = "Show/hide magnifier connector line";
 "toolbar.size.medium" = "Medium";
 "toolbar.fillMode.stroke" = "Stroke";
-"toolbar.group.hint" = "More options";
+"toolbar.group.hint" = "Open sub-toolbar";
 "toolbar.group.extras" = "More Annotations (Step / Magnifier)";
 "toolbar.more.tooltip" = "More Actions & Selection Settings";
 "toolbar.menu.barcode" = "Recognize QR Code / Barcode";
 "toolbar.menu.exportStyle" = "Export Style: Rounded & Shadow";
-"toolbar.menu.aspectRatio" = "Aspect Ratio";
 "toolbar.menu.sizeUnit" = "Size Unit";
 "toolbar.menu.sizeUnitValue" = "%@: %@ (U)";
 "toolbar.menu.exactSize" = "Enter Exact Size… (⇧⌘E)";
-"toolbar.menu.tool.rectangle" = "Rectangle";
-"toolbar.menu.tool.roundedRectangle" = "Rounded Rectangle";
-"toolbar.menu.tool.ellipse" = "Ellipse";
-"toolbar.menu.tool.line" = "Line";
-"toolbar.menu.tool.freehand" = "Pencil";
-"toolbar.menu.tool.highlighter" = "Highlighter";
-"toolbar.menu.tool.mosaic" = "Mosaic";
-"toolbar.menu.tool.blur" = "Gaussian Blur";
-"toolbar.menu.tool.stepCounter" = "Step Counter";
-"toolbar.menu.tool.magnifier" = "Magnifier";
 
 "settings.general.launchAtLogin" = "Launch PinSnap at login";
 "settings.general.openLoginItems" = "Open Login Items Settings";

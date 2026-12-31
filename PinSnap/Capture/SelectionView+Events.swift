@@ -26,6 +26,7 @@ extension SelectionView {
             return
         }
         if isPointOverToolbar(point) { return }
+        toolbarView.dismissTransientUI()
         if activeTextField != nil { commitActiveTextIfNeeded() }
         window?.makeFirstResponder(self)
         mouseDownPoint = point
@@ -122,16 +123,16 @@ extension SelectionView {
             ))
             return true
         case let .editText(item):
-            selectedAnnotationID = item.id
             dragMode = nil
             beginTextInput(at: point, editing: item)
+            selectedAnnotationID = item.id
             return true
         case let .move(id, original):
-            selectedAnnotationID = id
             beginDragInteraction(
                 .moveAnnotation(id: id, startMouse: point, original: original, baseline: history.annotations),
                 cursorPoint: point
             )
+            selectedAnnotationID = id
             return true
         case .none:
             return false
@@ -155,6 +156,7 @@ extension SelectionView {
 
     private func beginDragInteraction(_ mode: DragMode, cursorPoint: CGPoint? = nil) {
         dragMode = mode
+        toolbarView.dismissTransientUI()
         toolbarView.isHidden = true
         magnifierView.isHidden = true
         if let cursorPoint {

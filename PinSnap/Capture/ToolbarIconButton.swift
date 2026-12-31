@@ -21,13 +21,6 @@ final class ToolbarIconButton: NSButton {
         }
     }
 
-    var showsDropdownIndicator = false {
-        didSet {
-            dropdownLayer.isHidden = !showsDropdownIndicator
-            updateBadgeLayout()
-        }
-    }
-
     var showsStatusDot = false {
         didSet {
             statusDotLayer.isHidden = !showsStatusDot
@@ -51,13 +44,10 @@ final class ToolbarIconButton: NSButton {
 
     var onHoverChanged: ((ToolbarIconButton, Bool) -> Void)?
     var onInteractionStart: (() -> Void)?
-    var onRightClick: ((ToolbarIconButton) -> Void)?
-    var onDropdownBadgeClick: ((ToolbarIconButton) -> Void)?
 
     private(set) var isHovered = false
     private var isPressed = false
     private var trackingArea: NSTrackingArea?
-    let dropdownLayer = CAShapeLayer()
     let statusDotLayer = CALayer()
 
     private struct VisualStyle {
@@ -66,7 +56,6 @@ final class ToolbarIconButton: NSButton {
         let border: NSColor
         let shadowOpacity: Float
         let tint: NSColor
-        let dropdownAlpha: CGFloat
     }
 
     override var isEnabled: Bool {
@@ -105,14 +94,6 @@ final class ToolbarIconButton: NSButton {
         layer?.shadowRadius = 3
         layer?.shadowOpacity = 0
 
-        dropdownLayer.fillColor = NSColor.clear.cgColor
-        dropdownLayer.strokeColor = HUDStyle.primaryText.withAlphaComponent(0.72).cgColor
-        dropdownLayer.lineWidth = 1.2
-        dropdownLayer.lineCap = .round
-        dropdownLayer.lineJoin = .round
-        dropdownLayer.isHidden = true
-        layer?.addSublayer(dropdownLayer)
-
         statusDotLayer.backgroundColor = NSColor.controlAccentColor.cgColor
         statusDotLayer.cornerRadius = 2.5
         statusDotLayer.borderWidth = 0.75
@@ -135,17 +116,6 @@ final class ToolbarIconButton: NSButton {
         guard bounds.width > 0, bounds.height > 0 else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-
-        // NSButton is flipped (y = 0 at top); draw a 90° chevron pointing into the bottom-right corner.
-        let inset: CGFloat = 1.8
-        let tip = CGPoint(x: bounds.width - inset, y: bounds.height - inset)
-        let armLength: CGFloat = 4.4
-        let chevronPath = CGMutablePath()
-        chevronPath.move(to: CGPoint(x: tip.x - armLength, y: tip.y))
-        chevronPath.addLine(to: tip)
-        chevronPath.addLine(to: CGPoint(x: tip.x, y: tip.y - armLength))
-        dropdownLayer.path = chevronPath
-
         statusDotLayer.frame = CGRect(x: bounds.width - 7, y: 2, width: 5, height: 5)
         CATransaction.commit()
     }
@@ -185,31 +155,12 @@ final class ToolbarIconButton: NSButton {
 
     override func rightMouseDown(with event: NSEvent) {
         onInteractionStart?()
-        if let onRightClick, isEnabled {
-            onRightClick(self)
-            return
-        }
         super.rightMouseDown(with: event)
-    }
-
-    func isDropdownCornerHit(at point: CGPoint) -> Bool {
-        showsDropdownIndicator
-            && point.x >= bounds.width - 13
-            && point.x <= bounds.width
-            && point.y >= bounds.height - 13
-            && point.y <= bounds.height
     }
 
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
         onInteractionStart?()
-
-        let point = convert(event.locationInWindow, from: nil)
-        if let onDropdownBadgeClick, isDropdownCornerHit(at: point) {
-            onDropdownBadgeClick(self)
-            return
-        }
-
         isPressed = true
         updateAppearance(animated: true)
         super.mouseDown(with: event)
@@ -251,7 +202,6 @@ final class ToolbarIconButton: NSButton {
             layer.shadowOpacity = 0
             layer.transform = CATransform3DIdentity
             contentTintColor = normalTintColor.withAlphaComponent(0.32)
-            dropdownLayer.strokeColor = HUDStyle.border.cgColor
             return
         }
 
@@ -261,7 +211,6 @@ final class ToolbarIconButton: NSButton {
         layer.borderColor = style.border.cgColor
         layer.shadowOpacity = style.shadowOpacity
         contentTintColor = style.tint
-        dropdownLayer.strokeColor = HUDStyle.primaryText.withAlphaComponent(style.dropdownAlpha).cgColor
         layer.transform = CATransform3DIdentity
     }
 
@@ -269,20 +218,12 @@ final class ToolbarIconButton: NSButton {
         if isProminent { return prominentVisualStyle() }
         if isActiveHighlight { return activeVisualStyle() }
         if isPressed {
-            return flatStyle(background: HUDStyle.pressedFill, tint: normalTintColor, dropdownAlpha: 0.85)
+            return flatStyle(background: HUDStyle.pressedFill, tint: normalTintColor)
         }
         if isHovered {
-            return flatStyle(
-                background: HUDStyle.hoverFill,
-                tint: normalTintColor.withAlphaComponent(0.96),
-                dropdownAlpha: 0.8
-            )
+            return flatStyle(background: HUDStyle.hoverFill, tint: normalTintColor.withAlphaComponent(0.96))
         }
-        return flatStyle(
-            background: .clear,
-            tint: normalTintColor.withAlphaComponent(0.84),
-            dropdownAlpha: 0.56
-        )
+        return flatStyle(background: .clear, tint: normalTintColor.withAlphaComponent(0.84))
     }
 
     private func prominentVisualStyle() -> VisualStyle {
@@ -293,21 +234,16 @@ final class ToolbarIconButton: NSButton {
         } else {
             1
         }
-        return flatStyle(
-            background: NSColor.controlAccentColor.withAlphaComponent(alpha),
-            tint: .white,
-            dropdownAlpha: 0.9
-        )
+        return flatStyle(background: NSColor.controlAccentColor.withAlphaComponent(alpha), tint: .white)
     }
 
-    private func flatStyle(background: NSColor, tint: NSColor, dropdownAlpha: CGFloat) -> VisualStyle {
+    private func flatStyle(background: NSColor, tint: NSColor) -> VisualStyle {
         VisualStyle(
             background: background,
             borderWidth: 0,
             border: .clear,
             shadowOpacity: 0,
-            tint: tint,
-            dropdownAlpha: dropdownAlpha
+            tint: tint
         )
     }
 
@@ -320,8 +256,7 @@ final class ToolbarIconButton: NSButton {
             borderWidth: 1,
             border: NSColor.controlAccentColor.withAlphaComponent(0.22),
             shadowOpacity: 0,
-            tint: activeTint,
-            dropdownAlpha: 0.8
+            tint: activeTint
         )
     }
 }

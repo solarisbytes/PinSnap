@@ -24,6 +24,7 @@ extension PinAnnotationCanvasView {
     }
 
     func handleMouseDown(at point: CGPoint, clickCount: Int = 1, isShiftPressed: Bool = false) {
+        toolbarView.dismissSubToolbar()
         let clamped = SelectionGeometry.clamp(point: point, to: logicalBounds)
         if activeTool == .select {
             handleSelectDown(at: clamped, clickCount: clickCount)
@@ -85,13 +86,15 @@ extension PinAnnotationCanvasView {
                 original: original,
                 baseline: history.annotations
             )
+            toolbarView.dismissSubToolbar()
         case let .editText(item):
-            selectedAnnotationID = item.id
             dragMode = nil
             beginTextInput(at: point, editing: item)
+            selectedAnnotationID = item.id
         case let .move(id, original):
-            selectedAnnotationID = id
             dragMode = .moveAnnotation(id: id, startPoint: point, original: original, baseline: history.annotations)
+            selectedAnnotationID = id
+            toolbarView.dismissSubToolbar()
             needsDisplay = true
         case .none:
             selectedAnnotationID = nil
@@ -150,6 +153,9 @@ extension PinAnnotationCanvasView {
             break
         }
         dragMode = nil
+        if activeTool == .select, selectedAnnotation != nil, activeTextField == nil {
+            toolbarView.presentInspectedAnnotationSubToolbarIfNeeded()
+        }
         needsDisplay = true
     }
 
@@ -178,6 +184,7 @@ extension PinAnnotationCanvasView {
         guard flags.isEmpty else { return false }
         switch Int(event.keyCode) {
         case kVK_Escape:
+            if toolbarView.dismissSubToolbarIfNeeded() { return true }
             onCancel?()
             return true
         case kVK_Space, kVK_Return, kVK_ANSI_KeypadEnter:

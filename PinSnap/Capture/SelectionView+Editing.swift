@@ -15,6 +15,7 @@ extension SelectionView {
 
     func layoutToolbar() {
         guard let selection = selectionRect, hasValidSelection, dragMode == nil, !isInlineBarActive else {
+            toolbarView.dismissTransientUI()
             toolbarView.isHidden = true
             return
         }
@@ -35,6 +36,10 @@ extension SelectionView {
         )
         toolbarView.layoutSubtreeIfNeeded()
         toolbarView.isHidden = false
+        if activeTextField == nil {
+            toolbarView.presentInspectedAnnotationSubToolbarIfNeeded()
+        }
+        toolbarView.repositionSubToolbarIfNeeded()
         notifySceneSync()
     }
 

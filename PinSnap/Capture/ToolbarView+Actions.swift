@@ -5,8 +5,22 @@ extension ToolbarView {
     func toolButtonClicked(_ sender: NSButton) {
         let all = AnnotationTool.allCases
         guard sender.tag >= 0, sender.tag < all.count else { return }
-        selectedTool = all[sender.tag]
-        onSelectTool?(selectedTool)
+        let tool = all[sender.tag]
+        let wasActive = selectedTool == tool
+        selectedTool = tool
+        if let presentation = subToolbarPresentation(for: tool) {
+            presentSubToolbar(presentation, toggle: wasActive)
+        } else {
+            dismissSubToolbar()
+        }
+        onSelectTool?(tool)
+    }
+
+    private func subToolbarPresentation(for tool: AnnotationTool) -> ToolbarSubToolbarPresentation? {
+        if tool == .select, let inspected = inspectedAnnotationTool, inspected.usesStyleOptions {
+            return .tool(inspected)
+        }
+        return tool.usesStyleOptions ? .tool(tool) : nil
     }
 
     @objc
@@ -14,32 +28,20 @@ extension ToolbarView {
         let allGroups = ToolbarToolGroup.allCases
         guard sender.tag >= 0, sender.tag < allGroups.count else { return }
         let group = allGroups[sender.tag]
-        if group.alwaysOpensMenuOnClick || group.contains(selectedTool) {
-            showGroupMenu(for: group, relativeTo: sender)
+        if presentedSubToolbar == .group(group) {
+            dismissSubToolbarForExplicitClose()
             return
         }
-        let targetTool = lastToolByGroup[group] ?? group.defaultTool
-        selectedTool = targetTool
-        onSelectTool?(targetTool)
-    }
-
-    func showGroupMenu(for group: ToolbarToolGroup, relativeTo anchor: ToolbarIconButton) {
-        let menu = UIComponentFactory.autoMenu()
-        for tool in group.tools {
-            menu.addItem(UIComponentFactory.menuItem(
-                title: ToolbarIconLibrary.menuTitle(for: tool),
-                image: ToolbarIconLibrary.icon(for: tool),
-                state: (tool == selectedTool) ? .on : .off,
-                tag: AnnotationTool.allCases.firstIndex(of: tool) ?? 0,
-                target: self,
-                action: #selector(groupMenuItemClicked(_:))
-            ))
+        if !group.opensSubToolbarWithoutChangingTool, !group.contains(selectedTool) {
+            let targetTool = lastToolByGroup[group] ?? group.defaultTool
+            selectedTool = targetTool
+            onSelectTool?(targetTool)
         }
-        presentMenu(menu, relativeTo: anchor)
+        presentSubToolbar(.group(group), toggle: false)
     }
 
     @objc
-    private func groupMenuItemClicked(_ sender: NSMenuItem) {
+    func subToolbarVariantClicked(_ sender: NSButton) {
         let all = AnnotationTool.allCases
         guard sender.tag >= 0, sender.tag < all.count else { return }
         let tool = all[sender.tag]
@@ -48,90 +50,115 @@ extension ToolbarView {
         }
         selectedTool = tool
         onSelectTool?(tool)
-    }
-
-    @objc
-    func moreButtonClicked(_ sender: ToolbarIconButton) {
-        presentMenu(makeMoreMenu(), relativeTo: sender)
-    }
-
-    private func presentMenu(_ menu: NSMenu, relativeTo anchor: ToolbarIconButton) {
-        tooltipController.hide()
-        anchor.resetHoverState()
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
-    }
-
-    private func makeMenuItem(
-        title: String,
-        symbol: String,
-        action: Selector?,
-        isChecked: Bool = false
-    ) -> NSMenuItem {
-        UIComponentFactory.menuItem(
-            title: title,
-            image: ToolbarIconLibrary.symbolImage(symbol),
-            state: isChecked ? .on : .off,
-            target: action == nil ? nil : self,
-            action: action
-        )
-    }
-
-    private func makeMoreMenu() -> NSMenu {
-        let menu = UIComponentFactory.autoMenu()
-        menu.addItem(makeMenuItem(
-            title: L10n.tr("toolbar.menu.barcode"),
-            symbol: "qrcode.viewfinder",
-            action: #selector(barcodeClicked)
-        ))
-        menu.addItem(makeMenuItem(
-            title: L10n.tr("toolbar.menu.exportStyle"),
-            symbol: "sparkles.rectangle.stack",
-            action: #selector(exportStyleClicked),
-            isChecked: isExportStyleEnabled
-        ))
-        menu.addItem(.separator())
-
-        let ratioHeader = makeMenuItem(
-            title: L10n.tr("toolbar.menu.aspectRatio"),
-            symbol: "aspectratio",
-            action: nil
-        )
-        ratioHeader.submenu = makeAspectRatioSubmenu()
-        menu.addItem(ratioHeader)
-
-        menu.addItem(makeMenuItem(
-            title: L10n.format(
-                "toolbar.menu.sizeUnitValue",
-                L10n.tr("toolbar.menu.sizeUnit"),
-                selectedSizeUnit.rawValue
-            ),
-            symbol: "arrow.left.and.right",
-            action: #selector(sizeUnitClicked)
-        ))
-        menu.addItem(makeMenuItem(
-            title: L10n.tr("toolbar.menu.exactSize"),
-            symbol: "ruler",
-            action: #selector(exactSizeClicked)
-        ))
-        return menu
-    }
-
-    private func makeAspectRatioSubmenu() -> NSMenu {
-        let submenu = UIComponentFactory.autoMenu()
-        for (index, ratio) in SelectionAspectRatio.allCases.enumerated() {
-            submenu.addItem(UIComponentFactory.menuItem(
-                title: ratio.displayTitle,
-                state: (ratio == selectedAspectRatio) ? .on : .off,
-                tag: index,
-                target: self,
-                action: #selector(aspectRatioItemClicked(_:))
-            ))
+        if case .group = presentedSubToolbar {
+            updateControlStates()
+        } else {
+            presentSubToolbar(.tool(tool), toggle: false)
         }
-        return submenu
     }
 
     @objc
-    func aspectRatioItemClicked(_ sender: NSMenuItem) {
+    func moreButtonClicked(_: ToolbarIconButton) {
+        presentSubToolbar(.more, toggle: true)
+    }
+
+    func presentSubToolbar(_ presentation: ToolbarSubToolbarPresentation, toggle: Bool) {
+        if case let .tool(tool) = presentation, !tool.usesStyleOptions {
+            dismissSubToolbar()
+            return
+        }
+        if toggle, presentedSubToolbar == presentation {
+            dismissSubToolbarForExplicitClose()
+            return
+        }
+        tooltipController.hide()
+        suppressesInspectedAutoPresentation = false
+        presentedSubToolbar = presentation
+        updateControlStates()
+    }
+
+    func presentInspectedAnnotationSubToolbarIfNeeded() {
+        guard !suppressesInspectedAutoPresentation,
+              presentedSubToolbar == nil,
+              selectedTool == .select,
+              let tool = inspectedAnnotationTool,
+              tool.usesStyleOptions
+        else { return }
+        presentSubToolbar(.tool(tool), toggle: false)
+    }
+
+    private var isSubToolbarPresented: Bool {
+        presentedSubToolbar != nil || subToolbarPanel?.isVisible == true
+    }
+
+    @discardableResult
+    func dismissSubToolbarIfNeeded() -> Bool {
+        guard isSubToolbarPresented else { return false }
+        dismissSubToolbarForExplicitClose()
+        return true
+    }
+
+    func dismissSubToolbarForExplicitClose() {
+        suppressesInspectedAutoPresentation = true
+        dismissSubToolbar()
+    }
+
+    func dismissSubToolbar() {
+        guard isSubToolbarPresented else { return }
+        presentedSubToolbar = nil
+        subToolbarPanel?.orderOut(nil)
+        variantContainer.isHidden = true
+        optionsContainer.isHidden = true
+        moreContainer.isHidden = true
+        for button in variantButtons.values {
+            button.resetHoverState()
+        }
+        subToolbarContentView.invalidateIntrinsicContentSize()
+    }
+
+    func repositionSubToolbarIfNeeded() {
+        guard presentedSubToolbar != nil else { return }
+        guard !isHiddenOrHasHiddenAncestor, let hostWindow = window, hostWindow.isVisible else {
+            subToolbarPanel?.orderOut(nil)
+            return
+        }
+        let panel = ensureSubToolbarPanel()
+        let content = subToolbarContentView
+        content.layoutSubtreeIfNeeded()
+        let size = content.fittingSize
+        let anchorInWindow = mainBarContainer.convert(mainBarContainer.bounds, to: nil)
+        let anchorOnScreen = hostWindow.convertToScreen(anchorInWindow)
+        let visibleFrame = hostWindow.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let frame = ToolbarSubToolbarPlacement.preferredFrame(
+            size: size,
+            anchor: anchorOnScreen,
+            in: visibleFrame
+        )
+        let nextLevel = NSWindow.Level(rawValue: hostWindow.level.rawValue + 1)
+        if panel.isVisible, panel.contentView === content, panel.frame == frame, panel.level == nextLevel {
+            return
+        }
+        if panel.contentView !== content {
+            panel.contentView = content
+        }
+        panel.level = nextLevel
+        panel.setFrame(frame, display: true)
+        content.frame = NSRect(origin: .zero, size: frame.size)
+        content.layoutSubtreeIfNeeded()
+        panel.orderFrontRegardless()
+    }
+
+    private func ensureSubToolbarPanel() -> ToolbarSubToolbarPanel {
+        if let subToolbarPanel { return subToolbarPanel }
+        let panel = ToolbarSubToolbarPanel()
+        subToolbarPanel = panel
+        return panel
+    }
+
+    @objc
+    func aspectRatioButtonClicked(_ sender: NSButton) {
         let all = SelectionAspectRatio.allCases
         guard sender.tag >= 0, sender.tag < all.count else { return }
         let ratio = all[sender.tag]
@@ -253,15 +280,27 @@ extension ToolbarView {
     @objc
     func sizeUnitClicked() { onToggleSizeUnit?() }
     @objc
-    func exactSizeClicked() { onEditExactSize?() }
+    func exactSizeClicked() {
+        dismissSubToolbar()
+        onEditExactSize?()
+    }
+
     @objc
     func undoClicked() { onUndo?() }
     @objc
     func redoClicked() { onRedo?() }
     @objc
-    func ocrClicked() { onOCR?() }
+    func ocrClicked() {
+        dismissSubToolbar()
+        onOCR?()
+    }
+
     @objc
-    func barcodeClicked() { onBarcode?() }
+    func barcodeClicked() {
+        dismissSubToolbar()
+        onBarcode?()
+    }
+
     @objc
     func exportStyleClicked() {
         isExportStyleEnabled.toggle()
@@ -269,13 +308,32 @@ extension ToolbarView {
     }
 
     @objc
-    func scrollCaptureClicked() { onScrollCapture?() }
+    func scrollCaptureClicked() {
+        dismissSubToolbar()
+        onScrollCapture?()
+    }
+
     @objc
-    func saveClicked() { onSavePNG?() }
+    func saveClicked() {
+        dismissSubToolbar()
+        onSavePNG?()
+    }
+
     @objc
-    func pinClicked() { onPin?() }
+    func pinClicked() {
+        dismissSubToolbar()
+        onPin?()
+    }
+
     @objc
-    func cancelClicked() { onCancel?() }
+    func cancelClicked() {
+        dismissSubToolbar()
+        onCancel?()
+    }
+
     @objc
-    func doneClicked() { onConfirmCopy?() }
+    func doneClicked() {
+        dismissSubToolbar()
+        onConfirmCopy?()
+    }
 }

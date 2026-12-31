@@ -5,12 +5,14 @@ extension ToolbarView {
         optionsStack.orientation = .horizontal
         optionsStack.alignment = .centerY
         optionsStack.spacing = 8
-        pinStack(optionsStack, to: container, insets: ToolbarLayoutMetrics.optionsInsets)
+        optionsStack.detachesHiddenViews = true
+        pinStack(optionsStack, to: container, insets: NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0))
 
         paletteStack.orientation = .horizontal
         paletteStack.alignment = .centerY
         paletteStack.spacing = 0
         paletteStack.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
+        paletteStack.detachesHiddenViews = true
         optionsStack.addArrangedSubview(paletteStack)
         rebuildColorSwatches()
 
@@ -19,8 +21,8 @@ extension ToolbarView {
         setupStyleSegments()
         setupTextAndMagnifierControls()
 
-        setupOpacityButton()
-        optionsStack.addArrangedSubview(opacityButton)
+        setupOpacityControl()
+        optionsStack.addArrangedSubview(opacityControl)
         optionsStack.addArrangedSubview(resetSeparator)
 
         configureIconButton(
@@ -213,7 +215,9 @@ extension ToolbarView {
         }
         if let customSlot { paletteStack.addArrangedSubview(customSlot) }
         invalidateIntrinsicContentSize()
+        subToolbarContentView.invalidateIntrinsicContentSize()
         onPreferredSizeDidChange?()
+        repositionSubToolbarIfNeeded()
     }
 
     private func applySegmentImages(
@@ -229,80 +233,6 @@ extension ToolbarView {
             control.setWidth(segmentWidth, forSegment: index)
         }
         (control as? ToolbarOptionSegmentedControl)?.refreshLayout()
-    }
-
-    func updateControlStates() {
-        for (tool, button) in directToolButtons {
-            button.isActiveHighlight = (tool == selectedTool)
-        }
-        for (group, button) in groupToolButtons {
-            let containsSelected = group.contains(selectedTool)
-            let displayTool = containsSelected ? selectedTool : (lastToolByGroup[group] ?? group.defaultTool)
-            button.isActiveHighlight = containsSelected
-            let nextState = (tool: displayTool, containsSelected: containsSelected)
-            if let prev = displayedGroupState[group], prev == nextState { continue }
-            displayedGroupState[group] = nextState
-            let tooltip = ToolbarIconLibrary.groupTooltip(for: group, activeTool: displayTool)
-            button.image = ToolbarIconLibrary.icon(for: displayTool, accessibilityDescription: tooltip)
-            button.tooltipText = tooltip
-        }
-        moreButton.showsStatusDot = (selectedAspectRatio != .free || isExportStyleEnabled)
-
-        let styleTool = (selectedTool == .select ? inspectedAnnotationTool : selectedTool) ?? selectedTool
-        updateOptionVisibility(for: styleTool)
-        syncOptionValues()
-        invalidateIntrinsicContentSize()
-    }
-
-    private func updateOptionVisibility(for styleTool: AnnotationTool) {
-        let showOptions = styleTool.usesColor || styleTool.usesLineWidth || styleTool.usesFontSize
-            || styleTool.usesLineStyle || styleTool.usesArrowStyle || styleTool.usesFillMode
-            || styleTool.usesTextStyle || styleTool.usesOpacity || styleTool.usesMagnifierStyle
-        optionsContainer.isHidden = !showOptions
-        paletteStack.isHidden = !styleTool.usesColor
-        customColorButton.isHidden = !styleTool.usesColor
-        paletteSeparator.isHidden = !styleTool.usesColor
-        widthSegment.isHidden = !styleTool.usesLineWidth
-        lineStyleSegment.isHidden = !styleTool.usesLineStyle || (styleTool.usesFillMode && isShapeFilled)
-        arrowStyleSegment.isHidden = !styleTool.usesArrowStyle
-        fillModeSegment.isHidden = !styleTool.usesFillMode
-        fontSegment.isHidden = !styleTool.usesFontSize
-        textBackgroundButton.isHidden = !styleTool.usesTextStyle
-        textStrokeButton.isHidden = !styleTool.usesTextStyle
-        magnifierShapeSegment.isHidden = !styleTool.usesMagnifierStyle
-        magnifierFactorSegment.isHidden = !styleTool.usesMagnifierStyle
-        magnifierConnectorButton.isHidden = !styleTool.usesMagnifierStyle
-        opacityButton.isHidden = !styleTool.usesOpacity
-        if opacityButton.isHidden, opacityPopover.isShown {
-            opacityPopover.performClose(nil)
-        }
-        resetSeparator.isHidden = !showOptions
-        resetStyleButton.isHidden = !showOptions
-    }
-
-    private func syncOptionValues() {
-        for (color, button) in colorButtons {
-            (button as? ToolbarColorSwatchButton)?.setSelected(color == selectedColor)
-        }
-        if let index = lineWidths.firstIndex(where: { abs($0 - selectedLineWidth) < 0.5 }) {
-            widthSegment.selectedSegment = index
-        }
-        if let index = AnnotationLineStyle.allCases.firstIndex(of: selectedLineStyle) {
-            lineStyleSegment.selectedSegment = index
-        }
-        arrowStyleSegment.selectedSegment = selectedArrowStyle == .double ? 1 : 0
-        fillModeSegment.selectedSegment = isShapeFilled ? 1 : 0
-        if let index = fontSizes.firstIndex(where: { abs($0 - selectedFontSize) < 0.5 }) {
-            fontSegment.selectedSegment = index
-        }
-        setToggleHighlight(textBackgroundButton, active: isTextBackgroundEnabled)
-        setToggleHighlight(textStrokeButton, active: isTextStrokeEnabled)
-        magnifierShapeSegment.selectedSegment = selectedMagnifierShape == .square ? 1 : 0
-        if let index = magnifierFactors.firstIndex(where: { abs($0 - selectedMagnifierFactor) < 0.2 }) {
-            magnifierFactorSegment.selectedSegment = index
-        }
-        setToggleHighlight(magnifierConnectorButton, active: isMagnifierConnectorEnabled)
-        updateOpacityButtonTitle()
     }
 
     func setToggleHighlight(_ button: NSButton, active: Bool) {

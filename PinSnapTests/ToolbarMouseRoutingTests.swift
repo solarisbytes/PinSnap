@@ -16,6 +16,16 @@ struct ToolbarMouseRoutingTests {
         let fixture = try makeFixture()
         defer { fixture.window.close() }
         let toolbar = fixture.toolbar
+        toolbar.presentSubToolbar(.tool(.arrow), toggle: false)
+        #expect(toolbar.presentedSubToolbar == .tool(.arrow))
+        let subToolbarPanel = try #require(toolbar.subToolbarPanel)
+        #expect(subToolbarPanel.isVisible)
+        #expect(!subToolbarPanel.canBecomeKey)
+        #expect(!subToolbarPanel.canBecomeMain)
+        #expect(subToolbarPanel.level.rawValue > fixture.window.level.rawValue)
+        let arrowButton = try #require(toolbar.directToolButtons[.arrow])
+        arrowButton.onHoverChanged?(arrowButton, true)
+        #expect(!toolbar.tooltipController.hasPendingShow)
 
         let colorExpectation = XCTestExpectation(description: "Color swatch action")
         let sessionColorHandler = toolbar.onSelectColor
@@ -24,7 +34,8 @@ struct ToolbarMouseRoutingTests {
             colorExpectation.fulfill()
         }
         let secondSwatch = try #require(toolbar.colorButtons.dropFirst().first?.button)
-        try ToolbarTestSupport.postClick(on: secondSwatch, in: fixture.window)
+        let swatchWindow = try #require(secondSwatch.window)
+        try ToolbarTestSupport.postClick(on: secondSwatch, in: swatchWindow)
         #expect(XCTWaiter.wait(for: [colorExpectation], timeout: 2) == .completed)
         #expect(toolbar.selectedColor == .orange && fixture.view.activeColor == .orange)
 
@@ -35,10 +46,11 @@ struct ToolbarMouseRoutingTests {
             widthExpectation.fulfill()
         }
         let firstSegment = toolbar.widthSegment.segmentFrame(for: 0)
+        let optionsWindow = try #require(toolbar.widthSegment.window)
         try ToolbarTestSupport.postClick(
             at: NSPoint(x: firstSegment.midX, y: firstSegment.midY),
             in: toolbar.widthSegment,
-            window: fixture.window
+            window: optionsWindow
         )
         #expect(XCTWaiter.wait(for: [widthExpectation], timeout: 2) == .completed)
         #expect(toolbar.selectedLineWidth == 2 && fixture.view.activeLineWidth == 2)
@@ -71,9 +83,8 @@ struct ToolbarMouseRoutingTests {
         #expect(XCTWaiter.wait(for: [confirmExpectation], timeout: 2) == .completed)
         #expect(confirmCount == 1)
 
-        let optionsRect = toolbar.convert(toolbar.optionsContainer.bounds, from: toolbar.optionsContainer)
         let mainRect = toolbar.convert(toolbar.mainBarContainer.bounds, from: toolbar.mainBarContainer)
-        let gapLocal = NSPoint(x: mainRect.midX, y: (optionsRect.minY + mainRect.maxY) / 2)
+        let gapLocal = NSPoint(x: mainRect.midX, y: mainRect.minY - 10)
         let gapInWindow = toolbar.convert(gapLocal, to: nil)
         let gapInView = fixture.view.convert(gapInWindow, from: nil)
         #expect(!fixture.view.isPointOverToolbar(gapInView))
@@ -97,6 +108,18 @@ struct ToolbarMouseRoutingTests {
         }
         let expectedSize = try #require(positions.first).size
         #expect(positions.allSatisfy { $0.size == expectedSize && abs($0.maxX - positions[0].maxX) < 0.5 })
+        fixture.toolbar.selectedTool = .arrow
+        let mainBefore = fixture.toolbar.mainBarContainer.convert(
+            fixture.toolbar.mainBarContainer.bounds,
+            to: fixture.view
+        )
+        fixture.toolbar.presentSubToolbar(.tool(.arrow), toggle: false)
+        fixture.toolbar.layoutSubtreeIfNeeded()
+        let mainWithSubToolbar = fixture.toolbar.mainBarContainer.convert(
+            fixture.toolbar.mainBarContainer.bounds,
+            to: fixture.view
+        )
+        #expect(mainWithSubToolbar == mainBefore)
     }
 
     @Test("Toolbar hosted by an offset overlay container routes window clicks and overlay guards")
@@ -134,6 +157,28 @@ struct ToolbarMouseRoutingTests {
         try ToolbarTestSupport.postClick(on: eraserButton, in: fixture.window)
         #expect(XCTWaiter.wait(for: [expectation], timeout: 2) == .completed)
         #expect(view.activeTool == .eraser)
+    }
+
+    @Test("Starting a canvas drawing hides the main toolbar and dismisses the sub-toolbar")
+    func drawingHidesToolbarAndSubToolbar() throws {
+        let fixture = try makeFixture()
+        defer { fixture.window.close() }
+        let view = fixture.view
+        let toolbar = fixture.toolbar
+        view.activeTool = .rectangle
+        toolbar.selectedTool = .rectangle
+        view.layoutToolbar()
+        toolbar.presentSubToolbar(.tool(.rectangle), toggle: false)
+        #expect(!toolbar.isHidden)
+        #expect(toolbar.presentedSubToolbar == .tool(.rectangle))
+
+        view.handleExternalMouseDown(atPrimaryLocal: CGPoint(x: 300, y: 300), clickCount: 1, isShiftPressed: false)
+        #expect(toolbar.isHidden)
+        #expect(toolbar.presentedSubToolbar == nil)
+
+        view.handleExternalMouseUp(atPrimaryLocal: CGPoint(x: 360, y: 340))
+        #expect(!toolbar.isHidden)
+        #expect(toolbar.presentedSubToolbar == nil)
     }
 
     private func makeFixture() throws -> Fixture {

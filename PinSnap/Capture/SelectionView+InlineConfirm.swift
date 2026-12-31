@@ -104,6 +104,7 @@ extension SelectionView {
     /// Unified tiered Esc exit: inline confirmation/size input takes priority over text editing, and the capture
     /// session exits last.
     func handleEscapeKey() {
+        if toolbarView.dismissSubToolbarIfNeeded() { return }
         if isShowingInlineConfirmation { return cancelInlineConfirmation() }
         if isEditingExactSize { return cancelExactSizeInput() }
         if activeTextField != nil { return cancelActiveText() }
@@ -123,6 +124,7 @@ extension SelectionView {
     }
 
     func presentInlineBar(_ view: NSView, near selection: CGRect, initialResponder: NSView) {
+        toolbarView.dismissTransientUI()
         toolbarView.isHidden = true
         magnifierView.isHidden = true
         placeInlineBarNearSelection(view, near: selection)

@@ -194,6 +194,7 @@ final class SelectionView: NSView, NSTextFieldDelegate {
             return
         }
         dragMode = .newSelection(start: point)
+        toolbarView.dismissTransientUI()
         toolbarView.isHidden = true
         if hoveredSnapRect == nil { selectionRect = .zero }
         updateCursor(for: point)

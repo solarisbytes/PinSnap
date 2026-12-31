@@ -2,14 +2,12 @@ import AppKit
 
 /// Pure grouping definition for compact toolbar tool slots.
 enum ToolbarToolGroup: CaseIterable, Hashable, Sendable {
-    case shape
     case brush
     case privacy
     case extras
 
     var tools: [AnnotationTool] {
         switch self {
-        case .shape: [.rectangle, .roundedRectangle, .ellipse, .line]
         case .brush: [.freehand, .highlighter]
         case .privacy: [.mosaic, .blur]
         case .extras: [.stepCounter, .magnifier]
@@ -17,7 +15,7 @@ enum ToolbarToolGroup: CaseIterable, Hashable, Sendable {
     }
 
     var defaultTool: AnnotationTool { tools[0] }
-    var alwaysOpensMenuOnClick: Bool { self == .extras }
+    var opensSubToolbarWithoutChangingTool: Bool { self == .extras }
 
     func contains(_ tool: AnnotationTool) -> Bool {
         tools.contains(tool)
@@ -104,10 +102,6 @@ enum ToolbarIconLibrary {
         tooltipLookups[tool]?() ?? L10n.tr("toolbar.tool.select")
     }
 
-    static func menuTitle(for tool: AnnotationTool) -> String {
-        menuTitleLookups[tool]?() ?? tooltip(for: tool)
-    }
-
     private static let tooltipLookups: [AnnotationTool: @Sendable () -> String] = [
         .select: { L10n.tr("toolbar.tool.select") },
         .rectangle: { L10n.tr("toolbar.tool.rectangle") },
@@ -125,21 +119,8 @@ enum ToolbarIconLibrary {
         .eraser: { L10n.tr("toolbar.tool.eraser") }
     ]
 
-    private static let menuTitleLookups: [AnnotationTool: @Sendable () -> String] = [
-        .rectangle: { L10n.tr("toolbar.menu.tool.rectangle") },
-        .roundedRectangle: { L10n.tr("toolbar.menu.tool.roundedRectangle") },
-        .ellipse: { L10n.tr("toolbar.menu.tool.ellipse") },
-        .line: { L10n.tr("toolbar.menu.tool.line") },
-        .freehand: { L10n.tr("toolbar.menu.tool.freehand") },
-        .highlighter: { L10n.tr("toolbar.menu.tool.highlighter") },
-        .stepCounter: { L10n.tr("toolbar.menu.tool.stepCounter") },
-        .magnifier: { L10n.tr("toolbar.menu.tool.magnifier") },
-        .mosaic: { L10n.tr("toolbar.menu.tool.mosaic") },
-        .blur: { L10n.tr("toolbar.menu.tool.blur") }
-    ]
-
     static func groupTooltip(for group: ToolbarToolGroup, activeTool: AnnotationTool) -> String {
-        if group.alwaysOpensMenuOnClick, !group.contains(activeTool) {
+        if group.opensSubToolbarWithoutChangingTool, !group.contains(activeTool) {
             return L10n.tr("toolbar.group.extras")
         }
         return "\(tooltip(for: activeTool)) · \(L10n.tr("toolbar.group.hint"))"
