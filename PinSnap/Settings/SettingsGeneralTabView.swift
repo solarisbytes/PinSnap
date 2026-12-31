@@ -4,13 +4,12 @@ import Cocoa
 final class SettingsGeneralTabView: NSView {
     private let launchAtLoginSwitch = SettingsFormSupport.makeSwitch()
     private let launchStatusLabel = NSTextField(wrappingLabelWithString: "")
-    private let openLoginItemsButton = NSButton(
+    private let openLoginItemsButton = SettingsButton(
         title: L10n.tr("settings.general.openLoginItems"),
-        target: nil,
-        action: nil
+        style: .small
     )
     private let autoCheckUpdatesSwitch = SettingsFormSupport.makeSwitch()
-    private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let languagePopUp = SettingsPopUpButton(frame: .zero, pullsDown: false)
 
     private let launchAtLoginService: LaunchAtLoginProviding
     private var isApplyingState = false
@@ -60,10 +59,10 @@ final class SettingsGeneralTabView: NSView {
         launchAtLoginSwitch.isEnabled = state != .notFound
         switch state {
         case .requiresApproval:
-            showLaunchStatus(state.statusDescription, color: .secondaryLabelColor)
+            showLaunchStatus(state.statusDescription, color: SettingsPalette.secondary)
             openLoginItemsButton.isHidden = false
         case .notFound:
-            showLaunchStatus(state.statusDescription, color: .secondaryLabelColor)
+            showLaunchStatus(state.statusDescription, color: SettingsPalette.secondary)
             openLoginItemsButton.isHidden = true
         case .enabled, .disabled:
             clearLaunchStatus()
@@ -96,12 +95,11 @@ final class SettingsGeneralTabView: NSView {
 
         launchAtLoginSwitch.target = self
         launchAtLoginSwitch.action = #selector(launchAtLoginToggled(_:))
-        UIComponentFactory.styleRoundedButton(openLoginItemsButton, controlSize: .small)
         openLoginItemsButton.target = self
         openLoginItemsButton.action = #selector(openLoginItemsClicked)
 
         launchStatusLabel.font = .systemFont(ofSize: 11.5)
-        launchStatusLabel.textColor = .secondaryLabelColor
+        launchStatusLabel.textColor = SettingsPalette.secondary
         launchStatusLabel.isHidden = true
         launchStatusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -109,6 +107,7 @@ final class SettingsGeneralTabView: NSView {
         launchText.orientation = .vertical
         launchText.alignment = .leading
         launchText.spacing = 2
+        launchText.detachesHiddenViews = true
 
         let launchTrailing = UIComponentFactory.row([openLoginItemsButton, launchAtLoginSwitch], spacing: 8)
         let launchRow = SettingsFormSupport.makeRow(textContent: launchText, trailing: launchTrailing)
@@ -132,7 +131,7 @@ final class SettingsGeneralTabView: NSView {
             options: AppLanguage.allCases.map { ($0.displayTitle, $0.rawValue) },
             target: self,
             action: #selector(languageChanged),
-            controlSize: .regular
+            controlSize: nil
         )
         languagePopUp.setAccessibilityLabel(L10n.tr("settings.language.label"))
         card.addRow(SettingsFormSupport.makeSettingRow(
@@ -145,7 +144,7 @@ final class SettingsGeneralTabView: NSView {
     private func makeLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: 13)
-        label.textColor = .labelColor
+        label.textColor = SettingsPalette.label
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
     }
@@ -161,7 +160,7 @@ final class SettingsGeneralTabView: NSView {
             refreshLaunchAtLoginState()
             showLaunchStatus(
                 L10n.format("settings.general.launchAtLogin.error", error.localizedDescription),
-                color: .systemRed
+                color: SettingsPalette.red
             )
             openLoginItemsButton.isHidden = true
         }

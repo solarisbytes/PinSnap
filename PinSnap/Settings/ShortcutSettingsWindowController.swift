@@ -84,6 +84,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
+        window.backgroundColor = SettingsPalette.contentBackground
         window.minSize = NSSize(width: 700, height: 520)
 
         super.init(window: window)

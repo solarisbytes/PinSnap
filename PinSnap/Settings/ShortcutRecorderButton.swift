@@ -3,6 +3,8 @@ import Cocoa
 
 @MainActor
 final class ShortcutRecorderButton: NSButton {
+    override var wantsUpdateLayer: Bool { false }
+
     var shortcut: HotKeyShortcut? {
         didSet {
             if !isRecording {
@@ -23,15 +25,126 @@ final class ShortcutRecorderButton: NSButton {
 
     override var acceptsFirstResponder: Bool { true }
 
+    override var title: String {
+        didSet { needsDisplay = true }
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let weight: NSFont.Weight = shortcut == nil && !isRecording ? .regular : .medium
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: weight)
+        let textWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width)
+        return NSSize(width: max(92, textWidth + 20), height: 26)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let result = super.becomeFirstResponder()
+        needsDisplay = true
+        return result
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func draw(_: NSRect) {
+        drawBackground()
+        drawFocusOrRecordingRing()
+        drawKeycapTitle()
+    }
+
+    private func drawFocusOrRecordingRing() {
+        if isRecording {
+            let ringPath = NSBezierPath(
+                roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75),
+                xRadius: 6,
+                yRadius: 6
+            )
+            let accentSoft = SettingsPalette.resolved(
+                SettingsPalette.accentSoft,
+                appearance: effectiveAppearance
+            )
+            accentSoft.setStroke()
+            ringPath.lineWidth = 2.5
+            ringPath.stroke()
+        } else if window?.firstResponder === self {
+            SettingsFocusRing.draw(in: bounds, cornerRadius: 6, appearance: effectiveAppearance)
+        }
+    }
+
+    private func drawBackground() {
+        let rect = bounds.insetBy(dx: 0.25, dy: 0.25)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+        let background = SettingsPalette.resolved(
+            SettingsPalette.keycapBackground,
+            appearance: effectiveAppearance
+        )
+        let isFocused = window?.firstResponder === self
+        let border = SettingsPalette.resolved(
+            isRecording || isFocused ? SettingsPalette.accent : SettingsPalette.keycapBorder,
+            appearance: effectiveAppearance
+        )
+        let shadowColor = SettingsPalette.resolved(
+            SettingsPalette.keycapShadow,
+            appearance: effectiveAppearance
+        )
+
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = shadowColor
+        shadow.shadowBlurRadius = 0
+        shadow.shadowOffset = NSSize(width: 0, height: 1)
+        shadow.set()
+        background.setFill()
+        path.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        border.setStroke()
+        path.lineWidth = 0.5
+        path.stroke()
+    }
+
+    private func drawKeycapTitle() {
+        let weight: NSFont.Weight = shortcut == nil && !isRecording ? .regular : .medium
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: weight)
+        let color: NSColor = if isRecording {
+            SettingsPalette.resolved(SettingsPalette.accent, appearance: effectiveAppearance)
+        } else if shortcut == nil {
+            SettingsPalette.resolved(SettingsPalette.tertiary, appearance: effectiveAppearance)
+        } else {
+            SettingsPalette.resolved(SettingsPalette.label, appearance: effectiveAppearance)
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color,
+            .kern: 0.24,
+            .paragraphStyle: paragraph
+        ]
+        let textSize = (title as NSString).size(withAttributes: attributes)
+        let textRect = NSRect(
+            x: 0,
+            y: (bounds.height - textSize.height) / 2,
+            width: bounds.width,
+            height: textSize.height
+        )
+        (title as NSString).draw(in: textRect, withAttributes: attributes)
+    }
+
     init(shortcut: HotKeyShortcut?) {
         self.shortcut = shortcut
         super.init(frame: .zero)
-        bezelStyle = .rounded
-        controlSize = .small
-        font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+        translatesAutoresizingMaskIntoConstraints = false
+        isBordered = false
+        setButtonType(.momentaryChange)
+        focusRingType = .none
+        font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
         target = self
         action = #selector(beginRecording)
+        heightAnchor.constraint(equalToConstant: 26).isActive = true
     }
 
     @available(*, unavailable)
@@ -44,8 +157,8 @@ final class ShortcutRecorderButton: NSButton {
         guard !isRecording else { return }
         isRecording = true
         state = .on
-        bezelColor = .controlAccentColor
         title = L10n.tr("settings.shortcuts.recording")
+        needsDisplay = true
         onBeginRecording?(self)
         window?.makeFirstResponder(self)
     }
@@ -54,8 +167,8 @@ final class ShortcutRecorderButton: NSButton {
         guard isRecording else { return }
         isRecording = false
         state = .off
-        bezelColor = nil
         title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
+        needsDisplay = true
         onEndRecording?()
     }
 
@@ -69,7 +182,9 @@ final class ShortcutRecorderButton: NSButton {
     override func resignFirstResponder() -> Bool {
         onValidationMessage?("")
         cancelRecording()
-        return super.resignFirstResponder()
+        let result = super.resignFirstResponder()
+        needsDisplay = true
+        return result
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -116,6 +231,7 @@ final class ShortcutRecorderButton: NSButton {
         shortcut = candidate
         onValidationMessage?("")
         cancelRecording()
+        needsDisplay = true
         onShortcutChanged?()
         return true
     }

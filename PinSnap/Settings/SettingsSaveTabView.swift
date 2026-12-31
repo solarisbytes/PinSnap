@@ -3,20 +3,16 @@ import Cocoa
 @MainActor
 final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
     private let pathLabel = NSTextField(labelWithString: "")
-    private let clearDirectoryButton = NSButton(title: L10n.tr("settings.save.clear"), target: nil, action: nil)
-    private let chooseDirectoryButton = NSButton(
-        title: L10n.tr("settings.save.chooseDirectory"),
-        target: nil,
-        action: nil
-    )
-    private let formatPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let qualitySlider = NSSlider(value: 90, minValue: 10, maxValue: 100, target: nil, action: nil)
+    private let clearDirectoryButton = SettingsButton(title: L10n.tr("settings.save.clear"), style: .smallPlain)
+    private let chooseDirectoryButton = SettingsButton(title: L10n.tr("settings.save.chooseDirectory"), style: .small)
+    private let formatPopUp = SettingsPopUpButton(frame: .zero, pullsDown: false)
+    private let qualitySlider = SettingsSlider(value: 90, minValue: 10, maxValue: 100, target: nil, action: nil)
     private let qualityValueLabel = SettingsFormSupport.makeValueLabel("—")
     private let preferHDRHEICSwitch = SettingsFormSupport.makeSwitch()
-    private let templateField = NSTextField(string: SaveFileNameTemplate.defaultTemplate)
+    private let templateField = SettingsTextField(string: SaveFileNameTemplate.defaultTemplate, height: 28)
     private let previewLabel = NSTextField(labelWithString: "")
     private let autoSaveSwitch = SettingsFormSupport.makeSwitch()
-    private var qualityRow: NSView?
+    private var qualityTitleLabel: NSTextField?
 
     private let supportedFormats: [ImageExportFormat]
     private var currentDirectoryDisplayPath: String?
@@ -99,20 +95,19 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
 
         let titleLabel = NSTextField(labelWithString: L10n.tr("settings.save.defaultDirectory"))
         titleLabel.font = .systemFont(ofSize: 13)
-        titleLabel.textColor = .labelColor
+        titleLabel.textColor = SettingsPalette.label
         pathLabel.font = .systemFont(ofSize: 11.5)
-        pathLabel.textColor = .secondaryLabelColor
-        pathLabel.lineBreakMode = .byTruncatingMiddle
+        pathLabel.textColor = SettingsPalette.secondary
+        pathLabel.lineBreakMode = .byTruncatingTail
         pathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        pathLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 310).isActive = true
         let textStack = NSStackView(views: [titleLabel, pathLabel])
         textStack.orientation = .vertical
         textStack.alignment = .leading
         textStack.spacing = 2
 
-        UIComponentFactory.styleRoundedButton(chooseDirectoryButton, controlSize: .small)
         chooseDirectoryButton.target = self
         chooseDirectoryButton.action = #selector(chooseDirectoryClicked)
-        UIComponentFactory.styleRoundedButton(clearDirectoryButton, controlSize: .small)
         clearDirectoryButton.target = self
         clearDirectoryButton.action = #selector(clearDirectoryClicked)
 
@@ -130,7 +125,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             options: supportedFormats.map { ($0.displayTitle, $0.rawValue) },
             target: self,
             action: #selector(formatChanged),
-            controlSize: .regular
+            controlSize: nil
         )
         formatPopUp.setAccessibilityLabel(L10n.tr("settings.save.defaultFormat"))
         card.addRow(SettingsFormSupport.makeSettingRow(
@@ -141,16 +136,22 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         qualitySlider.target = self
         qualitySlider.action = #selector(qualityChanged)
         qualitySlider.isContinuous = true
-        qualitySlider.translatesAutoresizingMaskIntoConstraints = false
         qualitySlider.widthAnchor.constraint(equalToConstant: 148).isActive = true
         qualitySlider.setAccessibilityLabel(L10n.tr("settings.save.quality"))
         qualityValueLabel.widthAnchor.constraint(equalToConstant: 40).isActive = true
         let qualityControl = UIComponentFactory.row([qualitySlider, qualityValueLabel], spacing: 8)
-        let qualityRow = SettingsFormSupport.makeSettingRow(
-            title: L10n.tr("settings.save.quality"),
+        let qualityTitle = NSTextField(labelWithString: L10n.tr("settings.save.quality"))
+        qualityTitle.font = .systemFont(ofSize: 13)
+        qualityTitle.textColor = SettingsPalette.label
+        qualityTitleLabel = qualityTitle
+        let qualityText = NSStackView(views: [qualityTitle])
+        qualityText.orientation = .vertical
+        qualityText.alignment = .leading
+        qualityText.spacing = 2
+        let qualityRow = SettingsFormSupport.makeRow(
+            textContent: qualityText,
             trailing: qualityControl
         )
-        self.qualityRow = qualityRow
         card.addRow(qualityRow)
 
         preferHDRHEICSwitch.target = self
@@ -171,20 +172,19 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         templateField.target = self
         templateField.action = #selector(templateCommitted)
         templateField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        templateField.translatesAutoresizingMaskIntoConstraints = false
         templateField.setAccessibilityIdentifier("settings.fileNameTemplate")
         templateField.setAccessibilityLabel(L10n.tr("settings.save.fileNameTemplate"))
 
         let titleLabel = NSTextField(labelWithString: L10n.tr("settings.save.fileNameTemplate"))
         titleLabel.font = .systemFont(ofSize: 13)
-        titleLabel.textColor = .labelColor
+        titleLabel.textColor = SettingsPalette.label
         let noteLabel = NSTextField(wrappingLabelWithString: L10n.tr("settings.save.templateNote"))
         noteLabel.font = .systemFont(ofSize: 11.5)
-        noteLabel.textColor = .secondaryLabelColor
+        noteLabel.textColor = SettingsPalette.secondary
         noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         previewLabel.font = .systemFont(ofSize: 11.5)
-        previewLabel.textColor = .secondaryLabelColor
+        previewLabel.textColor = SettingsPalette.secondary
         previewLabel.lineBreakMode = .byTruncatingMiddle
 
         let block = NSStackView(views: [titleLabel, noteLabel, templateField, previewLabel])
@@ -193,7 +193,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         block.spacing = 7
         block.translatesAutoresizingMaskIntoConstraints = false
         templateField.widthAnchor.constraint(equalTo: block.widthAnchor).isActive = true
-        card.addRow(block, insetVertical: 13)
+        card.addRow(block, insetVertical: 13, minimumHeight: nil)
 
         autoSaveSwitch.target = self
         autoSaveSwitch.action = #selector(autoSaveToggled)
@@ -210,13 +210,13 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         if let path = currentDirectoryDisplayPath, !path.isEmpty {
             pathLabel.stringValue = path
             pathLabel.toolTip = path
-            pathLabel.textColor = .secondaryLabelColor
+            pathLabel.textColor = SettingsPalette.secondary
             clearDirectoryButton.isHidden = false
             clearDirectoryButton.isEnabled = true
         } else {
             pathLabel.stringValue = L10n.tr("settings.save.notConfigured")
             pathLabel.toolTip = nil
-            pathLabel.textColor = .secondaryLabelColor
+            pathLabel.textColor = SettingsPalette.secondary
             clearDirectoryButton.isHidden = true
             clearDirectoryButton.isEnabled = false
         }
@@ -226,7 +226,7 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
         let format = currentFormat
         let supportsQuality = format.supportsQuality
         qualitySlider.isEnabled = supportsQuality
-        qualityRow?.alphaValue = supportsQuality ? 1 : 0.55
+        qualityTitleLabel?.textColor = supportsQuality ? SettingsPalette.label : SettingsPalette.secondary
         qualityValueLabel.stringValue = supportsQuality ? "\(Int(qualitySlider.doubleValue.rounded()))%" : "—"
     }
 
@@ -242,7 +242,22 @@ final class SettingsSaveTabView: NSView, NSTextFieldDelegate {
             format: currentFormat,
             counter: 1
         )
-        previewLabel.stringValue = L10n.format("settings.save.preview", sampleName)
+        let text = L10n.format("settings.save.preview", sampleName)
+        let attributed = NSMutableAttributedString(
+            string: text,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11.5),
+                .foregroundColor: SettingsPalette.secondary
+            ]
+        )
+        if let range = text.range(of: sampleName) {
+            let nsRange = NSRange(range, in: text)
+            attributed.addAttributes([
+                .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
+                .foregroundColor: SettingsPalette.label
+            ], range: nsRange)
+        }
+        previewLabel.attributedStringValue = attributed
     }
 
     private func notifyChange() {

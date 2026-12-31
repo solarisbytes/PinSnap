@@ -118,7 +118,11 @@ final class SettingsShortcutsTabView: NSView {
         for action in actions {
             guard let recorder = recorders[action] else { continue }
             let row = makeRow(for: action, recorder: recorder)
-            card.addRow(row, insetVertical: 8)
+            card.addRow(
+                row,
+                insetVertical: 8,
+                minimumHeight: SettingsDesignSystem.shortcutRowMinHeight
+            )
         }
         let section = SettingsFormSupport.makeSection(title: title, card: card)
         if showsRecordNote {
@@ -142,7 +146,7 @@ final class SettingsShortcutsTabView: NSView {
 
     private func configureErrorLabel(_ label: NSTextField, for action: HotKeyAction) {
         label.font = .systemFont(ofSize: 11.5)
-        label.textColor = .systemRed
+        label.textColor = SettingsPalette.red
         label.isHidden = true
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         errorLabels[action] = label
@@ -151,29 +155,28 @@ final class SettingsShortcutsTabView: NSView {
     private func makeTextStack(title: String, errorLabel: NSTextField) -> NSStackView {
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.font = .systemFont(ofSize: 13)
-        titleLabel.textColor = .labelColor
+        titleLabel.textColor = SettingsPalette.label
         let stack = NSStackView(views: [titleLabel, errorLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 2
+        stack.detachesHiddenViews = true
         return stack
     }
 
     private func makeClearSlot(for action: HotKeyAction) -> NSView {
-        let clearButton = NSButton(frame: .zero)
-        clearButton.isBordered = false
-        clearButton.setButtonType(.momentaryChange)
-        clearButton.imagePosition = .imageOnly
-        clearButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
-        clearButton.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
-        clearButton.contentTintColor = .tertiaryLabelColor
-        clearButton.target = self
-        clearButton.action = #selector(clearShortcutClicked(_:))
-        clearButton.tag = Int(action.carbonID)
-        clearButton.translatesAutoresizingMaskIntoConstraints = false
         let clearLabel = L10n.format("settings.shortcuts.clearAccessibility", action.title)
-        clearButton.toolTip = clearLabel
-        clearButton.setAccessibilityLabel(clearLabel)
+        let clearButton = SettingsIconButton(
+            symbolName: "xmark",
+            pointSize: 10,
+            weight: .semibold,
+            size: 20,
+            tint: { SettingsPalette.tertiary },
+            accessibilityLabel: clearLabel,
+            target: self,
+            action: #selector(clearShortcutClicked(_:))
+        )
+        clearButton.tag = Int(action.carbonID)
         clearButtons[action] = clearButton
         let slot = NSView()
         slot.translatesAutoresizingMaskIntoConstraints = false
@@ -190,7 +193,6 @@ final class SettingsShortcutsTabView: NSView {
     }
 
     private func configureRecorder(_ recorder: ShortcutRecorderButton, for action: HotKeyAction) {
-        recorder.translatesAutoresizingMaskIntoConstraints = false
         recorder.widthAnchor.constraint(greaterThanOrEqualToConstant: 92).isActive = true
         recorder.allowsClear = action.defaultShortcut == nil
         recorder.actionTitle = action.title

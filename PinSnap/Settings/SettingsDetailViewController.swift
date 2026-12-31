@@ -6,7 +6,7 @@ final class SettingsDetailViewController: NSViewController {
     private let paneContainer = NSView()
 
     override func loadView() {
-        let root = SettingsThemedView(backgroundColor: { .windowBackgroundColor })
+        let root = SettingsThemedView(backgroundColor: { SettingsPalette.contentBackground })
         view = root
 
         let header = NSView()
@@ -16,7 +16,7 @@ final class SettingsDetailViewController: NSViewController {
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.font = .systemFont(ofSize: 20, weight: .semibold)
-        titleLabel.textColor = .labelColor
+        titleLabel.textColor = SettingsPalette.label
         titleLabel.lineBreakMode = .byTruncatingTail
 
         paneContainer.translatesAutoresizingMaskIntoConstraints = false

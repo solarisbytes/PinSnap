@@ -5,17 +5,16 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
     let mcpSwitch = SettingsFormSupport.makeSwitch()
     let statusDot = SettingsStatusDotView()
     let statusLabel = NSTextField(labelWithString: "")
-    let retryButton = NSButton(title: L10n.tr("settings.mcp.retry"), target: nil, action: nil)
-    let portField = NSTextField(string: "\(MCPPreferences.defaultPort)")
+    let retryButton = SettingsButton(title: L10n.tr("settings.mcp.retry"), style: .small)
+    let portField = SettingsTextField(string: "\(MCPPreferences.defaultPort)", height: 26)
     let portErrorLabel = NSTextField(labelWithString: "")
     let permissionIconView = NSImageView()
     let permissionLabel = NSTextField(labelWithString: "")
-    let permissionButton = NSButton(title: L10n.tr("settings.mcp.checkPermission"), target: nil, action: nil)
-    let copyButton = NSButton(title: L10n.tr("settings.mcp.copyConfig"), target: nil, action: nil)
-    let rotateButton = NSButton(
+    let permissionButton = SettingsButton(title: L10n.tr("settings.mcp.checkPermission"), style: .small)
+    let copyButton = SettingsButton(title: L10n.tr("settings.mcp.copyConfig"), style: .small)
+    let rotateButton = SettingsButton(
         title: L10n.tr("settings.mcp.rotateToken") + "…",
-        target: nil,
-        action: nil
+        style: .small
     )
     let actionNoteLabel = NSTextField(wrappingLabelWithString: "")
 
@@ -98,7 +97,7 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
     func showMCPPortValidationError() {
         portErrorLabel.stringValue = L10n.tr("settings.mcp.invalidPort")
         portErrorLabel.isHidden = false
-        portField.textColor = .systemRed
+        portField.isInvalid = true
     }
 
     func updateMCPStatus(
@@ -179,9 +178,8 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
         statusDot.widthAnchor.constraint(equalToConstant: 7).isActive = true
         statusDot.heightAnchor.constraint(equalToConstant: 7).isActive = true
         statusLabel.font = .systemFont(ofSize: 12)
-        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.textColor = SettingsPalette.secondary
         statusLabel.lineBreakMode = .byTruncatingTail
-        UIComponentFactory.styleRoundedButton(retryButton, controlSize: .small)
         retryButton.target = self
         retryButton.action = #selector(retryClicked)
         retryButton.isHidden = true
@@ -195,7 +193,6 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
     private func buildPortRow(on card: SettingsCardView) -> SettingsCardRow {
         portField.alignment = .center
         portField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        portField.translatesAutoresizingMaskIntoConstraints = false
         portField.widthAnchor.constraint(equalToConstant: 72).isActive = true
         portField.delegate = self
         portField.target = self
@@ -204,7 +201,7 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
         portField.setAccessibilityLabel(L10n.tr("settings.mcp.portLabel"))
 
         portErrorLabel.font = .systemFont(ofSize: 11.5)
-        portErrorLabel.textColor = .systemRed
+        portErrorLabel.textColor = SettingsPalette.red
         portErrorLabel.alignment = .right
         portErrorLabel.isHidden = true
         portErrorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -227,8 +224,7 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
             permissionIconView.heightAnchor.constraint(equalToConstant: 15)
         ])
         permissionLabel.font = .systemFont(ofSize: 12)
-        permissionLabel.textColor = .secondaryLabelColor
-        UIComponentFactory.styleRoundedButton(permissionButton, controlSize: .small)
+        permissionLabel.textColor = SettingsPalette.secondary
         permissionButton.target = self
         permissionButton.action = #selector(permissionClicked)
         let trailing = UIComponentFactory.row([permissionIconView, permissionLabel, permissionButton], spacing: 6)
@@ -240,9 +236,6 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
     }
 
     private func buildActionsRow(on card: SettingsCardView) -> SettingsCardRow {
-        for button in [copyButton, rotateButton] {
-            UIComponentFactory.styleRoundedButton(button, controlSize: .small)
-        }
         copyButton.target = self
         copyButton.action = #selector(copyClicked)
         rotateButton.target = self
@@ -257,9 +250,9 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
 
     private func buildActionNoteRow(on card: SettingsCardView) {
         actionNoteLabel.font = .systemFont(ofSize: 11.5)
-        actionNoteLabel.textColor = .secondaryLabelColor
+        actionNoteLabel.textColor = SettingsPalette.secondary
         actionNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = card.addRow(actionNoteLabel, insetVertical: 9)
+        let row = card.addRow(actionNoteLabel, insetVertical: 9, minimumHeight: nil)
         row.isHidden = true
         actionNoteRow = row
     }
@@ -267,7 +260,7 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
     private func buildPrivacyFootnote(on card: SettingsCardView) {
         let summary = NSTextField(wrappingLabelWithString: L10n.tr("settings.mcp.privacySummary"))
         summary.font = .systemFont(ofSize: 11.5)
-        summary.textColor = .secondaryLabelColor
+        summary.textColor = SettingsPalette.secondary
         summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         summary.translatesAutoresizingMaskIntoConstraints = false
 
@@ -290,6 +283,6 @@ final class SettingsMCPView: NSView, NSTextFieldDelegate {
             button.trailingAnchor.constraint(equalTo: row.trailingAnchor),
             button.centerYAnchor.constraint(equalTo: row.centerYAnchor)
         ])
-        card.addRow(row, insetVertical: 10)
+        card.addRow(row, insetVertical: 10, minimumHeight: nil)
     }
 }

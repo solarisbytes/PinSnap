@@ -10,7 +10,7 @@ extension SettingsCapturePinTabView {
             options: WhiteboardBackgroundPreset.allCases.map { ($0.displayTitle, $0.rawValue) },
             target: self,
             action: #selector(whiteboardBackgroundChanged),
-            controlSize: .regular
+            controlSize: nil
         )
         whiteboardBgPopUp.setAccessibilityLabel(L10n.tr("whiteboard.label.preset"))
         card.addRow(SettingsFormSupport.makeSettingRow(
@@ -21,7 +21,6 @@ extension SettingsCapturePinTabView {
         for field in [whiteboardWidthField, whiteboardHeightField] {
             field.alignment = .center
             field.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-            field.translatesAutoresizingMaskIntoConstraints = false
             field.widthAnchor.constraint(equalToConstant: 62).isActive = true
             field.delegate = self
             field.target = self
@@ -34,22 +33,23 @@ extension SettingsCapturePinTabView {
 
         let sizeControl = UIComponentFactory.row([
             whiteboardWidthField,
-            UIComponentFactory.label("×", fontSize: 12, weight: .regular, color: .secondaryLabelColor),
+            UIComponentFactory.label("×", fontSize: 12.5, weight: .regular, color: SettingsPalette.secondary),
             whiteboardHeightField,
-            UIComponentFactory.label("px", fontSize: 12, weight: .regular, color: .secondaryLabelColor)
-        ], spacing: 6)
+            UIComponentFactory.label("px", fontSize: 12.5, weight: .regular, color: SettingsPalette.secondary)
+        ], spacing: 8)
 
         whiteboardSizeErrorLabel.font = .systemFont(ofSize: 11.5)
-        whiteboardSizeErrorLabel.textColor = .systemRed
+        whiteboardSizeErrorLabel.textColor = SettingsPalette.red
         whiteboardSizeErrorLabel.isHidden = true
         whiteboardSizeErrorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let titleLabel = NSTextField(labelWithString: L10n.tr("whiteboard.label.size"))
         titleLabel.font = .systemFont(ofSize: 13)
-        titleLabel.textColor = .labelColor
+        titleLabel.textColor = SettingsPalette.label
         let textStack = NSStackView(views: [titleLabel, whiteboardSizeErrorLabel])
         textStack.orientation = .vertical
         textStack.alignment = .leading
         textStack.spacing = 2
+        textStack.detachesHiddenViews = true
         let sizeRow = SettingsFormSupport.makeRow(textContent: textStack, trailing: sizeControl)
         card.addRow(sizeRow)
 
@@ -63,8 +63,8 @@ extension SettingsCapturePinTabView {
     func clearWhiteboardError() {
         whiteboardSizeErrorLabel.stringValue = ""
         whiteboardSizeErrorLabel.isHidden = true
-        whiteboardWidthField.textColor = .labelColor
-        whiteboardHeightField.textColor = .labelColor
+        whiteboardWidthField.isInvalid = false
+        whiteboardHeightField.isInvalid = false
     }
 
     @discardableResult
@@ -77,8 +77,8 @@ extension SettingsCapturePinTabView {
             .map { (WhiteboardPreferences.minWidth ... WhiteboardPreferences.maxWidth).contains($0) } ?? false
         let heightOK = height
             .map { (WhiteboardPreferences.minHeight ... WhiteboardPreferences.maxHeight).contains($0) } ?? false
-        whiteboardWidthField.textColor = widthOK ? .labelColor : .systemRed
-        whiteboardHeightField.textColor = heightOK ? .labelColor : .systemRed
+        whiteboardWidthField.isInvalid = !widthOK
+        whiteboardHeightField.isInvalid = !heightOK
         guard showError else { return widthOK && heightOK }
         if widthOK, heightOK {
             whiteboardSizeErrorLabel.stringValue = ""

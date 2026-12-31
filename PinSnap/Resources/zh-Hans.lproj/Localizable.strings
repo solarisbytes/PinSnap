@@ -630,6 +630,8 @@
 "settings.general.launchAtLogin.error" = "无法更新登录项设置：%@";
 "settings.capturePin.delayedSeconds" = "延时截图";
 "settings.capturePin.delayedNote" = "倒计时结束时自动完成截图";
+"settings.capturePin.delayIncrement" = "增加延时秒数";
+"settings.capturePin.delayDecrement" = "减少延时秒数";
 "settings.capturePin.hdrCapture" = "HDR 截图";
 "settings.capturePin.hdrCaptureNote" = "HEIC 保存与复制时保留 HDR；贴图与 PNG、JPEG、WebP 为 SDR";
 "settings.capturePin.hdrCaptureUnavailableNote" = "需要 macOS 15 及 Apple 芯片，此设备使用 SDR 截图。";

@@ -33,8 +33,8 @@ extension SettingsShortcutsTabView {
         if ignoredApps.isEmpty {
             let empty = NSTextField(labelWithString: L10n.tr("settings.shortcuts.noApps"))
             empty.font = .systemFont(ofSize: 12)
-            empty.textColor = .secondaryLabelColor
-            ignoredAppsCard.addRow(empty, insetVertical: 12)
+            empty.textColor = SettingsPalette.secondary
+            ignoredAppsCard.addRow(empty, insetVertical: 14, minimumHeight: nil)
         } else {
             for bundleID in ignoredApps {
                 ignoredAppsCard.addRow(
@@ -46,7 +46,13 @@ extension SettingsShortcutsTabView {
             }
         }
         let addButton = makeAddAppButton()
-        ignoredAppsCard.addRow(addButton, insetLeading: 14, insetTrailing: 12, insetVertical: 0)
+        ignoredAppsCard.addRow(
+            addButton,
+            insetLeading: 14,
+            insetTrailing: 14,
+            insetVertical: 0,
+            minimumHeight: nil
+        )
     }
 
     private func makeIgnoredAppRow(bundleID: String) -> NSView {
@@ -57,7 +63,10 @@ extension SettingsShortcutsTabView {
             ?? bundleID
         let displayID = bundle?.bundleIdentifier ?? bundleID
         let lead = UIComponentFactory.row(
-            [makeAppIcon(appURL: appURL, displayName: displayName), makeAppInfo(name: displayName, id: displayID)],
+            [
+                makeAppIcon(appURL: appURL, displayName: displayName, bundleID: displayID),
+                makeAppInfo(name: displayName, id: displayID)
+            ],
             spacing: 10
         )
         lead.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -75,20 +84,24 @@ extension SettingsShortcutsTabView {
             lead.trailingAnchor.constraint(lessThanOrEqualTo: removeButton.leadingAnchor, constant: -10),
             removeButton.trailingAnchor.constraint(equalTo: row.trailingAnchor),
             removeButton.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 30)
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 28)
         ])
         return row
     }
 
-    private func makeAppIcon(appURL: URL?, displayName: String) -> NSImageView {
+    private func makeAppIcon(appURL: URL?, displayName: String, bundleID: String) -> NSImageView {
         let iconView = NSImageView()
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.imageScaling = .scaleProportionallyUpOrDown
+        iconView.wantsLayer = true
+        iconView.layer?.cornerRadius = 7
+        iconView.layer?.masksToBounds = true
         if let appURL {
             iconView.image = NSWorkspace.shared.icon(forFile: appURL.path)
         } else {
-            iconView.image = NSImage(systemSymbolName: "app.fill", accessibilityDescription: displayName)
-            iconView.contentTintColor = .secondaryLabelColor
+            let base = bundleID.split(separator: ".").last.map(String.init) ?? displayName
+            let letter = base.first(where: { $0.isLetter || $0.isNumber }).map { String($0).uppercased() } ?? "A"
+            iconView.image = SettingsIconFactory.appPlaceholderIcon(letter: letter, bundleID: bundleID)
         }
         NSLayoutConstraint.activate([
             iconView.widthAnchor.constraint(equalToConstant: 28),
@@ -100,11 +113,11 @@ extension SettingsShortcutsTabView {
     private func makeAppInfo(name: String, id: String) -> NSStackView {
         let nameLabel = NSTextField(labelWithString: name)
         nameLabel.font = .systemFont(ofSize: 13)
-        nameLabel.textColor = .labelColor
+        nameLabel.textColor = SettingsPalette.label
         nameLabel.lineBreakMode = .byTruncatingTail
         let idLabel = NSTextField(labelWithString: id)
         idLabel.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
-        idLabel.textColor = .secondaryLabelColor
+        idLabel.textColor = SettingsPalette.secondary
         idLabel.lineBreakMode = .byTruncatingTail
         let info = NSStackView(views: [nameLabel, idLabel])
         info.orientation = .vertical
@@ -114,48 +127,24 @@ extension SettingsShortcutsTabView {
     }
 
     private func makeRemoveAppButton(bundleID: String, displayName: String) -> NSButton {
-        let button = NSButton(frame: .zero)
-        button.isBordered = false
-        button.setButtonType(.momentaryChange)
-        button.imagePosition = .imageOnly
-        button.image = NSImage(systemSymbolName: "minus", accessibilityDescription: nil)
-        button.symbolConfiguration = .init(pointSize: 11, weight: .medium)
-        button.contentTintColor = .tertiaryLabelColor
-        button.target = self
-        button.action = #selector(removeIgnoredAppClicked(_:))
-        button.identifier = NSUserInterfaceItemIdentifier(bundleID)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 24),
-            button.heightAnchor.constraint(equalToConstant: 24)
-        ])
         let label = L10n.format("settings.shortcuts.removeApp", displayName)
-        button.toolTip = label
-        button.setAccessibilityLabel(label)
+        let button = SettingsIconButton(
+            symbolName: "minus",
+            pointSize: 11,
+            weight: .medium,
+            size: 24,
+            tint: { SettingsPalette.tertiary },
+            accessibilityLabel: label,
+            target: self,
+            action: #selector(removeIgnoredAppClicked(_:))
+        )
+        button.identifier = NSUserInterfaceItemIdentifier(bundleID)
         return button
     }
 
     private func makeAddAppButton() -> NSButton {
         let title = L10n.tr("settings.shortcuts.addApp")
-        let button = NSButton(title: title, target: self, action: #selector(addIgnoredAppClicked))
-        button.isBordered = false
-        button.setButtonType(.momentaryChange)
-        button.alignment = .left
-        button.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        button.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
-        button.imagePosition = .imageLeading
-        button.contentTintColor = .linkColor
-        button.attributedTitle = NSAttributedString(
-            string: title,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 13),
-                .foregroundColor: NSColor.linkColor
-            ]
-        )
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.heightAnchor.constraint(equalToConstant: 40).isActive = true
-        button.setAccessibilityLabel(title)
-        return button
+        return SettingsAddAppButton(title: title, target: self, action: #selector(addIgnoredAppClicked))
     }
 
     @objc

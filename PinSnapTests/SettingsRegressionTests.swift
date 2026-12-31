@@ -163,6 +163,66 @@ struct SettingsRegressionTests {
         #expect(copyCalls == 1)
     }
 
+    @Test("Custom settings text field preserves its initial string and remains editable")
+    func settingsTextFieldInitialString() {
+        let field = SettingsTextField(string: "640", height: 26)
+        #expect(field.stringValue == "640")
+        #expect(field.isEditable)
+        #expect(field.isSelectable)
+        field.isInvalid = true
+        #expect(field.isInvalid)
+        field.isInvalid = false
+        #expect(!field.isInvalid)
+    }
+
+    @Test("Settings switch toggles from the Space key and keeps its state in sync")
+    func settingsSwitchSpaceKeyToggle() throws {
+        let tab = SettingsMCPView()
+        tab.mcpServerEnabled = false
+        let switchControl = tab.mcpSwitchControl
+        let space = try #require(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: " ",
+            charactersIgnoringModifiers: " ",
+            isARepeat: false,
+            keyCode: 49
+        ))
+        switchControl.keyDown(with: space)
+        #expect(switchControl.state == .on)
+        #expect(tab.mcpServerEnabled)
+        switchControl.keyDown(with: space)
+        #expect(switchControl.state == .off)
+        #expect(!tab.mcpServerEnabled)
+    }
+
+    @Test("Settings stepper clamps text input and arrow actions consistently")
+    func settingsStepperFieldClampsValues() {
+        let stepper = SettingsStepperField(
+            minValue: 1,
+            maxValue: 15,
+            initialValue: 3,
+            fallbackValue: 3
+        )
+        #expect(stepper.value == 3)
+        stepper.textField.stringValue = "99"
+        if let action = stepper.textField.action {
+            NSApp.sendAction(action, to: stepper.textField.target, from: stepper.textField)
+        }
+        #expect(stepper.value == 15)
+        #expect(stepper.textField.stringValue == "15")
+        stepper.textField.stringValue = "bad"
+        if let action = stepper.textField.action {
+            NSApp.sendAction(action, to: stepper.textField.target, from: stepper.textField)
+        }
+        #expect(stepper.value == 3)
+        #expect(stepper.textField.stringValue == "3")
+    }
+
     private func findPopup(in view: NSView) -> NSPopUpButton? {
         if let popup = view as? NSPopUpButton { return popup }
         for subview in view.subviews {

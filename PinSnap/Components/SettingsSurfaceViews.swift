@@ -102,8 +102,10 @@ final class SettingsCardView: NSView {
 
     private func updateAppearanceColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-            layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+            let background = SettingsPalette.resolved(SettingsPalette.cardBackground, appearance: effectiveAppearance)
+            let border = SettingsPalette.resolved(SettingsPalette.cardBorder, appearance: effectiveAppearance)
+            layer?.backgroundColor = background.cgColor
+            layer?.borderColor = border.cgColor
         }
     }
 
@@ -113,7 +115,8 @@ final class SettingsCardView: NSView {
         _ view: NSView,
         insetLeading: CGFloat = SettingsDesignSystem.cardHorizontalPadding,
         insetTrailing: CGFloat = SettingsDesignSystem.cardHorizontalPadding,
-        insetVertical: CGFloat = SettingsDesignSystem.cardVerticalPadding
+        insetVertical: CGFloat = SettingsDesignSystem.cardVerticalPadding,
+        minimumHeight: CGFloat? = SettingsDesignSystem.rowMinHeight
     ) -> SettingsCardRow {
         let dividerWrapper = makeDividerWrapperIfNeeded()
         if let dividerWrapper {
@@ -125,12 +128,24 @@ final class SettingsCardView: NSView {
         wrapper.translatesAutoresizingMaskIntoConstraints = false
         view.translatesAutoresizingMaskIntoConstraints = false
         wrapper.addSubview(view)
+        let hugContent = wrapper.heightAnchor.constraint(
+            equalTo: view.heightAnchor,
+            constant: insetVertical * 2
+        )
+        hugContent.priority = .defaultHigh
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: insetLeading),
             view.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor, constant: -insetTrailing),
-            view.topAnchor.constraint(equalTo: wrapper.topAnchor, constant: insetVertical),
-            view.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor, constant: -insetVertical)
+            view.centerYAnchor.constraint(equalTo: wrapper.centerYAnchor),
+            wrapper.heightAnchor.constraint(
+                greaterThanOrEqualTo: view.heightAnchor,
+                constant: insetVertical * 2
+            ),
+            hugContent
         ])
+        if let minimumHeight {
+            wrapper.heightAnchor.constraint(greaterThanOrEqualToConstant: minimumHeight).isActive = true
+        }
         rowsStack.addArrangedSubview(wrapper)
         wrapper.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
         rowCount += 1

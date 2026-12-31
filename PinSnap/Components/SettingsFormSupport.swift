@@ -7,16 +7,18 @@ enum SettingsDesignSystem {
     static let cardCornerRadius: CGFloat = 10
     static let cardHorizontalPadding: CGFloat = 16
     static let cardVerticalPadding: CGFloat = 10
+    static let rowMinHeight: CGFloat = 46
+    static let shortcutRowMinHeight: CGFloat = 42
     static let rowSeparatorLeadingInset: CGFloat = 16
     static let sectionSpacing: CGFloat = 22
     static let contentMaxWidth: CGFloat = 496
     static let contentHorizontalInset: CGFloat = 32
-    static let contentTopInset: CGFloat = 4
+    static let contentTopInset: CGFloat = 2
     static let contentBottomInset: CGFloat = 38
 
     static func makeHairlineDivider() -> NSView {
         let view = SettingsThemedView(
-            backgroundColor: { NSColor.separatorColor.withAlphaComponent(0.45) }
+            backgroundColor: { SettingsPalette.separator }
         )
         view.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
         return view
@@ -45,9 +47,11 @@ enum SettingsFormSupport {
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
+        scrollView.scrollerStyle = .overlay
 
         let documentView = FlippedDocumentView()
         documentView.translatesAutoresizingMaskIntoConstraints = false
+        documentView.wantsLayer = true
         documentView.addSubview(stack)
         scrollView.documentView = documentView
 
@@ -111,7 +115,7 @@ enum SettingsFormSupport {
     static func sectionHeader(_ title: String) -> NSView {
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 12.5, weight: .semibold)
-        label.textColor = .secondaryLabelColor
+        label.textColor = SettingsPalette.secondary
         label.translatesAutoresizingMaskIntoConstraints = false
 
         let container = NSView()
@@ -143,18 +147,19 @@ enum SettingsFormSupport {
         textStack.orientation = .vertical
         textStack.alignment = .leading
         textStack.spacing = 2
+        textStack.detachesHiddenViews = true
         textStack.translatesAutoresizingMaskIntoConstraints = false
 
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.font = .systemFont(ofSize: 13)
-        titleLabel.textColor = .labelColor
+        titleLabel.textColor = SettingsPalette.label
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textStack.addArrangedSubview(titleLabel)
 
         if let subtitle, !subtitle.isEmpty {
             let subLabel = NSTextField(wrappingLabelWithString: subtitle)
             subLabel.font = .systemFont(ofSize: 11.5)
-            subLabel.textColor = .secondaryLabelColor
+            subLabel.textColor = SettingsPalette.secondary
             subLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             textStack.addArrangedSubview(subLabel)
         }
@@ -198,36 +203,21 @@ enum SettingsFormSupport {
         return makeRow(textContent: textStack, trailing: trailing)
     }
 
-    static func makeSwitch(target: AnyObject? = nil, action: Selector? = nil) -> NSSwitch {
-        let toggle = NSSwitch()
-        toggle.controlSize = .small
+    static func makeSwitch(target: AnyObject? = nil, action: Selector? = nil) -> SettingsSwitch {
+        let toggle = SettingsSwitch()
         toggle.target = target
         toggle.action = action
-        toggle.translatesAutoresizingMaskIntoConstraints = false
         return toggle
     }
 
     static func makeLinkButton(title: String, target: AnyObject?, action: Selector?) -> NSButton {
-        let button = NSButton(title: title, target: target, action: action)
-        button.isBordered = false
-        button.setButtonType(.momentaryChange)
-        button.attributedTitle = NSAttributedString(
-            string: title,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 12),
-                .foregroundColor: NSColor.linkColor
-            ]
-        )
-        button.setContentHuggingPriority(.required, for: .horizontal)
-        button.setContentCompressionResistancePriority(.required, for: .horizontal)
-        button.setAccessibilityLabel(title)
-        return button
+        SettingsButton(title: title, style: .smallPlain, target: target, action: action)
     }
 
     static func makeValueLabel(_ text: String = "") -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        label.textColor = .secondaryLabelColor
+        label.textColor = SettingsPalette.secondary
         label.alignment = .right
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
@@ -236,7 +226,7 @@ enum SettingsFormSupport {
     static func makeSectionDescription(_ text: String) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: 11.5)
-        label.textColor = .secondaryLabelColor
+        label.textColor = SettingsPalette.secondary
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }

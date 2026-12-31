@@ -13,20 +13,12 @@ extension SettingsMCPView {
     }
 
     func applyPermissionState(granted: Bool) {
+        permissionIconView.image = SettingsIconFactory.permissionStatusIcon(granted: granted)
+        permissionIconView.contentTintColor = nil
         if granted {
-            permissionIconView.image = NSImage(
-                systemSymbolName: "checkmark.circle.fill",
-                accessibilityDescription: L10n.tr("settings.mcp.permissionGranted")
-            )
-            permissionIconView.contentTintColor = .systemGreen
             permissionLabel.stringValue = L10n.tr("settings.mcp.permissionGranted")
             permissionButton.isHidden = true
         } else {
-            permissionIconView.image = NSImage(
-                systemSymbolName: "exclamationmark.circle.fill",
-                accessibilityDescription: L10n.tr("settings.mcp.permissionMissing")
-            )
-            permissionIconView.contentTintColor = .systemOrange
             permissionLabel.stringValue = L10n.tr("settings.mcp.permissionMissing")
             permissionButton.isHidden = false
         }
@@ -35,7 +27,7 @@ extension SettingsMCPView {
     func clearPortError() {
         portErrorLabel.stringValue = ""
         portErrorLabel.isHidden = true
-        portField.textColor = .labelColor
+        portField.isInvalid = false
     }
 
     func validatePort(showError: Bool) -> Bool {

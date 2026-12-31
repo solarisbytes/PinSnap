@@ -630,6 +630,8 @@ You can also download the zip in a browser and install it manually.";
 "settings.general.launchAtLogin.error" = "Could not update launch at login: %@";
 "settings.capturePin.delayedSeconds" = "Delayed capture";
 "settings.capturePin.delayedNote" = "Completes the capture when the countdown ends";
+"settings.capturePin.delayIncrement" = "Increase delay seconds";
+"settings.capturePin.delayDecrement" = "Decrease delay seconds";
 "settings.capturePin.hdrCapture" = "HDR capture";
 "settings.capturePin.hdrCaptureNote" = "Preserves HDR for HEIC save and copy; pins and PNG, JPEG, WebP stay SDR";
 "settings.capturePin.hdrCaptureUnavailableNote" = "Requires macOS 15 on Apple silicon; this Mac captures in SDR.";

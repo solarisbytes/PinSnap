@@ -1,6 +1,6 @@
 import AppKit
 
-/// Native source-list sidebar for the Settings window.
+/// Native source-list sidebar for the Settings window, styled to match the settings mockup.
 @MainActor
 final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private final class SidebarItem: NSObject {
@@ -18,20 +18,18 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             iconView.translatesAutoresizingMaskIntoConstraints = false
-            iconView.symbolConfiguration = .init(pointSize: 14, weight: .medium)
-            iconView.contentTintColor = .secondaryLabelColor
+            iconView.imageScaling = .scaleProportionallyDown
 
             titleLabel.translatesAutoresizingMaskIntoConstraints = false
-            titleLabel.font = .systemFont(ofSize: 13)
-            titleLabel.textColor = .labelColor
             titleLabel.lineBreakMode = .byTruncatingTail
+            titleLabel.textColor = SettingsPalette.label
 
             addSubview(iconView)
             addSubview(titleLabel)
             imageView = iconView
             textField = titleLabel
             NSLayoutConstraint.activate([
-                iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+                iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2.5),
                 iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
                 iconView.widthAnchor.constraint(equalToConstant: 17),
                 iconView.heightAnchor.constraint(equalToConstant: 17),
@@ -46,10 +44,13 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
             nil
         }
 
-        func configure(tab: SettingsTab) {
+        func configure(tab: SettingsTab, selected: Bool) {
             let title = tab.title
-            iconView.image = NSImage(systemSymbolName: tab.symbolName, accessibilityDescription: title)
+            iconView.image = SettingsIconFactory.icon(for: tab)
+            iconView.contentTintColor = selected ? SettingsPalette.accent : SettingsPalette.secondary
             titleLabel.stringValue = title
+            titleLabel.font = .systemFont(ofSize: 13, weight: selected ? .semibold : .regular)
+            titleLabel.textColor = SettingsPalette.label
             setAccessibilityLabel(title)
         }
     }
@@ -57,7 +58,7 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
     private let items: [SidebarItem]
     private let outlineView = NSOutlineView()
     private let scrollView = NSScrollView()
-    private let backgroundView = NSVisualEffectView()
+    private let backgroundView = SettingsThemedView(backgroundColor: { SettingsPalette.sidebarBackground })
     private var isProgrammaticSelection = false
     private var selectedTab: SettingsTab = .general
     var onSelectTab: ((SettingsTab) -> Void)?
@@ -73,9 +74,6 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
     }
 
     override func loadView() {
-        backgroundView.material = .sidebar
-        backgroundView.blendingMode = .behindWindow
-        backgroundView.state = .active
         backgroundView.translatesAutoresizingMaskIntoConstraints = false
 
         let root = NSView()
@@ -101,6 +99,7 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
         outlineView.allowsEmptySelection = false
         outlineView.allowsMultipleSelection = false
         outlineView.indentationPerLevel = 0
+        outlineView.selectionHighlightStyle = .none
         outlineView.dataSource = self
         outlineView.delegate = self
         outlineView.columnAutoresizingStyle = .noColumnAutoresizing
@@ -143,6 +142,7 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
         isProgrammaticSelection = true
         outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         isProgrammaticSelection = false
+        refreshVisibleItems()
     }
 
     func refreshTitles() {
@@ -169,8 +169,19 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
         let cell = (outlineView.makeView(withIdentifier: identifier, owner: self) as? SidebarCellView)
             ?? SidebarCellView(frame: .zero)
         cell.identifier = identifier
-        cell.configure(tab: item.tab)
+        cell.configure(tab: item.tab, selected: item.tab == selectedTab)
         return cell
+    }
+
+    func outlineView(_: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        let identifier = NSUserInterfaceItemIdentifier("settings.sidebar.row")
+        let rowView = (outlineView.makeView(withIdentifier: identifier, owner: self) as? SettingsSidebarRowView)
+            ?? SettingsSidebarRowView()
+        rowView.identifier = identifier
+        if let item = item as? SidebarItem {
+            rowView.isRowSelected = item.tab == selectedTab
+        }
+        return rowView
     }
 
     func outlineViewSelectionDidChange(_: Notification) {
@@ -179,6 +190,82 @@ final class SettingsSidebarViewController: NSViewController, NSOutlineViewDataSo
         guard row >= 0, row < items.count else { return }
         let tab = items[row].tab
         selectedTab = tab
+        refreshVisibleItems()
         onSelectTab?(tab)
+    }
+
+    private func refreshVisibleItems() {
+        for row in 0 ..< items.count {
+            let selected = items[row].tab == selectedTab
+            if let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView {
+                cell.configure(tab: items[row].tab, selected: selected)
+            }
+            if let rowView = outlineView.rowView(atRow: row, makeIfNecessary: false) as? SettingsSidebarRowView {
+                rowView.isRowSelected = selected
+            }
+        }
+    }
+}
+
+@MainActor
+private final class SettingsSidebarRowView: NSTableRowView {
+    var isRowSelected = false {
+        didSet {
+            if oldValue != isRowSelected {
+                needsDisplay = true
+            }
+        }
+    }
+
+    private var isHovered = false
+    private var trackingArea: NSTrackingArea?
+
+    override var isEmphasized: Bool {
+        didSet { needsDisplay = true }
+    }
+
+    override func drawSelection(in _: NSRect) {}
+
+    override func drawBackground(in _: NSRect) {
+        let rect = bounds.insetBy(dx: 10, dy: 0)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+        if isRowSelected {
+            let color = SettingsPalette.resolved(SettingsPalette.selected, appearance: effectiveAppearance)
+            color.setFill()
+            path.fill()
+        } else if isHovered {
+            let color = SettingsPalette.resolved(SettingsPalette.hover, appearance: effectiveAppearance)
+            color.setFill()
+            path.fill()
+        }
+    }
+
+    override func drawSeparator(in _: NSRect) {}
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        isHovered = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        isHovered = false
+        needsDisplay = true
     }
 }

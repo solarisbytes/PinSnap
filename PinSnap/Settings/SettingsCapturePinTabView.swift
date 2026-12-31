@@ -2,12 +2,10 @@ import Cocoa
 
 @MainActor
 final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
-    private let delayInput = StepperPresetField(
-        labelText: "",
+    private let delayInput = SettingsStepperField(
         minValue: 1,
         maxValue: 15,
         initialValue: 3,
-        presets: [],
         fallbackValue: 3,
         accessibilityIdentifier: "settings.delayedCaptureSeconds"
     )
@@ -16,7 +14,7 @@ final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
     private let windowSnappingSwitch = SettingsFormSupport.makeSwitch()
     private let copyAsFileSwitch = SettingsFormSupport.makeSwitch()
     private let defaultShadowSwitch = SettingsFormSupport.makeSwitch()
-    private let cornerRadiusSlider = NSSlider(
+    private let cornerRadiusSlider = SettingsSlider(
         value: Double(PinGeometry.defaultCornerRadius),
         minValue: 0,
         maxValue: 32,
@@ -24,9 +22,15 @@ final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
         action: nil
     )
     private let cornerRadiusValueLabel = SettingsFormSupport.makeValueLabel()
-    let whiteboardBgPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
-    let whiteboardWidthField = NSTextField(string: "\(WhiteboardPreferences.defaultWidthValue)")
-    let whiteboardHeightField = NSTextField(string: "\(WhiteboardPreferences.defaultHeightValue)")
+    let whiteboardBgPopUp = SettingsPopUpButton(frame: .zero, pullsDown: false)
+    let whiteboardWidthField = SettingsTextField(
+        string: "\(WhiteboardPreferences.defaultWidthValue)",
+        height: 26
+    )
+    let whiteboardHeightField = SettingsTextField(
+        string: "\(WhiteboardPreferences.defaultHeightValue)",
+        height: 26
+    )
     let whiteboardSizeErrorLabel = NSTextField(wrappingLabelWithString: "")
     var lastValidWhiteboardPreferences = WhiteboardPreferences.default
 
@@ -88,8 +92,8 @@ final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
     }
 
     var delayedCaptureSeconds: Int {
-        get { Int(delayInput.value) }
-        set { delayInput.value = Double(newValue) }
+        get { delayInput.value }
+        set { delayInput.value = newValue }
     }
 
     var defaultPinShadowEnabled: Bool {
@@ -149,20 +153,20 @@ final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
     }
 
     private func makeDelayRow() -> NSView {
-        delayInput.onValueChanged = { [weak self] _ in
+        delayInput.onValueChanged = { [weak self] seconds in
             guard let self, !isApplyingState else { return }
-            onDelayedCaptureChanged?(delayedCaptureSeconds)
+            onDelayedCaptureChanged?(seconds)
         }
         delayInput.textField.setAccessibilityLabel(L10n.tr("settings.capturePin.delayedSeconds"))
         let unitLabel = UIComponentFactory.label(
             L10n.tr("settings.unit.seconds"),
-            fontSize: 12,
+            fontSize: 12.5,
             weight: .regular,
-            color: .secondaryLabelColor
+            color: SettingsPalette.secondary
         )
         unitLabel.setContentHuggingPriority(.required, for: .horizontal)
         unitLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let delayTrailing = UIComponentFactory.row([delayInput, unitLabel], spacing: 6)
+        let delayTrailing = UIComponentFactory.row([delayInput, unitLabel], spacing: 8)
         return SettingsFormSupport.makeSettingRow(
             title: L10n.tr("settings.capturePin.delayedSeconds"),
             subtitle: L10n.tr("settings.capturePin.delayedNote"),
@@ -216,7 +220,6 @@ final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
         cornerRadiusSlider.target = self
         cornerRadiusSlider.action = #selector(cornerRadiusChanged)
         cornerRadiusSlider.isContinuous = true
-        cornerRadiusSlider.translatesAutoresizingMaskIntoConstraints = false
         cornerRadiusSlider.widthAnchor.constraint(equalToConstant: 148).isActive = true
         cornerRadiusSlider.setAccessibilityLabel(L10n.tr("settings.capturePin.defaultCornerRadius"))
         cornerRadiusValueLabel.widthAnchor.constraint(equalToConstant: 40).isActive = true
