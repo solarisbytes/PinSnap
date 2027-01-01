@@ -59,11 +59,15 @@ identifier_name:
 custom_rules:
   no_print:
     name: Use Logger instead of print
-    regex: '(?<![\w.])print\s*\('
+    regex: '(?<![\w.])(print|debugPrint|dump|NSLog)\s*\('
+    match_kinds:
+      - identifier
     message: Use OSLog.Logger for diagnostic logs and avoid logging screenshots or clipboard contents
     severity: error
   no_fatal_error:
     name: Avoid fatalError
     regex: '(?<![\w])fatalError\s*\('
+    match_kinds:
+      - identifier
     message: Handle recoverable failures explicitly; use precondition only for programmer invariants
     severity: error

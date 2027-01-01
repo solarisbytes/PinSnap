@@ -58,12 +58,10 @@ jobs:
             echo "All Brewfile tools are already available."
           fi
 
-      - name: Verify lint, repository hygiene, and unit tests
+      - name: Verify lint, repository hygiene, static analysis, and unit tests
         run: |
           set -euo pipefail
-          ./Scripts/lint.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
-          ./Scripts/check-repo.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
-          ./Scripts/test.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
+          ./Scripts/verify.sh 2>&1 | sed -e "s|$HOME|<HOME>|g" -e "s|$GITHUB_WORKSPACE|<WORKSPACE>|g"
 
       - name: Build and package release assets
         id: package

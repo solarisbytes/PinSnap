@@ -127,6 +127,9 @@ mcp_forbidden = (
     'URLSession',
     'Process.executableURL',
     '0.0.0.0',
+    '"::"',
+    '"::0"',
+    'NWEndpoint.Host.ipv6',
     'NWListener.Service',
     'Access-Control-Allow-',
     'NSBonjourServices',
@@ -136,18 +139,59 @@ for path in sorted(mcp_dir.rglob('*.swift')):
     for token in mcp_forbidden:
         if token in content:
             errors.append(f'{path.relative_to(root)}: forbidden MCP token: {token}')
+    if path.name != 'MCPTCPTransport.swift' and re.search(r'\bNWListener\s*\(', content):
+        errors.append(f'{path.relative_to(root)}: NWListener may only be constructed in MCPTCPTransport.swift')
 transport = mcp_dir / 'MCPTCPTransport.swift'
 if not transport.exists():
     errors.append('PinSnap/MCP/MCPTCPTransport.swift: missing loopback transport')
 elif 'host: NWEndpoint.Host("127.0.0.1")' not in transport.read_text(encoding='utf-8'):
     errors.append('PinSnap/MCP/MCPTCPTransport.swift: listener must bind to 127.0.0.1')
 
+swift_comment_or_string_pattern = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*'
+)
+
+
+def strip_swift_comments_and_strings(text):
+    return swift_comment_or_string_pattern.sub(lambda match: '\n' * match.group(0).count('\n'), text)
+
+
 real_clipboard_pattern = re.compile(
     r'NSPasteboard\.general\b|NSPasteboard\(name:\s*\.general\)|NSPasteboard\.Name\.general\b'
 )
+permission_prompt_pattern = re.compile(
+    r'\b(?:CGRequestScreenCaptureAccess\s*\(|AXIsProcessTrustedWithOptions\s*\(|SCShareableContent\.getExcludingDesktopWindows\s*\(|SCShareableContent\.current\b)'
+)
+blocking_sleep_pattern = re.compile(r'\b(?:Thread\.sleep|usleep)\s*\(')
+task_sleep_pattern = re.compile(r'\bTask\.sleep\s*\(')
+task_sleep_baseline = {
+    'PinSnapTests/CaptureExportTests.swift': 1,
+    'PinSnapTests/CaptureManagerTests.swift': 1,
+    'PinSnapTests/ConcurrentQuickSaveTests.swift': 1,
+    'PinSnapTests/DelayedCaptureControllerTests.swift': 2,
+    'PinSnapTests/MCPLoopbackIntegrationTests.swift': 1,
+    'PinSnapTests/OCRWarmupTests.swift': 1,
+    'PinSnapTests/OCRWorkflowTests.swift': 1,
+    'PinSnapTests/ScrollCaptureTestSupport.swift': 1,
+    'PinSnapTests/UpdatePackageSafetyTests.swift': 1,
+    'PinSnapTests/WorkflowRegressionTests.swift': 1,
+}
 for path in sorted((root / 'PinSnapTests').rglob('*.swift')):
-    if real_clipboard_pattern.search(path.read_text(encoding='utf-8')):
-        errors.append(f'{path.relative_to(root)}: tests must not access the real clipboard')
+    relative = str(path.relative_to(root))
+    content = path.read_text(encoding='utf-8')
+    code = strip_swift_comments_and_strings(content)
+    if real_clipboard_pattern.search(code):
+        errors.append(f'{relative}: tests must not access the real clipboard')
+    if permission_prompt_pattern.search(code):
+        errors.append(f'{relative}: tests must not invoke real system permission or live display capture APIs')
+    if blocking_sleep_pattern.search(code):
+        errors.append(f'{relative}: tests must not use blocking Thread.sleep or usleep')
+    sleep_count = len(task_sleep_pattern.findall(code))
+    allowed_sleeps = task_sleep_baseline.get(relative, 0)
+    if sleep_count > allowed_sleeps:
+        errors.append(
+            f'{relative}: Task.sleep count {sleep_count} exceeds reviewed baseline {allowed_sleeps}; use deterministic signals instead'
+        )
 
 tracked_output = b''
 if (root / '.git').exists():

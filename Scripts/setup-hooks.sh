@@ -7,4 +7,4 @@ cd "$ROOT_DIR"
 chmod +x .githooks/pre-commit
 git config --local core.hooksPath .githooks
 
-echo "Enabled .githooks for this repository (only modifies this repo's Git config). Scripts/lint.sh runs before commits."
+echo "Enabled .githooks for this repository (only modifies this repo's Git config). Scripts/verify.sh --fast runs before commits."

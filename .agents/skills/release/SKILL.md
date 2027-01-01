@@ -17,9 +17,8 @@ A green workflow is not enough: clients only discover updates through `/releases
 ## Preflight (read-only)
 
 - Confirm clean `git status --short`, current branch/remote, and that the target commit is on `origin`.
-- Version and build number come only from `project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`); tag `v<version>` must equal the version, and README fixed download examples must match.
-- Confirm `PinSnap/PinSnap.entitlements` keeps `network.client` and `network.server`, and `Scripts/package-release.sh` is executable.
-- Run `./Scripts/lint.sh` and `./Scripts/check-repo.sh`; run full `./Scripts/verify.sh` unless someone is actively using the desktop (host tests may show real windows), in which case use `./Scripts/verify.sh --fast` or targeted tests.
+- Version and build number come only from `project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`); tag `v<version>` must match.
+- Run `./Scripts/verify.sh` (includes repo checks, lint, version/entitlements guards, analysis, and full tests). If someone is actively using the desktop (host tests may show real windows), run `./Scripts/verify.sh --fast` or targeted tests instead.
 
 ## Publish
 
@@ -29,8 +28,7 @@ A green workflow is not enough: clients only discover updates through `/releases
 
 ## Post-release acceptance
 
-- `gh release view "v<version>" --json tagName,isDraft,isPrerelease,assets,url`: not draft, correct channel, assets include `PinSnap-<version>.zip`, `update.json`, `PinSnap.zip`, and `install-latest.sh`.
-- Fetch `releases/download/v<version>/update.json` (or `releases/latest/download/update.json` for stable) and verify version, `downloadURL`, and 64-hex `sha256`; download the zip and compare SHA256.
+- Run `./Scripts/verify-release.sh "v<version>"` (checks GitHub Release metadata/assets, `update.json` channel/version/URL/SHA256, and downloaded zip SHA256).
 - Report tag, Release URL, assets, measured manifest version/SHA256, stable-channel status, and any real-device checks not run.
 
-See `README.md`, `.github/workflows/release.yml`, `Scripts/package-release.sh`, and `PinSnap/Update/UpdateService.swift`.
+See `README.md`, `.github/workflows/release.yml`, `Scripts/package-release.sh`, `Scripts/verify-release.sh`, and `PinSnap/Update/UpdateService.swift`.

@@ -218,9 +218,10 @@ Release builds (and official packages) automatically check `update.json` and sho
 Requires Xcode 16.0+ (full installation) and [Homebrew](https://brew.sh). Local development uses ad hoc signing (`Sign to Run Locally`) and does not require an Apple Developer account.
 
 ```bash
-./Scripts/bootstrap.sh   # Install tools and generate PinSnap.xcodeproj
-./Scripts/fix.sh         # Auto-fix changed Swift files (format + correctable lint) before verification
-./Scripts/verify.sh      # Format check, strict lint, static analysis, and tests
+./Scripts/bootstrap.sh     # Install tools and generate PinSnap.xcodeproj
+./Scripts/verify.sh --fast # Fail-fast checks: repo checks, lint, build/typecheck, core tests
+./Scripts/fix.sh           # Auto-fix changed Swift files (format + correctable lint) before verification
+./Scripts/verify.sh        # Format check, strict lint, static analysis, and full tests
 make run                 # Build Debug and restart PinSnap
 make dev                 # Watch sources, rebuild, and restart on save
 make help                # List all Make targets (make dev uses an isolated DerivedData-Dev)

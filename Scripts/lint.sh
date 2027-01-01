@@ -12,5 +12,10 @@ for tool in swiftformat swiftlint; do
     fi
 done
 
-swiftformat --lint --config .swiftformat PinSnap PinSnapTests
-swiftlint lint --config .swiftlint.yml --cache-path .build/swiftlint.cache
+swiftformat_log=".build/swiftformat-lint.log"
+if ! swiftformat --lint --config .swiftformat PinSnap PinSnapTests >"$swiftformat_log" 2>&1; then
+    cat "$swiftformat_log" >&2
+    exit 1
+fi
+swiftlint lint --quiet --config .swiftlint.yml --cache-path .build/swiftlint.cache
+echo "Lint passed (SwiftFormat + SwiftLint)."

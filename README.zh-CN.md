@@ -216,9 +216,10 @@ make uninstall INSTALL_DIR=~/Applications # 移除自定义目录下的应用
 需要 Xcode 16.0+（完整安装）和 [Homebrew](https://brew.sh)。本地开发默认使用 ad hoc 签名（Sign to Run Locally），不需要 Apple Developer 账号。
 
 ```bash
-./Scripts/bootstrap.sh   # 安装工具并生成 PinSnap.xcodeproj
-./Scripts/fix.sh         # 验证前自动修复改动的 Swift 文件（格式与可自动修复的 lint）
-./Scripts/verify.sh      # 格式检查、严格 lint、静态分析与测试
+./Scripts/bootstrap.sh     # 安装工具并生成 PinSnap.xcodeproj
+./Scripts/verify.sh --fast # 快速失败检查：仓库检查、lint、编译/类型检查与核心单测
+./Scripts/fix.sh           # 验证前自动修复改动的 Swift 文件（格式与可自动修复的 lint）
+./Scripts/verify.sh        # 格式检查、严格 lint、静态分析与全量测试
 make run                 # 编译 Debug 并重启 PinSnap
 make dev                 # 监听源码改动，自动重编译并重启
 make help                # 查看所有 Make 目标（make dev 使用独立的 DerivedData-Dev）
