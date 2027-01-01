@@ -325,7 +325,7 @@ struct GIFExportCoordinatorTests {
         await coordinator.waitForCurrentExport()
     }
 
-    @Test("Menu bar GIF submenu exposes last-recording and source-picker entries with safe states")
+    @Test("Menu bar Recording & Export submenu exposes GIF export entries with safe states after menu.update")
     func statusBarGIFMenuItems() throws {
         let controller = StatusBarController()
         defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
@@ -344,10 +344,12 @@ struct GIFExportCoordinatorTests {
         }
         controller.refreshMenu()
         let menu = try #require(controller.statusItem.menu)
-        let parent = try #require(menu.items.first { $0.title == L10n.tr("menu.exportGIF") })
+        let parent = try #require(menu.items.first { $0.title == L10n.tr("menu.recordingExport") })
         let submenu = try #require(parent.submenu)
         let lastItem = try #require(submenu.items.first { $0.title == L10n.tr("menu.exportLastRecordingGIF") })
         let chooseItem = try #require(submenu.items.first { $0.title == L10n.tr("menu.chooseVideoForGIF") })
+        menu.update()
+        submenu.update()
         #expect(!lastItem.isEnabled && chooseItem.isEnabled)
 
         var lastCalls = 0
@@ -356,6 +358,7 @@ struct GIFExportCoordinatorTests {
         controller.onChooseVideoForGIF = { chooseCalls += 1 }
         canExportLast = true
         controller.refreshMenu()
+        submenu.update()
         #expect(lastItem.isEnabled)
         if let action = lastItem.action { #expect(NSApp.sendAction(action, to: lastItem.target, from: lastItem)) }
         if let action = chooseItem.action { #expect(NSApp.sendAction(action, to: chooseItem.target, from: chooseItem)) }
@@ -363,10 +366,12 @@ struct GIFExportCoordinatorTests {
 
         isExporting = true
         controller.refreshMenu()
+        submenu.update()
         #expect(!lastItem.isEnabled && !chooseItem.isEnabled)
         isExporting = false
         recording = true
         controller.refreshMenu()
+        submenu.update()
         #expect(!lastItem.isEnabled && !chooseItem.isEnabled)
     }
 }

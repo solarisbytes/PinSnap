@@ -1,33 +1,6 @@
 import AppKit
 
 extension AppDelegate {
-    func toggleCopyAsFile() {
-        let next = !captureManager.isCopyAsFileEnabled
-        captureManager.isCopyAsFileEnabled = next
-        captureManager.scrollCaptureCoordinator.updateCopyAsFileEnabled(next)
-        persistAppPreferences()
-        if !next {
-            cancelPendingCodeCardFileCopy()
-            captureManager.cancelPendingFileCopies()
-            pasteboardService.tempFileStore.cleanupAll()
-        }
-        statusBarController?.refreshMenu()
-    }
-
-    func toggleMagnifier() {
-        let next = !captureManager.isMagnifierEnabled
-        captureManager.isMagnifierEnabled = next
-        persistAppPreferences()
-        statusBarController?.refreshMenu()
-    }
-
-    func toggleWindowSnapping() {
-        let next = !captureManager.isWindowSnappingEnabled
-        captureManager.isWindowSnappingEnabled = next
-        persistAppPreferences()
-        statusBarController?.refreshMenu()
-    }
-
     func startImmediateCapture(autoOCR: Bool) {
         delayedCaptureController.cancel()
         if autoOCR {

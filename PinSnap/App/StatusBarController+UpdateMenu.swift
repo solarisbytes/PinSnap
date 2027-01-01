@@ -26,4 +26,8 @@ extension StatusBarController {
     static func statusToolTip(currentVersion: String) -> String {
         L10n.format("app.tooltip.base", normalizedVersionLabel(currentVersion))
     }
+
+    static func aboutMenuTitle(currentVersion: String) -> String {
+        L10n.format("menu.about", normalizedVersionLabel(currentVersion))
+    }
 }

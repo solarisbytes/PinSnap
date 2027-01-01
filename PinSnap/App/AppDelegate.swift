@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let appPreferencesStore = AppPreferencesStore()
     let capturePreferencesStore = CapturePreferencesStore()
     let savePreferencesStore = SavePreferencesStore()
-    let mcpPreferencesStore = MCPPreferencesStore()
+    var mcpPreferencesStore = MCPPreferencesStore()
     let whiteboardPreferencesStore = WhiteboardPreferencesStore()
     let codeCardPreferencesStore = CodeCardPreferencesStore()
     let launchAtLoginService = SystemLaunchAtLoginService()
@@ -40,6 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var pinPrivacyCoordinator: PinPrivacyCoordinator?
     var mcpPreferenceTask: Task<Void, Never>?
     var mcpStatusRefreshGeneration: UInt64 = 0
+    var cachedMCPStatusSnapshot = MCPControllerStatusSnapshot(
+        state: .stopped,
+        configuredPort: MCPPreferences.defaultPort
+    )
     let hotKeyManager = HotKeyManager()
     lazy var captureManager = CaptureManager(
         permissionService: permissionService,
@@ -283,7 +287,8 @@ extension AppDelegate {
     }
 
     func currentMenuState() -> StatusMenuState {
-        StatusMenuState(
+        let mcpPrefs = mcpPreferencesStore.load()
+        return StatusMenuState(
             shortcuts: shortcutStore.allShortcuts,
             permissionGranted: permissionService.isGranted,
             hasActiveSession: captureManager.hasActiveSession,
@@ -295,9 +300,6 @@ extension AppDelegate {
             hasClipboardTextForCodeCard: pasteboardService.hasPlainTextOnPasteboard(),
             isDelayedCaptureCountingDown: delayedCaptureController.isCountingDown,
             delayedCaptureSeconds: delayedCaptureSeconds,
-            magnifierEnabled: captureManager.isMagnifierEnabled,
-            windowSnappingEnabled: captureManager.isWindowSnappingEnabled,
-            copyAsFileEnabled: captureManager.isCopyAsFileEnabled,
             autoCheckUpdatesEnabled: updateService.autoCheckEnabled,
             isCheckingUpdate: updateService.isChecking,
             isUpdateInstalling: updateInstallCoordinator?.isBusy ?? false,
@@ -306,7 +308,10 @@ extension AppDelegate {
             isRecordingActive: recordingCoordinator.isSessionActive,
             recordingShowsCursor: recordingPreferencesStore.showsCursor,
             canExportLastRecordingGIF: recordingCoordinator.lastSavedURL != nil,
-            isGIFExporting: gifExportCoordinator.isExporting
+            isGIFExporting: gifExportCoordinator.isExporting,
+            mcpServerEnabled: mcpPrefs.enabled,
+            mcpServerState: cachedMCPStatusSnapshot.state,
+            mcpConfiguredPort: cachedMCPStatusSnapshot.configuredPort
         )
     }
 

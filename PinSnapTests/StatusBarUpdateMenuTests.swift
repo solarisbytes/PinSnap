@@ -48,10 +48,14 @@ struct StatusBarUpdateMenuTests {
 
         controller.refreshMenu()
         let menuItems = try #require(controller.statusItem.menu?.items)
+        let aboutItem = try #require(
+            menuItems.first { $0.title == StatusBarController.aboutMenuTitle(currentVersion: "0.1.1") }
+        )
+        let aboutSubmenu = try #require(aboutItem.submenu)
         let originalIcon = try #require(controller.statusItem.button?.image)
         expectStaticTrayIcon(controller, icon: originalIcon)
         let baseVersionTitle = L10n.format("status.version.current", "v0.1.1")
-        #expect(menuItems.contains { $0.title == baseVersionTitle })
+        #expect(aboutSubmenu.items.contains { $0.title == baseVersionTitle })
         let updateTitle = StatusBarController.updateAvailableMenuTitle(version: "0.2.0")
         #expect(!menuItems.contains { !$0.isHidden && $0.title == updateTitle })
 
@@ -72,7 +76,7 @@ struct StatusBarUpdateMenuTests {
         expectStaticTrayIcon(controller, icon: originalIcon)
         #expect(controller.baseToolTip == L10n.format("app.tooltip.base", "v0.1.1"))
         let updatedVersionTitle = L10n.format("status.version.currentWithUpdate", "v0.1.1", "v0.2.0")
-        #expect(menuItems.contains { $0.title == updatedVersionTitle })
+        #expect(aboutSubmenu.items.contains { $0.title == updatedVersionTitle })
         let updateItem = try #require(menuItems.first { $0.title == updateTitle })
         #expect(!updateItem.isHidden)
         #expect(updateItem.attributedTitle?.attribute(NSAttributedString.Key.font, at: 0, effectiveRange: nil) != nil)
@@ -92,18 +96,20 @@ struct StatusBarUpdateMenuTests {
     func groupedSubmenusDispatch() throws {
         let controller = StatusBarController()
         defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
+        var permissionGranted = false
         controller.stateProvider = {
             StatusMenuState(
                 shortcuts: [:],
-                permissionGranted: false,
+                permissionGranted: permissionGranted,
                 hasActiveSession: false,
-                pinCount: 2
+                pinCount: 2,
+                currentVersion: "0.7.0"
             )
         }
         controller.refreshMenu()
         let menu = try #require(controller.statusItem.menu)
 
-        let pinsItem = try #require(menu.items.first { $0.title == L10n.tr("menu.pins") })
+        let pinsItem = try #require(menu.items.first { $0.title == L10n.format("menu.pins.count", 2) })
         let pinsSubmenu = try #require(pinsItem.submenu)
         let closeAll = try #require(
             pinsSubmenu.items.first { $0.title == L10n.format("menu.pins.closeAll.count", 2) }
@@ -115,17 +121,48 @@ struct StatusBarUpdateMenuTests {
         }
         #expect(closeCalls == 1)
 
-        let permissionItem = try #require(
-            menu.items.first { $0.title == L10n.tr("menu.permission.denied") }
+        let warningItem = try #require(
+            menu.items.first { !$0.isHidden && $0.title == L10n.tr("menu.permission.denied") }
         )
-        let permissionSubmenu = try #require(permissionItem.submenu)
-        let openSettings = try #require(
-            permissionSubmenu.items.first { $0.title == L10n.tr("menu.permission.openSettings") }
+        let warningSubmenu = try #require(warningItem.submenu)
+        let warningOpenSettings = try #require(
+            warningSubmenu.items.first { $0.title == L10n.tr("menu.permission.openSettings") }
         )
-        let recheck = try #require(
-            permissionSubmenu.items.first { $0.title == L10n.tr("menu.permission.recheck") }
+        let warningRecheck = try #require(
+            warningSubmenu.items.first { $0.title == L10n.tr("menu.permission.recheck") }
         )
-        #expect(openSettings.action != nil && recheck.action != nil)
+
+        let aboutItem = try #require(
+            menu.items.first { $0.title == StatusBarController.aboutMenuTitle(currentVersion: "0.7.0") }
+        )
+        let aboutSubmenu = try #require(aboutItem.submenu)
+        let aboutOpenSettings = try #require(
+            aboutSubmenu.items.first { $0.title == L10n.tr("menu.permission.openSettings") }
+        )
+        let aboutRecheck = try #require(
+            aboutSubmenu.items.first { $0.title == L10n.tr("menu.permission.recheck") }
+        )
+        #expect(warningOpenSettings !== aboutOpenSettings)
+        #expect(warningRecheck !== aboutRecheck)
+
+        var openCalls = 0
+        var recheckCalls = 0
+        controller.onOpenPermissionSettings = { openCalls += 1 }
+        controller.onCheckPermission = { recheckCalls += 1 }
+        for item in [warningOpenSettings, aboutOpenSettings] {
+            let action = try #require(item.action)
+            #expect(NSApp.sendAction(action, to: item.target, from: item))
+        }
+        for item in [warningRecheck, aboutRecheck] {
+            let action = try #require(item.action)
+            #expect(NSApp.sendAction(action, to: item.target, from: item))
+        }
+        #expect(openCalls == 2 && recheckCalls == 2)
+
+        permissionGranted = true
+        controller.refreshMenu()
+        #expect(warningItem.isHidden)
+        #expect(aboutSubmenu.items.contains { $0.title == L10n.tr("menu.permission.granted") })
     }
 
     private func expectStaticTrayIcon(_ controller: StatusBarController, icon: NSImage) {

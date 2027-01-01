@@ -12,9 +12,6 @@ struct StatusMenuState {
     var hasClipboardTextForCodeCard: Bool = false
     var isDelayedCaptureCountingDown: Bool = false
     var delayedCaptureSeconds: Int = 3
-    var magnifierEnabled: Bool = true
-    var windowSnappingEnabled: Bool = false
-    var copyAsFileEnabled: Bool = false
     var autoCheckUpdatesEnabled: Bool = true
     var isCheckingUpdate: Bool = false
     var isUpdateInstalling: Bool = false
@@ -24,6 +21,9 @@ struct StatusMenuState {
     var recordingShowsCursor: Bool = true
     var canExportLastRecordingGIF: Bool = false
     var isGIFExporting: Bool = false
+    var mcpServerEnabled: Bool = false
+    var mcpServerState: MCPServerState = .stopped
+    var mcpConfiguredPort: Int = MCPPreferences.defaultPort
 }
 
 @MainActor

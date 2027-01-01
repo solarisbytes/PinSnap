@@ -119,10 +119,16 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         generalTabView.refreshLaunchAtLoginState()
     }
 
-    func setMCPServerEnabledInUI(_ enabled: Bool) {
-        mcpTabView.mcpServerEnabled = enabled
-        currentSnapshot.mcpServerEnabled = enabled
-        lastAppliedSnapshot.mcpServerEnabled = enabled
+    func setMCPServerPreferencesInUI(_ prefs: MCPPreferences) {
+        let normalized = prefs.normalized()
+        mcpTabView.isApplyingState = true
+        mcpTabView.mcpServerPort = normalized.port
+        mcpTabView.mcpServerEnabled = normalized.enabled
+        mcpTabView.isApplyingState = false
+        currentSnapshot.mcpServerEnabled = normalized.enabled
+        currentSnapshot.mcpServerPort = normalized.port
+        lastAppliedSnapshot.mcpServerEnabled = normalized.enabled
+        lastAppliedSnapshot.mcpServerPort = normalized.port
     }
 
     func updateMCPStatus(text: String, screenRecordingGranted: Bool, isError: Bool = false) {

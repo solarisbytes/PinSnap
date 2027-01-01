@@ -13,9 +13,11 @@
 "hotkey.openCodeCard" = "打开代码卡片";
 
 "menu.capture" = "截图";
+"menu.moreCapture" = "更多截取";
+"menu.recordingExport" = "录屏与导出";
+"menu.new" = "新建";
 "menu.delayedCapture" = "延时截图（%d 秒）";
 "menu.delayedCapture.cancel" = "取消延时截图";
-"menu.delayedCapture.default" = "默认（%d 秒）";
 "menu.delayedCapture.seconds" = "%d 秒后截图";
 "menu.pin" = "贴图";
 "menu.whiteboard" = "新建白板贴图";
@@ -27,6 +29,7 @@
 "menu.cancelCapture" = "取消当前截图";
 "menu.cancelOCR" = "取消文字识别";
 "menu.pins" = "贴图管理";
+"menu.pins.count" = "贴图管理（%d）";
 "menu.pins.hideAll" = "隐藏全部贴图";
 "menu.pins.showAll" = "显示全部贴图";
 "menu.pins.reopen" = "重新打开最近关闭的贴图";
@@ -34,9 +37,16 @@
 "menu.pins.closeAll.count" = "关闭全部贴图（%d）";
 "menu.pins.restoreMouse" = "取消所有鼠标穿透";
 "menu.pins.restoreMouse.count" = "取消所有鼠标穿透（%d）";
-"menu.magnifier" = "取色放大镜";
-"menu.snapping" = "窗口自动吸附";
-"menu.copyAsFile" = "复制截图为文件";
+"menu.mcp.off" = "MCP 服务：已关闭";
+"menu.mcp.starting" = "MCP 服务：启动中…";
+"menu.mcp.stopping" = "MCP 服务：正在停止…";
+"menu.mcp.running" = "MCP 服务：运行中 (:%@)";
+"menu.mcp.error" = "MCP 服务：启动失败";
+"menu.mcp.enable" = "启用 MCP 服务";
+"menu.mcp.retry" = "重试启动";
+"menu.mcp.copyConfig" = "复制客户端配置";
+"menu.mcp.settings" = "MCP 设置…";
+"menu.about" = "PinSnap %@";
 "menu.preferences" = "设置…";
 "menu.checkUpdates" = "检查更新…";
 "menu.checkingUpdates" = "正在检查更新";
@@ -578,9 +588,8 @@
 "record.error.selectionTooSmall" = "所选区域过小，无法录制。请选择更大的区域。";
 "record.error.streamFailed" = "无法开始屏幕录制，或录制被意外中断。";
 "record.error.writerFailed" = "视频编码失败或磁盘空间不足。请释放磁盘空间后重试。";
-"menu.exportGIF" = "导出 GIF";
-"menu.exportLastRecordingGIF" = "上次录制…";
-"menu.chooseVideoForGIF" = "选择视频…";
+"menu.exportLastRecordingGIF" = "导出上次录制为 GIF…";
+"menu.chooseVideoForGIF" = "选择视频导出为 GIF…";
 "gif.panel.openTitle" = "选择要导出为 GIF 的视频";
 "gif.panel.openPrompt" = "选择";
 "gif.panel.saveTitle" = "保存动图 GIF";

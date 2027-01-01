@@ -43,9 +43,10 @@ extension AppDelegate {
         controller.onDropExternalImageFiles = { [weak self] urls in
             self?.handleExternalImageDrop(urls: urls, replacing: nil)
         }
-        controller.onToggleMagnifier = { [weak self] in self?.toggleMagnifier() }
-        controller.onToggleWindowSnapping = { [weak self] in self?.toggleWindowSnapping() }
-        controller.onToggleCopyAsFile = { [weak self] in self?.toggleCopyAsFile() }
+        controller.onToggleMCPServer = { [weak self] in self?.toggleMCPServerFromMenu() }
+        controller.onRetryMCPServer = { [weak self] in self?.retryMCPServerFromUserClick() }
+        controller.onCopyMCPConfig = { [weak self] in self?.copyMCPClientConfigFromMenu() }
+        controller.onOpenMCPSettings = { [weak self] in self?.openShortcutSettings(initialTab: .mcp) }
         bindUpdateMenuCallbacks(controller)
         controller.onOpenShortcutSettings = { [weak self] in self?.openShortcutSettings() }
         controller.onOpenPermissionSettings = { [weak self] in self?.openPermissionSettings() }

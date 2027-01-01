@@ -250,7 +250,7 @@ struct RecordingUIIntegrationTests {
         #expect(!tabView.subviews.isEmpty)
     }
 
-    @Test("Menu bar shows Record Screen and contextual Stop Recording and dispatches callbacks")
+    @Test("Menu bar shows Recording & Export submenu and contextual Stop Recording and dispatches callbacks")
     func statusBarRecordingMenuItems() throws {
         let controller = StatusBarController()
         defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
@@ -268,20 +268,27 @@ struct RecordingUIIntegrationTests {
         controller.refreshMenu()
         let menu = try #require(controller.statusItem.menu)
         let items = menu.items
-        let recordItem = try #require(items.first { $0.title == L10n.tr("menu.recordScreen") })
+        let recordingGroup = try #require(items.first { $0.title == L10n.tr("menu.recordingExport") })
+        let recordingSubmenu = try #require(recordingGroup.submenu)
+        let recordItem = try #require(recordingSubmenu.items.first { $0.title == L10n.tr("menu.recordScreen") })
         let stopItem = try #require(items.first { $0.title == L10n.tr("menu.stopRecording") })
+        menu.update()
+        recordingSubmenu.update()
         #expect(stopItem.isHidden && !stopItem.isEnabled)
-        let cursorItem = try #require(items.first { $0.title == L10n.tr("menu.recordCursor") })
+        let cursorItem = try #require(recordingSubmenu.items.first { $0.title == L10n.tr("menu.recordCursor") })
         #expect(cursorItem.state == .on && cursorItem.isEnabled)
 
         recordingActive = true
         controller.refreshMenu()
+        menu.update()
+        recordingSubmenu.update()
         #expect(!stopItem.isHidden && stopItem.isEnabled)
         #expect(!cursorItem.isEnabled)
 
         showsCursor = false
         recordingActive = false
         controller.refreshMenu()
+        recordingSubmenu.update()
         #expect(cursorItem.state == .off && cursorItem.isEnabled)
         var cursorToggleCount = 0
         controller.onToggleRecordCursor = { cursorToggleCount += 1 }

@@ -107,6 +107,8 @@ extension AppDelegate {
             || snapshot.shortcuts != current.shortcuts
             || snapshot.autoCheckUpdatesEnabled != current.autoCheckUpdatesEnabled
             || snapshot.appLanguage != current.appLanguage
+            || snapshot.mcpServerEnabled != current.mcpServerEnabled
+            || snapshot.mcpServerPort != current.mcpServerPort
         if menuNeedsRefresh {
             statusBarController?.refreshMenu()
         }
@@ -196,6 +198,10 @@ extension AppDelegate {
         ).normalized()
         if mcpPrefs != currentMCPPrefs {
             mcpPreferencesStore.save(mcpPrefs)
+            cachedMCPStatusSnapshot = MCPControllerStatusSnapshot(
+                state: cachedMCPStatusSnapshot.state,
+                configuredPort: mcpPrefs.port
+            )
             if !Self.isRunningUnitTests {
                 applyMCPServerPreferences(mcpPrefs)
             }
