@@ -157,6 +157,7 @@ final class SettingsTextField: NSTextField {
 
 // MARK: - Slider
 
+/// Native `NSSlider` configured for Settings rows (do not override `draw(_:)` so macOS 26+ keeps Liquid Glass).
 @MainActor
 final class SettingsSlider: NSSlider {
     convenience init(
@@ -177,113 +178,16 @@ final class SettingsSlider: NSSlider {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
-        focusRingType = .none
-        heightAnchor.constraint(equalToConstant: 26).isActive = true
+        controlSize = .small
+        focusRingType = .default
+        if #available(macOS 26.0, *) {
+            prefersCompactControlSizeMetrics = true
+            tintProminence = .primary
+        }
     }
 
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         nil
-    }
-
-    override var acceptsFirstResponder: Bool { true }
-
-    override var doubleValue: Double {
-        didSet { needsDisplay = true }
-    }
-
-    override var isEnabled: Bool {
-        didSet { needsDisplay = true }
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        let result = super.becomeFirstResponder()
-        needsDisplay = true
-        return result
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let result = super.resignFirstResponder()
-        needsDisplay = true
-        return result
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    override func draw(_: NSRect) {
-        let trackHeight: CGFloat = 4
-        let trackRect = NSRect(
-            x: 0,
-            y: bounds.midY - trackHeight / 2,
-            width: bounds.width,
-            height: trackHeight
-        )
-        let range = maxValue - minValue
-        let fraction = range > 0 ? CGFloat((doubleValue - minValue) / range) : 0
-        let clamped = min(max(fraction, 0), 1)
-        let thumbSize: CGFloat = 15
-        let thumbRect = NSRect(
-            x: (bounds.width - thumbSize) * clamped,
-            y: bounds.midY - thumbSize / 2,
-            width: thumbSize,
-            height: thumbSize
-        )
-        NSGraphicsContext.saveGraphicsState()
-        if !isEnabled {
-            NSGraphicsContext.current?.cgContext.setAlpha(0.4)
-        }
-        drawTrack(trackRect: trackRect, thumbMidX: thumbRect.midX)
-        drawThumb(thumbRect: thumbRect)
-        if isEnabled, window?.firstResponder === self {
-            SettingsFocusRing.draw(in: bounds, cornerRadius: 6, appearance: effectiveAppearance)
-        }
-        NSGraphicsContext.restoreGraphicsState()
-    }
-
-    private func drawTrack(trackRect: NSRect, thumbMidX: CGFloat) {
-        let off = SettingsPalette.resolved(SettingsPalette.switchOff, appearance: effectiveAppearance)
-        let accent = SettingsPalette.resolved(SettingsPalette.accent, appearance: effectiveAppearance)
-        let trackPath = NSBezierPath(roundedRect: trackRect, xRadius: 2, yRadius: 2)
-        off.setFill()
-        trackPath.fill()
-
-        NSGraphicsContext.saveGraphicsState()
-        trackPath.addClip()
-        accent.setFill()
-        NSRect(
-            x: 0,
-            y: trackRect.minY,
-            width: thumbMidX,
-            height: trackRect.height
-        ).fill()
-        NSGraphicsContext.restoreGraphicsState()
-    }
-
-    private func drawThumb(thumbRect: NSRect) {
-        let thumbShadow = SettingsPalette.resolved(
-            SettingsPalette.thumbShadow,
-            appearance: effectiveAppearance
-        )
-        let thumbBorder = SettingsPalette.resolved(
-            SettingsPalette.thumbBorder,
-            appearance: effectiveAppearance
-        )
-        let thumbPath = NSBezierPath(ovalIn: thumbRect)
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow()
-        shadow.shadowColor = thumbShadow
-        shadow.shadowBlurRadius = 3
-        shadow.shadowOffset = NSSize(width: 0, height: 1)
-        shadow.set()
-        NSColor.white.setFill()
-        thumbPath.fill()
-        NSGraphicsContext.restoreGraphicsState()
-
-        thumbBorder.setStroke()
-        thumbPath.lineWidth = 0.5
-        thumbPath.stroke()
     }
 }

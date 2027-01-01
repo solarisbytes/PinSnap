@@ -84,7 +84,7 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        window.backgroundColor = SettingsPalette.contentBackground
+        window.backgroundColor = .windowBackgroundColor
         window.minSize = NSSize(width: 700, height: 520)
 
         super.init(window: window)
@@ -111,9 +111,12 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
 
     func selectTab(_ tab: SettingsTab) {
         shortcutsTabView.cancelAllRecording()
+        let previousIndex = SettingsTab.allCases.firstIndex(of: selectedTab) ?? 0
+        let nextIndex = SettingsTab.allCases.firstIndex(of: tab) ?? 0
+        let direction = nextIndex == previousIndex ? 0 : (nextIndex > previousIndex ? 1 : -1)
         selectedTab = tab
         sidebarViewController.select(tab: tab)
-        detailViewController.showPane(tabView(for: tab), title: tab.title)
+        detailViewController.showPane(tabView(for: tab), title: tab.title, direction: direction)
     }
 
     func reload(snapshot: AppSettingsSnapshot) {
@@ -178,78 +181,17 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         sidebarItem.minimumThickness = SettingsDesignSystem.sidebarWidth
         sidebarItem.maximumThickness = SettingsDesignSystem.sidebarWidth
         sidebarItem.canCollapse = false
+        sidebarItem.titlebarSeparatorStyle = .none
         let detailItem = NSSplitViewItem(viewController: detailViewController)
         detailItem.minimumThickness = 440
+        detailItem.titlebarSeparatorStyle = .none
+        if #available(macOS 26.0, *) {
+            detailItem.automaticallyAdjustsSafeAreaInsets = true
+        }
         splitViewController.addSplitViewItem(sidebarItem)
         splitViewController.addSplitViewItem(detailItem)
         splitViewController.splitView.dividerStyle = .thin
         window?.contentViewController = splitViewController
-    }
-
-    private func wireCallbacks() {
-        sidebarViewController.onSelectTab = { [weak self] tab in
-            self?.selectTab(tab)
-        }
-        wireGeneralAndCaptureCallbacks()
-        wireSaveAndShortcutCallbacks()
-        mcpTabView.onCopyMCPConfig = copyMCPConfigHandler
-        mcpTabView.onRotateMCPToken = rotateMCPTokenHandler
-        mcpTabView.onMCPPermissionCheck = mcpPermissionCheckHandler
-        mcpTabView.onMCPRetry = mcpRetryHandler
-        mcpTabView.onPreferencesChanged = { [weak self] prefs in
-            self?.mutateSnapshot {
-                $0.mcpServerEnabled = prefs.enabled
-                $0.mcpServerPort = prefs.port
-            }
-        }
-    }
-
-    private func wireGeneralAndCaptureCallbacks() {
-        generalTabView.onAutoCheckUpdatesChanged = { [weak self] enabled in
-            self?.mutateSnapshot { $0.autoCheckUpdatesEnabled = enabled }
-        }
-        generalTabView.onLanguageChanged = { [weak self] language in
-            self?.mutateSnapshot { $0.appLanguage = language }
-        }
-        capturePinTabView.onDelayedCaptureChanged = { [weak self] seconds in
-            self?.mutateSnapshot { $0.delayedCaptureSeconds = seconds }
-        }
-        capturePinTabView.onHDRCaptureChanged = { [weak self] enabled in
-            self?.mutateSnapshot { $0.hdrCaptureEnabled = enabled }
-        }
-        capturePinTabView.onMagnifierChanged = { [weak self] enabled in
-            self?.mutateSnapshot { $0.magnifierEnabled = enabled }
-        }
-        capturePinTabView.onWindowSnappingChanged = { [weak self] enabled in
-            self?.mutateSnapshot { $0.windowSnappingEnabled = enabled }
-        }
-    }
-
-    private func wireSaveAndShortcutCallbacks() {
-        capturePinTabView.onCopyAsFileChanged = { [weak self] enabled in
-            self?.mutateSnapshot { $0.copyAsFileEnabled = enabled }
-        }
-        capturePinTabView.onDefaultPinShadowChanged = { [weak self] enabled in
-            self?.mutateSnapshot { $0.defaultPinShadowEnabled = enabled }
-        }
-        capturePinTabView.onDefaultPinCornerRadiusChanged = { [weak self] radius in
-            self?.mutateSnapshot { $0.defaultPinCornerRadius = radius }
-        }
-        capturePinTabView.onWhiteboardPreferencesChanged = { [weak self] prefs in
-            self?.mutateSnapshot { $0.whiteboardPreferences = prefs }
-        }
-        saveTabView.onChange = { [weak self] in
-            self?.saveViewChanged()
-        }
-        shortcutsTabView.onShortcutsChanged = { [weak self] shortcuts in
-            self?.mutateSnapshot { $0.shortcuts = shortcuts }
-        }
-        shortcutsTabView.onIgnoredBundleIDsChanged = { [weak self] ids in
-            self?.mutateSnapshot { $0.ignoredBundleIDs = ids }
-        }
-        shortcutsTabView.onRecordingStateChanged = { [weak self] active in
-            self?.onRecordingStateChanged?(active)
-        }
     }
 
     private func applySnapshotToViews(_ snapshot: AppSettingsSnapshot) {
@@ -329,5 +271,74 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
         sidebarViewController.refreshTitles()
         detailViewController.showPane(tabView(for: selectedTab), title: selectedTab.title)
         onRefreshMCPStatus?()
+    }
+}
+
+@MainActor
+private extension ShortcutSettingsWindowController {
+    func wireCallbacks() {
+        sidebarViewController.onSelectTab = { [weak self] tab in
+            self?.selectTab(tab)
+        }
+        wireGeneralAndCaptureCallbacks()
+        wireSaveAndShortcutCallbacks()
+        mcpTabView.onCopyMCPConfig = copyMCPConfigHandler
+        mcpTabView.onRotateMCPToken = rotateMCPTokenHandler
+        mcpTabView.onMCPPermissionCheck = mcpPermissionCheckHandler
+        mcpTabView.onMCPRetry = mcpRetryHandler
+        mcpTabView.onPreferencesChanged = { [weak self] prefs in
+            self?.mutateSnapshot {
+                $0.mcpServerEnabled = prefs.enabled
+                $0.mcpServerPort = prefs.port
+            }
+        }
+    }
+
+    func wireGeneralAndCaptureCallbacks() {
+        generalTabView.onAutoCheckUpdatesChanged = { [weak self] enabled in
+            self?.mutateSnapshot { $0.autoCheckUpdatesEnabled = enabled }
+        }
+        generalTabView.onLanguageChanged = { [weak self] language in
+            self?.mutateSnapshot { $0.appLanguage = language }
+        }
+        capturePinTabView.onDelayedCaptureChanged = { [weak self] seconds in
+            self?.mutateSnapshot { $0.delayedCaptureSeconds = seconds }
+        }
+        capturePinTabView.onHDRCaptureChanged = { [weak self] enabled in
+            self?.mutateSnapshot { $0.hdrCaptureEnabled = enabled }
+        }
+        capturePinTabView.onMagnifierChanged = { [weak self] enabled in
+            self?.mutateSnapshot { $0.magnifierEnabled = enabled }
+        }
+        capturePinTabView.onWindowSnappingChanged = { [weak self] enabled in
+            self?.mutateSnapshot { $0.windowSnappingEnabled = enabled }
+        }
+    }
+
+    func wireSaveAndShortcutCallbacks() {
+        capturePinTabView.onCopyAsFileChanged = { [weak self] enabled in
+            self?.mutateSnapshot { $0.copyAsFileEnabled = enabled }
+        }
+        capturePinTabView.onDefaultPinShadowChanged = { [weak self] enabled in
+            self?.mutateSnapshot { $0.defaultPinShadowEnabled = enabled }
+        }
+        capturePinTabView.onDefaultPinCornerRadiusChanged = { [weak self] radius in
+            self?.mutateSnapshot { $0.defaultPinCornerRadius = radius }
+        }
+        capturePinTabView.onWhiteboardPreferencesChanged = { [weak self] prefs in
+            self?.mutateSnapshot { $0.whiteboardPreferences = prefs }
+        }
+        saveTabView.onChange = { [weak self] in
+            self?.saveViewChanged()
+        }
+        shortcutsTabView.onShortcutsChanged = { [weak self] shortcuts in
+            self?.mutateSnapshot { $0.shortcuts = shortcuts }
+        }
+        shortcutsTabView.onIgnoredBundleIDsChanged = { [weak self] ids in
+            self?.mutateSnapshot { $0.ignoredBundleIDs = ids }
+        }
+        shortcutsTabView.onRecordingStateChanged = { [weak self] active in
+            self?.onRecordingStateChanged?(active)
+        }
     }
 }
