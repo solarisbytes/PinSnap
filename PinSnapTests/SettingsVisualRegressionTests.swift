@@ -53,108 +53,60 @@ struct SettingsVisualRegressionTests {
         #expect(second.isFocusRingVisible)
     }
 
-    @Test("Sidebar row hover highlight is suppressed while the row is selected")
-    func sidebarRowHoverSuppressedWhenSelected() {
-        let row = SettingsSidebarRowView(frame: NSRect(x: 0, y: 0, width: 180, height: 34))
-        row.setHovered(true)
-        #expect(row.isHoverHighlightVisible)
-
-        row.isSelectedState = true
-        #expect(!row.isHoverHighlightVisible)
-
-        row.isSelectedState = false
-        #expect(row.isHoverHighlightVisible)
-
-        row.setHovered(false)
-        #expect(!row.isHoverHighlightVisible)
-    }
-
-    @Test("Sidebar glass selection indicator tracks the selected row and stays behind rows")
-    func sidebarSelectionIndicatorTracksSelectedRow() throws {
-        let controller = makeSettingsController(initialTab: .general)
-        defer { controller.close() }
-        let contentView = try #require(controller.window?.contentView)
-        let outlineView = try #require(findViews(in: contentView, ofType: NSOutlineView.self).first)
-        let indicator = try #require(findViews(in: contentView, ofType: SettingsSidebarSelectionView.self).first)
-
-        controller.selectTab(.save)
-        contentView.layoutSubtreeIfNeeded()
-        let saveRect = outlineView.rect(ofRow: 2)
-        #expect(saveRect.height > 0)
-        #expect(abs(indicator.frame.midY - saveRect.midY) < 1)
-        #expect(abs(indicator.frame.midX - saveRect.midX) < 1)
-        #expect(outlineView.subviews.first === indicator)
-
-        controller.selectTab(.general)
-        contentView.layoutSubtreeIfNeeded()
-        let generalRect = outlineView.rect(ofRow: 0)
-        #expect(abs(indicator.frame.midY - generalRect.midY) < 1)
-    }
-
-    @Test("Sidebar does not cover native translucent/Liquid Glass backdrop with an opaque view")
-    func sidebarHasNoOpaqueBackgroundOverlay() throws {
+    @Test("Sidebar uses native source-list selection and SF Symbol icons without an opaque overlay")
+    func sidebarUsesNativeSourceListAndSystemSymbols() throws {
         let controller = makeSettingsController(initialTab: .general)
         defer { controller.close() }
         let splitVC = try #require(controller.window?.contentViewController as? NSSplitViewController)
         let sidebarVC = try #require(splitVC.splitViewItems.first?.viewController)
         let opaqueThemedViews = findViews(in: sidebarVC.view, ofType: SettingsThemedView.self)
         #expect(opaqueThemedViews.isEmpty)
+
+        let outlineView = try #require(findViews(in: sidebarVC.view, ofType: NSOutlineView.self).first)
+        #expect(outlineView.style == .sourceList)
+        #expect(outlineView.selectionHighlightStyle != .none)
+
+        controller.selectTab(.save)
+        #expect(outlineView.selectedRow == 2)
+        let cell = try #require(outlineView.view(
+            atColumn: 0,
+            row: 2,
+            makeIfNecessary: true
+        ) as? SettingsSidebarCellView)
+        #expect(cell.imageView?.image != nil)
+        #expect(cell.textField?.stringValue == SettingsTab.save.title)
     }
 
-    @Test("Animation geometry respects AppKit anchorPoint (0, 0) instead of assuming UIKit center")
-    func animationGeometryRespectsAnchorPoint() {
-        let rect = CGRect(x: 10, y: 72, width: 192, height: 32)
-        let appKitOrigin = SettingsAnimation.layerPosition(for: rect, anchorPoint: .zero)
-        #expect(appKitOrigin == CGPoint(x: 10, y: 72))
-
-        let centered = SettingsAnimation.layerPosition(for: rect, anchorPoint: CGPoint(x: 0.5, y: 0.5))
-        #expect(centered == CGPoint(x: 106, y: 88))
-    }
-
-    @Test("macOS 26+ settings use genuine native Liquid Glass controls and NSGlassEffectView selection pill")
-    func nativeLiquidGlassComponentsOnMacOS26() throws {
-        guard #available(macOS 26.0, *) else { return }
+    @Test("Settings controls use native AppKit controls and semantic accent colors")
+    func nativeAppKitControlsAndSemanticPalette() throws {
         let controller = makeSettingsController(initialTab: .capturePin)
         defer { controller.close() }
         let contentView = try #require(controller.window?.contentView)
         contentView.layoutSubtreeIfNeeded()
 
-        let indicator = try #require(findViews(in: contentView, ofType: SettingsSidebarSelectionView.self).first)
-        let glassViews = findViews(in: indicator, ofType: NSGlassEffectView.self)
-        #expect(glassViews.count == 1)
-        #expect(indicator.layer?.shadowOpacity == 0)
+        #expect(SettingsPalette.accent == NSColor.controlAccentColor)
+        #expect(SettingsPalette.windowBackground == NSColor.windowBackgroundColor)
 
         let toggle = try #require(findViews(in: contentView, ofType: SettingsSwitch.self).first)
-        #expect(hasNativeHostingView(in: toggle))
-        #expect(toggle.prefersCompactControlSizeMetrics)
-        #expect(toggle.intrinsicContentSize.width <= 36)
-
         let slider = try #require(findViews(in: contentView, ofType: SettingsSlider.self).first)
-        #expect(hasNativeHostingView(in: slider))
-        #expect(slider.prefersCompactControlSizeMetrics)
-
         let popup = try #require(findViews(in: contentView, ofType: SettingsPopUpButton.self).first)
-        #expect(hasNativeHostingView(in: popup))
-        #expect(popup.prefersCompactControlSizeMetrics)
+        let stepper = try #require(findViews(in: contentView, ofType: SettingsStepperField.self).first)
+        #expect(stepper.stepper.minValue == 1)
+        #expect(stepper.stepper.maxValue == 15)
 
-        controller.selectTab(.save)
-        contentView.layoutSubtreeIfNeeded()
-        let borderedButton = try #require(
-            findViews(in: contentView, ofType: SettingsButton.self).first { $0.usesNativeBezel }
-        )
-        #expect(hasNativeHostingView(in: borderedButton))
-        #expect(borderedButton.prefersCompactControlSizeMetrics)
-    }
+        if #available(macOS 26.0, *) {
+            #expect(toggle.prefersCompactControlSizeMetrics)
+            #expect(slider.prefersCompactControlSizeMetrics)
+            #expect(popup.prefersCompactControlSizeMetrics)
+        }
 
-    @Test("Sidebar row prepareForReuse clears stale hover and selection state")
-    func sidebarRowPrepareForReuseClearsState() {
-        let row = SettingsSidebarRowView(frame: NSRect(x: 0, y: 0, width: 180, height: 32))
-        row.setHovered(true)
-        #expect(row.isHoverHighlightVisible)
-
-        row.prepareForReuse()
-        #expect(!row.isHoverHighlightVisible)
-        #expect(!row.isSelectedState)
+        let primary = SettingsButton(title: "Save", style: .primary)
+        #expect(primary.usesNativeBezel)
+        if #available(macOS 26.0, *) {
+            #expect(primary.tintProminence == .primary)
+        } else {
+            #expect(primary.bezelColor == .controlAccentColor)
+        }
     }
 
     @Test("Settings switch ignores modified and repeating Space key events")
@@ -174,23 +126,164 @@ struct SettingsVisualRegressionTests {
         #expect(toggle.state == .on)
     }
 
-    @Test("Detail controller rapid tab switch leaves returned pane frontmost and opaque")
+    @Test("Settings switch keeps native accessibility value synchronized across non-state mutations")
+    func settingsSwitchKeepsNativeAccessibilityValueSynchronized() {
+        let toggle = SettingsSwitch()
+        let native = NSSwitch()
+        #expect(toggle.accessibilityRole() == native.accessibilityRole())
+        #expect(toggle.accessibilitySubrole() == native.accessibilitySubrole())
+
+        toggle.integerValue = 1
+        let onValue = toggle.perform(#selector(NSAccessibilityProtocol.accessibilityValue))?.takeUnretainedValue()
+        #expect((onValue as? NSNumber)?.intValue == 1)
+
+        toggle.integerValue = 0
+        let offValue = toggle.perform(#selector(NSAccessibilityProtocol.accessibilityValue))?.takeUnretainedValue()
+        #expect((offValue as? NSNumber)?.intValue == 0)
+    }
+
+    @Test("Detail controller rapid tab switch leaves returned pane frontmost")
     func detailControllerRapidSwitchBringsReturnedPaneToFront() {
         let detail = SettingsDetailViewController()
         let paneA = NSView()
         let paneB = NSView()
         let paneC = NSView()
 
-        detail.showPane(paneA, title: "A", direction: 0)
-        detail.showPane(paneB, title: "B", direction: 1)
-        detail.showPane(paneC, title: "C", direction: 1)
-        detail.showPane(paneA, title: "A", direction: -1)
+        detail.showPane(paneA, title: "A")
+        detail.showPane(paneB, title: "B")
+        detail.showPane(paneC, title: "C")
+        detail.showPane(paneA, title: "A")
 
         #expect(paneA.superview != nil)
         #expect(paneA.superview?.subviews.last === paneA)
-        #expect(paneA.layer?.opacity == 1)
         #expect(paneB.superview == nil)
         #expect(paneC.superview == nil)
+    }
+
+    @Test("Settings stepper keeps text field and native NSStepper synchronized without duplicate emissions")
+    func settingsStepperSyncsTextAndNativeStepper() {
+        var emitted: [Int] = []
+        let field = SettingsStepperField(
+            minValue: 1,
+            maxValue: 15,
+            initialValue: 3,
+            fallbackValue: 3,
+            accessibilityLabel: "Delay"
+        )
+        field.onValueChanged = { emitted.append($0) }
+
+        #expect(field.value == 3)
+        #expect(field.stepper.integerValue == 3)
+        #expect(field.textField.accessibilityLabel() == "Delay")
+        #expect(field.stepper.accessibilityLabel() == "Delay")
+
+        // Unchanged blur emits nothing.
+        field.controlTextDidEndEditing(Notification(
+            name: NSControl.textDidEndEditingNotification,
+            object: field.textField
+        ))
+        #expect(emitted.isEmpty)
+
+        // Text -> stepper sync before stepping so live edits are not clobbered.
+        field.textField.stringValue = "10"
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.textField))
+        #expect(field.stepper.integerValue == 10)
+
+        field.stepper.integerValue = 11
+        sendControlAction(field.stepper)
+        #expect(field.value == 11)
+        #expect(field.textField.stringValue == "11")
+        #expect(emitted == [11])
+
+        // Return (action + endEditing) emits only once for a single change.
+        field.textField.stringValue = "99"
+        sendControlAction(field.textField)
+        field.controlTextDidEndEditing(Notification(
+            name: NSControl.textDidEndEditingNotification,
+            object: field.textField
+        ))
+        #expect(field.value == 15)
+        #expect(field.stepper.integerValue == 15)
+        #expect(emitted == [11, 15])
+
+        // Invalid text leaves stepper at last valid value and steps cleanly from it.
+        field.textField.stringValue = "abc"
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.textField))
+        #expect(field.stepper.integerValue == 15)
+        field.stepper.integerValue = 14
+        sendControlAction(field.stepper)
+        #expect(field.value == 14)
+        #expect(field.textField.stringValue == "14")
+        #expect(emitted == [11, 15, 14])
+
+        // Invalid text committed directly falls back cleanly.
+        field.textField.stringValue = "abc"
+        sendControlAction(field.textField)
+        #expect(field.value == 3)
+        #expect(field.stepper.integerValue == 3)
+        #expect(emitted == [11, 15, 14, 3])
+    }
+
+    @Test("SettingsAddAppButton keeps idempotent title spacing across appearance, enabled, and title updates")
+    func addAppButtonTitleSpacingIsIdempotent() {
+        let button = SettingsAddAppButton(title: "Add Application…", target: nil, action: nil)
+        #expect(button.attributedTitle.string == " Add Application…")
+
+        button.viewDidChangeEffectiveAppearance()
+        button.viewDidChangeEffectiveAppearance()
+        button.isEnabled = false
+        button.isEnabled = true
+        #expect(button.attributedTitle.string == " Add Application…")
+
+        button.title = "Add App"
+        button.viewDidChangeEffectiveAppearance()
+        #expect(button.attributedTitle.string == " Add App")
+        #expect(button.accessibilityLabel() == "Add App")
+    }
+
+    @Test("Sidebar cell switches icon and title to contrasting color on emphasized selection background")
+    func sidebarCellAdaptsColorsOnEmphasizedBackground() {
+        let cell = SettingsSidebarCellView(frame: NSRect(x: 0, y: 0, width: 180, height: 32))
+        cell.configure(tab: .general, selected: true)
+        #expect(cell.imageView?.contentTintColor == SettingsPalette.accent)
+        #expect(cell.textField?.textColor == SettingsPalette.label)
+
+        cell.backgroundStyle = .emphasized
+        #expect(cell.imageView?.contentTintColor == .alternateSelectedControlTextColor)
+        #expect(cell.textField?.textColor == .alternateSelectedControlTextColor)
+
+        cell.backgroundStyle = .normal
+        #expect(cell.imageView?.contentTintColor == SettingsPalette.accent)
+        #expect(cell.textField?.textColor == SettingsPalette.label)
+    }
+
+    @Test("ShortcutRecorderButton suppresses native focus ring while recording to prevent double rings")
+    func shortcutRecorderSuppressesNativeFocusRingWhileRecording() {
+        let recorder = ShortcutRecorderButton(shortcut: .defaultCapture)
+        recorder.frame = NSRect(x: 0, y: 0, width: 100, height: 26)
+        #expect(recorder.focusRingMaskBounds == recorder.bounds)
+
+        recorder.beginRecording()
+        #expect(recorder.isRecording)
+        #expect(recorder.focusRingMaskBounds == .zero)
+
+        recorder.cancelRecording()
+        #expect(!recorder.isRecording)
+        #expect(recorder.focusRingMaskBounds == recorder.bounds)
+    }
+
+    @Test("CodeCardDockView keeps an adaptive dark hairline border in Light Mode")
+    func codeCardDockBorderAdaptsToLightMode() throws {
+        let dock = CodeCardDockView(frame: NSRect(x: 0, y: 0, width: 640, height: 56))
+        dock.appearance = NSAppearance(named: .aqua)
+        dock.viewDidChangeEffectiveAppearance()
+
+        let cgColor = try #require(dock.layer?.borderColor)
+        let resolved = try #require(NSColor(cgColor: cgColor)?.usingColorSpace(.sRGB))
+        #expect(resolved.alphaComponent > 0.05)
+        #expect(resolved.redComponent < 0.5)
+        #expect(resolved.greenComponent < 0.5)
+        #expect(resolved.blueComponent < 0.5)
     }
 
     private func makeSettingsController(initialTab: SettingsTab) -> ShortcutSettingsWindowController {
@@ -221,8 +314,9 @@ struct SettingsVisualRegressionTests {
         ))
     }
 
-    private func hasNativeHostingView(in control: NSView) -> Bool {
-        control.subviews.contains { String(describing: type(of: $0)).contains("HostingView") }
+    private func sendControlAction(_ control: NSControl) {
+        guard let action = control.action else { return }
+        NSApp.sendAction(action, to: control.target, from: control)
     }
 
     private func findViews<T: NSView>(in view: NSView, ofType type: T.Type) -> [T] {
@@ -232,135 +326,5 @@ struct SettingsVisualRegressionTests {
             result += findViews(in: subview, ofType: type)
         }
         return result
-    }
-}
-
-extension SettingsVisualRegressionTests {
-    @Test("Settings switch keeps native accessibility value synchronized across non-state mutations")
-    func settingsSwitchKeepsNativeAccessibilityValueSynchronized() {
-        let toggle = SettingsSwitch()
-        let native = NSSwitch()
-        #expect(toggle.accessibilityRole() == native.accessibilityRole())
-        #expect(toggle.accessibilitySubrole() == native.accessibilitySubrole())
-
-        toggle.integerValue = 1
-        let onValue = toggle.perform(#selector(NSAccessibilityProtocol.accessibilityValue))?.takeUnretainedValue()
-        #expect((onValue as? NSNumber)?.intValue == 1)
-
-        toggle.integerValue = 0
-        let offValue = toggle.perform(#selector(NSAccessibilityProtocol.accessibilityValue))?.takeUnretainedValue()
-        #expect((offValue as? NSNumber)?.intValue == 0)
-    }
-
-    @Test("Sidebar controller does not retain its observed NSWindow across teardown")
-    func sidebarControllerDoesNotRetainObservedWindow() {
-        weak var weakWindow: NSWindow?
-        weak var weakSidebar: SettingsSidebarViewController?
-
-        autoreleasepool {
-            let sidebar = SettingsSidebarViewController()
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
-                styleMask: [.titled],
-                backing: .buffered,
-                defer: false
-            )
-            window.isReleasedWhenClosed = false
-            window.contentViewController = sidebar
-            sidebar.viewDidAppear()
-            weakWindow = window
-            weakSidebar = sidebar
-            window.close()
-        }
-
-        #expect(weakWindow == nil)
-        #expect(weakSidebar == nil)
-    }
-
-    @Test("Detail controller suppresses directional slide when direction is zero even on a visible window")
-    func detailControllerDoesNotSlideOnZeroDirection() {
-        let paneA = NSView()
-        let paneB = NSView()
-
-        #expect(!SettingsDetailViewController.shouldAnimateTransition(
-            from: paneA,
-            to: paneB,
-            direction: 0,
-            windowVisible: true,
-            reduceMotion: false
-        ))
-        #expect(SettingsDetailViewController.shouldAnimateTransition(
-            from: paneA,
-            to: paneB,
-            direction: 1,
-            windowVisible: true,
-            reduceMotion: false
-        ))
-        #expect(!SettingsDetailViewController.shouldAnimateTransition(
-            from: paneA,
-            to: paneA,
-            direction: 1,
-            windowVisible: true,
-            reduceMotion: false
-        ))
-        #expect(!SettingsDetailViewController.shouldAnimateTransition(
-            from: paneA,
-            to: paneB,
-            direction: 1,
-            windowVisible: true,
-            reduceMotion: true
-        ))
-
-        let detail = SettingsDetailViewController()
-        detail.showPane(paneA, title: "General", direction: 0)
-        detail.showPane(paneB, title: "General", direction: 0)
-        #expect(paneA.superview == nil)
-        #expect(paneB.superview != nil)
-        #expect(paneB.layer?.animation(forKey: "paneEnter") == nil)
-    }
-
-    @Test("Detail controller ignores stale exit completion tokens and clears outgoingPane on non-animated return")
-    func detailControllerIgnoresStaleExitCompletionToken() {
-        let detail = SettingsDetailViewController()
-        detail.transitionEnvironment = { (windowVisible: true, reduceMotion: false) }
-        let paneA = NSView()
-        let paneB = NSView()
-        let paneC = NSView()
-
-        // 1. A -> B (token 2) -> A (token 3) -> C (token 4): stale token 2 must not kill active token 4 exit on A.
-        detail.showPane(paneA, title: "A", direction: 0)
-        detail.showPane(paneB, title: "B", direction: 1)
-        detail.showPane(paneA, title: "A", direction: -1)
-        detail.showPane(paneC, title: "C", direction: 1)
-        #expect(paneA.superview != nil)
-        #expect(paneA.layer?.animation(forKey: "paneExit") != nil)
-
-        detail.completePaneExit(paneA, token: 2)
-        #expect(paneA.superview != nil)
-        #expect(paneA.layer?.animation(forKey: "paneExit") != nil)
-
-        detail.completePaneExit(paneA, token: 4)
-        #expect(paneA.superview == nil)
-        #expect(paneA.layer?.opacity == 1)
-
-        // 2. C -> B (animated, outgoing=C) -> C (direction 0, non-animated) -> A (animated): C must animate out.
-        detail.showPane(paneB, title: "B", direction: -1)
-        detail.showPane(paneC, title: "C", direction: 0)
-        detail.showPane(paneA, title: "A", direction: -1)
-        #expect(paneC.superview != nil)
-        #expect(paneC.layer?.animation(forKey: "paneExit") != nil)
-        #expect(paneA.superview != nil)
-        #expect(paneA.superview?.subviews.last === paneA)
-    }
-
-    @Test("Primary settings button applies native accent prominence")
-    func primarySettingsButtonAppliesAccentStyling() {
-        let primary = SettingsButton(title: "Save", style: .primary)
-        #expect(primary.usesNativeBezel)
-        if #available(macOS 26.0, *) {
-            #expect(primary.tintProminence == .primary)
-        } else {
-            #expect(primary.bezelColor == .controlAccentColor)
-        }
     }
 }

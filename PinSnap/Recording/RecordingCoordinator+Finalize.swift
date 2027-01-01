@@ -2,28 +2,6 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
-@MainActor
-final class PendingRecordingSavePanel {
-    let panel: NSSavePanel
-    let restoreActivation: () -> Void
-    var continuation: CheckedContinuation<URL?, Never>?
-    var isCompleted = false
-
-    init(panel: NSSavePanel, restoreActivation: @escaping () -> Void) {
-        self.panel = panel
-        self.restoreActivation = restoreActivation
-    }
-
-    func complete(_ url: URL?) {
-        guard !isCompleted, let continuation else { return }
-        isCompleted = true
-        self.continuation = nil
-        let restore = restoreActivation
-        restore()
-        continuation.resume(returning: url)
-    }
-}
-
 extension RecordingCoordinator {
     func handleStreamStopped(_ reason: RecordingInterruptionReason, generation: UInt64) {
         guard machine.isCurrent(generation), state == .preparing || state == .recording else { return }
@@ -225,44 +203,15 @@ extension RecordingCoordinator {
 
         let controller = activationController ?? (panelRunner == nil ? defaultActivationController : nil)
         let previousPolicy = controller?.activateForSavePanel()
-        let pending = PendingRecordingSavePanel(panel: panel) { [weak controller] in
+        let pending = AsyncModalPanelSession(panel: panel) { [weak controller] in
             controller?.restoreAfterSavePanel(previousPolicy: previousPolicy)
         }
         pendingPanel = pending
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                pending.continuation = continuation
-                if Task.isCancelled {
-                    completePanel(pending, selectedURL: nil)
-                    return
-                }
-                let completion: @MainActor (URL?) -> Void = { [weak self, weak pending] url in
-                    guard let self, let pending else { return }
-                    completePanel(pending, selectedURL: url)
-                }
-                if let panelRunner {
-                    panelRunner(panel, completion)
-                } else {
-                    panel.begin { [weak panel] response in
-                        Task { @MainActor in
-                            guard let panel else { completion(nil); return }
-                            completion(response == .OK ? panel.url : nil)
-                        }
-                    }
-                }
-            }
-        } onCancel: {
-            Task { @MainActor [weak self, weak pending] in
-                guard let self, let pending else { return }
-                completePanel(pending, selectedURL: nil)
+        return await pending.run(panelRunner: panelRunner) { [weak self, weak pending] in
+            if self?.pendingPanel === pending {
+                self?.pendingPanel = nil
             }
         }
-    }
-
-    func completePanel(_ pending: PendingRecordingSavePanel, selectedURL: URL?) {
-        guard pendingPanel === pending, !pending.isCompleted else { return }
-        pendingPanel = nil
-        pending.complete(selectedURL)
     }
 
     func startTimer() {

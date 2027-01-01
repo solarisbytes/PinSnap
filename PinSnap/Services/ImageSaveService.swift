@@ -46,31 +46,6 @@ final class PendingSaveRequest {
     }
 }
 
-/// Injectable activation policy controller for verifying NSSavePanel policy order without changing Dock behavior.
-@MainActor
-protocol SavePanelActivationControlling: AnyObject {
-    func activateForSavePanel() -> NSApplication.ActivationPolicy?
-    func restoreAfterSavePanel(previousPolicy: NSApplication.ActivationPolicy?)
-}
-
-@MainActor
-final class NSAppActivationPolicyController: SavePanelActivationControlling {
-    func activateForSavePanel() -> NSApplication.ActivationPolicy? {
-        let current = NSApp.activationPolicy()
-        let previousPolicy = current == .regular ? nil : current
-        if previousPolicy != nil {
-            NSApp.setActivationPolicy(.regular)
-        }
-        NSApp.activate()
-        return previousPolicy
-    }
-
-    func restoreAfterSavePanel(previousPolicy: NSApplication.ActivationPolicy?) {
-        guard let previousPolicy else { return }
-        NSApp.setActivationPolicy(previousPolicy)
-    }
-}
-
 /// Quick-save and multi-format export: NSSavePanel saves, silent saves to authorized directories, and auto-save.
 @MainActor
 final class ImageSaveService {

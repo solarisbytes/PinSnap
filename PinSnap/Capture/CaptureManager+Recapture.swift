@@ -22,10 +22,7 @@ extension CaptureManager {
             startCapture()
             return
         }
-        guard let screen = NSScreen.screens.first(where: { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                .uint32Value == region.displayID
-        }) else {
+        guard let screen = NSScreen.screens.first(where: { $0.displayID == region.displayID }) else {
             onStatusMessage?(L10n.tr("capture.recapture.screenDisconnected"))
             startCapture()
             return
@@ -251,10 +248,7 @@ extension CaptureManager {
         guard let initialCrop = RenderEngine.renderCrop(image: tileImage, pixelRect: pixelRect) else {
             return nil
         }
-        let matchingScreen = NSScreen.screens.first(where: { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                .uint32Value == resolvedDisplayID
-        })
+        let matchingScreen = NSScreen.screens.first(where: { $0.displayID == resolvedDisplayID })
         let visibleFrame = matchingScreen?.visibleFrame ?? tileFrame
         let screenScale = tileFrame.width > 0
             ? CGFloat(tileImage.width) / tileFrame.width

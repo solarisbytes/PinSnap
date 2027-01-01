@@ -7,7 +7,8 @@ final class SettingsCapturePinTabView: NSView, NSTextFieldDelegate {
         maxValue: 15,
         initialValue: 3,
         fallbackValue: 3,
-        accessibilityIdentifier: "settings.delayedCaptureSeconds"
+        accessibilityIdentifier: "settings.delayedCaptureSeconds",
+        accessibilityLabel: L10n.tr("settings.capturePin.delayedSeconds")
     )
     private let hdrCaptureSwitch = SettingsFormSupport.makeSwitch()
     private let magnifierSwitch = SettingsFormSupport.makeSwitch()

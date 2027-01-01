@@ -2,7 +2,7 @@ import Foundation
 @testable import PinSnap
 import Testing
 
-struct RoundTwoMCPLifecycleTests {
+struct MCPLifecycleTests {
     private func makeController(
         factory: FakeListenerFactory,
         registry: MCPSessionRegistry = MCPSessionRegistry(),
@@ -17,7 +17,7 @@ struct RoundTwoMCPLifecycleTests {
         )
     }
 
-    @Test("CR2-09 current listener .failed stops listener, cancels open connections, and allows clean stop")
+    @Test("Current listener .failed stops listener, cancels open connections, and allows clean stop")
     func currentListenerFailureTearsDownHandles() async throws {
         let factory = FakeListenerFactory()
         let registry = MCPSessionRegistry()
@@ -46,7 +46,7 @@ struct RoundTwoMCPLifecycleTests {
         #expect(await controller.currentState() == .stopped)
     }
 
-    @Test("CR2-10 stale old-listener failed and ready events cannot tear down or repoint new listener")
+    @Test("Stale old-listener failed and ready events cannot tear down or repoint new listener")
     func staleListenerEventsIgnoredAfterRebind() async throws {
         let factory = FakeListenerFactory()
         let registry = MCPSessionRegistry()
@@ -88,15 +88,15 @@ struct RoundTwoMCPLifecycleTests {
 }
 
 @MainActor
-struct RoundTwoMCPStatusAndCopyTests {
-    @Test("CR2-11 overlapping status refreshes apply only newest snapshot and map retry visibility flags")
+struct MCPStatusAndCopyTests {
+    @Test("Overlapping status refreshes apply only newest snapshot and map retry visibility flags")
     func statusRefreshSequenceGuardDropsStaleFetch() async {
         let appDelegate = AppDelegate()
         let starting = MCPControllerStatusSnapshot(state: .starting, configuredPort: 5001)
         let running = MCPControllerStatusSnapshot(state: .running(port: 5001), configuredPort: 5001)
-        let firstEntered = R1Signal()
-        let releaseFirst = R1Signal()
-        let applied = R1LockBox<[MCPControllerStatusSnapshot]>([])
+        let firstEntered = AsyncTestLatch()
+        let releaseFirst = AsyncTestLatch()
+        let applied = TestLockBox<[MCPControllerStatusSnapshot]>([])
 
         let staleTask = appDelegate.runMCPStatusRefresh(
             fetch: {
@@ -128,7 +128,7 @@ struct RoundTwoMCPStatusAndCopyTests {
         #expect(failedIsError, "Retry button is visible when isError is true")
     }
 
-    @Test("CR2-11 statusSnapshot returns state and configuredPort from one actor turn")
+    @Test("statusSnapshot returns state and configuredPort from one actor turn")
     func atomicStatusSnapshotMatchesState() async {
         let factory = FakeListenerFactory()
         let controller = MCPServerController(
@@ -146,7 +146,7 @@ struct RoundTwoMCPStatusAndCopyTests {
         await controller.stop()
     }
 
-    @Test("CR2-12 copy-config confirmation distinguishes running, stopped, and copy failure in both locales")
+    @Test("Copy-config confirmation distinguishes running, stopped, and copy failure in both locales")
     func configCopyConfirmationMessagesAndLocalization() {
         #expect(
             AppDelegate.mcpConfigCopyConfirmation(copySucceeded: true, serverRunning: true)

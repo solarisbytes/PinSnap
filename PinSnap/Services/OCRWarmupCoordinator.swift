@@ -9,10 +9,7 @@ import OSLog
 final class OCRWarmupCoordinator {
     static let warmedSignatureDefaultsKey = "ocr.warmedSignature"
 
-    private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "OCR"
-    )
+    private let logger = Logger.pinSnap(category: "OCR")
     private let ocrService: OCRRecognizing
     private let defaults: UserDefaults
     private let signatureProvider: () -> String

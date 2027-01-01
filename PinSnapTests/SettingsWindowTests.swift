@@ -254,19 +254,8 @@ struct SettingsWindowTests {
         #expect(controller.mcpTabView.isDescendant(of: contentView))
     }
 
-    @Test("StepperPresetField omits empty leading label and MCP status colors follow state")
-    func stepperEmptyLabelAndMCPStatusColors() throws {
-        let emptyLabelField = StepperPresetField(
-            labelText: "",
-            minValue: 1,
-            maxValue: 15,
-            initialValue: 3,
-            presets: [3, 5],
-            fallbackValue: 3
-        )
-        let row = try #require(emptyLabelField.subviews.first as? NSStackView)
-        #expect(row.arrangedSubviews.first === emptyLabelField.textField)
-
+    @Test("MCP status dot colors track running, stopped, and starting states")
+    func mcpStatusDotColorsFollowState() {
         let tab = SettingsMCPView()
         tab.mcpServerEnabled = true
         tab.updateMCPStatus(

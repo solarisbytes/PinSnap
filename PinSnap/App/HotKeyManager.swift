@@ -11,10 +11,7 @@ final class HotKeyManager {
     private static var nextToken: UInt = 1
     private static var registry: [UInt: WeakBox] = [:]
 
-    private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "HotKey"
-    )
+    private let logger = Logger.pinSnap(category: "HotKey")
     private let token: UInt
 
     private static let temporaryEscapeID: UInt32 = 10000

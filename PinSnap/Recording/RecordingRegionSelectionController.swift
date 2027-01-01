@@ -141,8 +141,7 @@ final class RecordingRegionSelectionController {
         guard !screens.isEmpty else { return [] }
         let primaryMaxY = screens.first?.frame.maxY ?? screens[0].frame.maxY
         return screens.compactMap { screen in
-            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            else { return nil }
+            guard let displayID = screen.displayID else { return nil }
             let candidates = windowSnappingEnabled
                 ? WindowSnappingService.currentScreenCandidates(
                     screenFrame: screen.frame,
@@ -150,7 +149,7 @@ final class RecordingRegionSelectionController {
                 )
                 : []
             return RecordingSelectionScreen(
-                displayID: number.uint32Value,
+                displayID: displayID,
                 frame: screen.frame,
                 visibleFrame: screen.visibleFrame,
                 scale: screen.backingScaleFactor,

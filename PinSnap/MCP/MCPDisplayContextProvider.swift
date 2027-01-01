@@ -18,11 +18,11 @@ struct SystemScreenSnapshotProvider: ScreenSnapshotProviding {
         let screens = NSScreen.screens
         var snapshots: [CaptureScreenSnapshot] = []
         for screen in screens {
-            if let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
+            if let displayID = screen.displayID {
                 snapshots.append(CaptureScreenSnapshot(
                     frame: screen.frame,
                     scale: screen.backingScaleFactor,
-                    displayID: number.uint32Value
+                    displayID: displayID
                 ))
             }
         }
@@ -41,7 +41,7 @@ protocol ScreenSessionStateProviding: Sendable {
     var isSessionActive: Bool { get }
 }
 
-/// Tracks session active/resign and screen lock state; physical lock key behavior is M0-unverified.
+/// Tracks session active/resign and screen lock state via Workspace notifications and CGSession.
 @MainActor
 final class MCPSessionStateMonitor: ScreenSessionStateProviding {
     private(set) var sessionActiveFlag = true

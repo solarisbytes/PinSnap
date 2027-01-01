@@ -8,13 +8,7 @@ enum RecordingFileLifecycle {
         _ directoryURL: URL,
         fileManager: FileManager = .default
     ) throws -> URL {
-        try fileManager.createDirectory(
-            at: directoryURL,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directoryURL.path)
-        return directoryURL
+        try StagingFileSupport.makeStagingDirectory(directoryURL, fileManager: fileManager)
     }
 
     /// Removes ONLY regular, non-symlink files ending in `.partial.mp4` directly inside `directoryURL`.
@@ -24,26 +18,11 @@ enum RecordingFileLifecycle {
         in directoryURL: URL,
         fileManager: FileManager = .default
     ) -> Int {
-        guard let urls = try? fileManager.contentsOfDirectory(
-            at: directoryURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: [.skipsSubdirectoryDescendants]
-        ) else { return 0 }
-
-        let ownedParent = directoryURL.standardizedFileURL.path
-        var removed = 0
-        for url in urls {
-            guard url.lastPathComponent.hasSuffix(partialExtensionSuffix),
-                  url.deletingLastPathComponent().standardizedFileURL.path == ownedParent,
-                  let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-                  values.isSymbolicLink != true,
-                  values.isRegularFile == true
-            else { continue }
-            if (try? fileManager.removeItem(at: url)) != nil {
-                removed += 1
-            }
-        }
-        return removed
+        StagingFileSupport.cleanOrphanFiles(
+            in: directoryURL,
+            suffix: partialExtensionSuffix,
+            fileManager: fileManager
+        )
     }
 
     /// Collision-free `.mp4` URL in the target directory: `base.mp4`, then `base-1.mp4`, `base-2.mp4`, ...

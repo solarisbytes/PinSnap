@@ -2,18 +2,17 @@ import AppKit
 
 // MARK: - Numeric stepper
 
+/// Native `NSTextField` + `NSStepper` composite for bounded integer preferences.
 @MainActor
 final class SettingsStepperField: NSView, NSTextFieldDelegate {
     let textField = NSTextField(string: "")
-    private let incrementButton: SettingsChevronButton
-    private let decrementButton: SettingsChevronButton
-    private let verticalDivider = NSView()
-    private let horizontalDivider = NSView()
+    let stepper = NSStepper()
 
     private let minValue: Int
     private let maxValue: Int
     private let fallbackValue: Int
-    private var isEditing = false
+    private var lastCommittedValue: Int
+    private var isStepping = false
     var onValueChanged: ((Int) -> Void)?
 
     init(
@@ -21,25 +20,20 @@ final class SettingsStepperField: NSView, NSTextFieldDelegate {
         maxValue: Int,
         initialValue: Int,
         fallbackValue: Int,
-        accessibilityIdentifier: String? = nil
+        accessibilityIdentifier: String? = nil,
+        accessibilityLabel: String? = nil
     ) {
         self.minValue = minValue
         self.maxValue = maxValue
         self.fallbackValue = fallbackValue
-        incrementButton = SettingsChevronButton(direction: .up)
-        decrementButton = SettingsChevronButton(direction: .down)
+        lastCommittedValue = min(max(initialValue, minValue), maxValue)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.borderWidth = 0.5
-        layer?.masksToBounds = true
         if let accessibilityIdentifier {
             textField.setAccessibilityIdentifier(accessibilityIdentifier)
         }
-        buildUI()
+        buildUI(accessibilityLabel: accessibilityLabel)
         applyValue(initialValue)
-        updateAppearance()
     }
 
     @available(*, unavailable)
@@ -52,25 +46,16 @@ final class SettingsStepperField: NSView, NSTextFieldDelegate {
         set { applyValue(newValue) }
     }
 
-    private func buildUI() {
-        configureSubviews()
-        addSubview(textField)
-        addSubview(verticalDivider)
-        addSubview(incrementButton)
-        addSubview(horizontalDivider)
-        addSubview(decrementButton)
-        activateConstraints()
-    }
-
-    private func configureSubviews() {
+    private func buildUI(accessibilityLabel: String?) {
         textField.translatesAutoresizingMaskIntoConstraints = false
-        textField.cell = SettingsTextFieldCell.make(horizontalInset: 2)
         textField.isEditable = true
         textField.isSelectable = true
-        textField.isBordered = false
-        textField.isBezeled = false
-        textField.drawsBackground = false
-        textField.focusRingType = .none
+        textField.isBordered = true
+        textField.isBezeled = true
+        textField.bezelStyle = .roundedBezel
+        textField.usesSingleLineMode = true
+        textField.cell?.isScrollable = true
+        textField.focusRingType = .default
         textField.alignment = .center
         textField.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         textField.textColor = SettingsPalette.label
@@ -78,180 +63,83 @@ final class SettingsStepperField: NSView, NSTextFieldDelegate {
         textField.target = self
         textField.action = #selector(textCommitted)
 
-        for button in [incrementButton, decrementButton] {
-            button.translatesAutoresizingMaskIntoConstraints = false
+        stepper.translatesAutoresizingMaskIntoConstraints = false
+        stepper.controlSize = .small
+        stepper.minValue = Double(minValue)
+        stepper.maxValue = Double(maxValue)
+        stepper.increment = 1
+        stepper.valueWraps = false
+        stepper.target = self
+        stepper.action = #selector(stepperChanged)
+        if let accessibilityLabel {
+            textField.setAccessibilityLabel(accessibilityLabel)
+            stepper.setAccessibilityLabel(accessibilityLabel)
         }
-        incrementButton.target = self
-        incrementButton.action = #selector(incrementClicked)
-        decrementButton.target = self
-        decrementButton.action = #selector(decrementClicked)
-        incrementButton.setAccessibilityLabel(L10n.tr("settings.capturePin.delayIncrement"))
-        decrementButton.setAccessibilityLabel(L10n.tr("settings.capturePin.delayDecrement"))
 
-        for divider in [verticalDivider, horizontalDivider] {
-            divider.translatesAutoresizingMaskIntoConstraints = false
-            divider.wantsLayer = true
-        }
-    }
-
-    private func activateConstraints() {
+        addSubview(textField)
+        addSubview(stepper)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 53),
             heightAnchor.constraint(equalToConstant: 26),
-
             textField.leadingAnchor.constraint(equalTo: leadingAnchor),
-            textField.topAnchor.constraint(equalTo: topAnchor),
-            textField.bottomAnchor.constraint(equalTo: bottomAnchor),
-            textField.widthAnchor.constraint(equalToConstant: 34),
+            textField.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textField.widthAnchor.constraint(equalToConstant: 42),
+            textField.heightAnchor.constraint(equalToConstant: 24),
 
-            verticalDivider.leadingAnchor.constraint(equalTo: textField.trailingAnchor),
-            verticalDivider.topAnchor.constraint(equalTo: topAnchor),
-            verticalDivider.bottomAnchor.constraint(equalTo: bottomAnchor),
-            verticalDivider.widthAnchor.constraint(equalToConstant: 0.5),
-
-            incrementButton.leadingAnchor.constraint(equalTo: verticalDivider.trailingAnchor),
-            incrementButton.trailingAnchor.constraint(equalTo: trailingAnchor),
-            incrementButton.topAnchor.constraint(equalTo: topAnchor),
-            incrementButton.heightAnchor.constraint(equalToConstant: 12.75),
-
-            horizontalDivider.leadingAnchor.constraint(equalTo: verticalDivider.trailingAnchor),
-            horizontalDivider.trailingAnchor.constraint(equalTo: trailingAnchor),
-            horizontalDivider.topAnchor.constraint(equalTo: incrementButton.bottomAnchor),
-            horizontalDivider.heightAnchor.constraint(equalToConstant: 0.5),
-
-            decrementButton.leadingAnchor.constraint(equalTo: verticalDivider.trailingAnchor),
-            decrementButton.trailingAnchor.constraint(equalTo: trailingAnchor),
-            decrementButton.topAnchor.constraint(equalTo: horizontalDivider.bottomAnchor),
-            decrementButton.bottomAnchor.constraint(equalTo: bottomAnchor)
+            stepper.leadingAnchor.constraint(equalTo: textField.trailingAnchor, constant: 4),
+            stepper.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stepper.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateAppearance()
-    }
-
-    private func updateAppearance() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let bg = SettingsPalette.resolved(SettingsPalette.fieldBackground, appearance: effectiveAppearance)
-            let border = SettingsPalette.resolved(
-                isEditing ? SettingsPalette.accent : SettingsPalette.controlBorder,
-                appearance: effectiveAppearance
-            )
-            let divider = SettingsPalette.resolved(SettingsPalette.controlBorder, appearance: effectiveAppearance)
-            layer?.backgroundColor = bg.cgColor
-            layer?.borderColor = border.cgColor
-            layer?.borderWidth = isEditing ? 1 : 0.5
-            verticalDivider.layer?.backgroundColor = divider.cgColor
-            horizontalDivider.layer?.backgroundColor = divider.cgColor
-        }
+    private func clamped(_ rawValue: Int) -> Int {
+        min(max(rawValue, minValue), maxValue)
     }
 
     private func normalize(_ text: String) -> Int {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parsed = Int(trimmed) ?? fallbackValue
-        return min(max(parsed, minValue), maxValue)
+        return clamped(Int(trimmed) ?? fallbackValue)
     }
 
     private func applyValue(_ newValue: Int) {
-        let clamped = min(max(newValue, minValue), maxValue)
-        textField.stringValue = "\(clamped)"
+        let bounded = clamped(newValue)
+        lastCommittedValue = bounded
+        textField.stringValue = "\(bounded)"
+        stepper.integerValue = bounded
+    }
+
+    private func commitIfChanged(_ newValue: Int) {
+        let previous = lastCommittedValue
+        applyValue(newValue)
+        if lastCommittedValue != previous {
+            onValueChanged?(lastCommittedValue)
+        }
     }
 
     @objc
     private func textCommitted() {
-        let normalized = normalize(textField.stringValue)
-        applyValue(normalized)
-        onValueChanged?(normalized)
+        commitIfChanged(normalize(textField.stringValue))
     }
 
     @objc
-    private func incrementClicked() {
-        let next = min(max(value + 1, minValue), maxValue)
-        applyValue(next)
-        onValueChanged?(next)
+    private func stepperChanged() {
+        let next = clamped(stepper.integerValue)
+        if textField.currentEditor() != nil {
+            isStepping = true
+            window?.makeFirstResponder(nil)
+            isStepping = false
+        }
+        commitIfChanged(next)
     }
 
-    @objc
-    private func decrementClicked() {
-        let next = max(min(value - 1, maxValue), minValue)
-        applyValue(next)
-        onValueChanged?(next)
-    }
-
-    func controlTextDidBeginEditing(_: Notification) {
-        isEditing = true
-        updateAppearance()
+    func controlTextDidChange(_: Notification) {
+        let trimmed = textField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let parsed = Int(trimmed) {
+            stepper.integerValue = clamped(parsed)
+        }
     }
 
     func controlTextDidEndEditing(_: Notification) {
-        isEditing = false
-        updateAppearance()
+        guard !isStepping else { return }
         textCommitted()
-    }
-}
-
-@MainActor
-final class SettingsChevronButton: NSButton {
-    override var wantsUpdateLayer: Bool { false }
-
-    enum Direction {
-        case up
-        case down
-    }
-
-    private let direction: Direction
-
-    init(direction: Direction) {
-        self.direction = direction
-        super.init(frame: .zero)
-        isBordered = false
-        setButtonType(.momentaryChange)
-        focusRingType = .none
-        imagePosition = .noImage
-    }
-
-    override var acceptsFirstResponder: Bool { false }
-
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) {
-        nil
-    }
-
-    override var isHighlighted: Bool {
-        didSet { needsDisplay = true }
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    override func draw(_: NSRect) {
-        if isHighlighted {
-            let hover = SettingsPalette.resolved(SettingsPalette.hover, appearance: effectiveAppearance)
-            hover.setFill()
-            NSBezierPath(rect: bounds).fill()
-        }
-        let color = SettingsPalette.resolved(SettingsPalette.secondary, appearance: effectiveAppearance)
-        let path = NSBezierPath()
-        let center = NSPoint(x: bounds.midX, y: bounds.midY)
-        let halfWidth: CGFloat = 3.5
-        let halfHeight: CGFloat = 3
-        switch direction {
-        case .up:
-            path.move(to: NSPoint(x: center.x - halfWidth, y: center.y + halfHeight - 1))
-            path.line(to: NSPoint(x: center.x, y: center.y - halfHeight + 1))
-            path.line(to: NSPoint(x: center.x + halfWidth, y: center.y + halfHeight - 1))
-        case .down:
-            path.move(to: NSPoint(x: center.x - halfWidth, y: center.y - halfHeight + 1))
-            path.line(to: NSPoint(x: center.x, y: center.y + halfHeight - 1))
-            path.line(to: NSPoint(x: center.x + halfWidth, y: center.y - halfHeight + 1))
-        }
-        path.lineWidth = 1.5
-        path.lineCapStyle = .round
-        path.lineJoinStyle = .round
-        color.setStroke()
-        path.stroke()
     }
 }

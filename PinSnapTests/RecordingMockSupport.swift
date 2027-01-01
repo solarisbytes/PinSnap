@@ -3,17 +3,6 @@ import CoreVideo
 import Foundation
 @testable import PinSnap
 
-final class R1RecBox<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-
-    init(_ value: Value) { stored = value }
-
-    func get() -> Value { lock.withLock { stored } }
-
-    func update<R>(_ body: (inout Value) -> R) -> R { lock.withLock { body(&stored) } }
-}
-
 final class GatedFirstAppendBackend: VideoWriterBackend, @unchecked Sendable {
     private let lock = NSLock()
     private let appendStarted = DispatchSemaphore(value: 0)

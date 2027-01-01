@@ -15,29 +15,11 @@ final class GIFExportCoordinator {
         case chooseVideo
     }
 
-    @MainActor
-    private final class PendingPanel {
-        let panel: NSSavePanel
-        var continuation: CheckedContinuation<URL?, Never>?
-        var isCompleted = false
-
-        init(panel: NSSavePanel) {
-            self.panel = panel
-        }
-
-        func complete(_ url: URL?) {
-            guard !isCompleted, let continuation else { return }
-            isCompleted = true
-            self.continuation = nil
-            continuation.resume(returning: url)
-        }
-    }
-
     private let defaultActivationController = NSAppActivationPolicyController()
     private let stagingDirectoryURL: URL
     private let progressWindowFactory: @MainActor () -> GIFExportProgressPresenting
     private var task: Task<Void, Never>?
-    private var pendingPanel: PendingPanel?
+    private var pendingPanel: AsyncModalPanelSession<NSSavePanel>?
     private var progressWindow: GIFExportProgressPresenting?
     private var previousActivationPolicy: NSApplication.ActivationPolicy?
     private var presentationActive = false
@@ -281,33 +263,11 @@ final class GIFExportCoordinator {
 
     private func present(panel: NSSavePanel) async -> URL? {
         guard pendingPanel == nil, !Task.isCancelled else { return nil }
-        let pending = PendingPanel(panel: panel)
+        let pending = AsyncModalPanelSession(panel: panel)
         pendingPanel = pending
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                pending.continuation = continuation
-                if Task.isCancelled {
-                    completePanel(pending, url: nil)
-                    return
-                }
-                let completion: @MainActor (URL?) -> Void = { [weak self, weak pending] url in
-                    guard let self, let pending else { return }
-                    completePanel(pending, url: url)
-                }
-                if let panelRunner {
-                    panelRunner(panel, completion)
-                } else {
-                    panel.begin { [weak panel] response in
-                        Task { @MainActor in
-                            guard let panel else { completion(nil); return }
-                            completion(response == .OK ? panel.url : nil)
-                        }
-                    }
-                }
-            }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                self?.cancelPendingPanel()
+        return await pending.run(panelRunner: panelRunner) { [weak self, weak pending] in
+            if self?.pendingPanel === pending {
+                self?.pendingPanel = nil
             }
         }
     }
@@ -315,13 +275,6 @@ final class GIFExportCoordinator {
     private func cancelPendingPanel() {
         guard let pending = pendingPanel else { return }
         pendingPanel = nil
-        pending.complete(nil)
-        pending.panel.close()
-    }
-
-    private func completePanel(_ pending: PendingPanel, url: URL?) {
-        guard pendingPanel === pending, !pending.isCompleted else { return }
-        pendingPanel = nil
-        pending.complete(url)
+        pending.complete(nil, closePanel: true)
     }
 }

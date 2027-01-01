@@ -119,7 +119,7 @@ func withBGRAFrameView(
     let height = image.height
     let bytesPerRow = width * 4
     var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
-    let space = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    let space = image.colorSpace ?? CGColorSpace.pinSnapSRGB
     let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
     guard let context = CGContext(
         data: &pixels,

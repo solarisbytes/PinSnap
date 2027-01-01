@@ -144,7 +144,7 @@ struct GIFExportConfigurationTests {
         try Data("new-gif".utf8).write(to: stagingURL)
         try Data("old-gif".utf8).write(to: targetURL)
 
-        let writtenToSelectedURL = R1RecBox(false)
+        let writtenToSelectedURL = TestLockBox(false)
         let operations = GIFExportFileLifecycle.CommitOperations(
             atomicDataWrite: { data, url in
                 #expect(url == targetURL)

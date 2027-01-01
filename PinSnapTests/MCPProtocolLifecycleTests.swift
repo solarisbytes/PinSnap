@@ -4,39 +4,16 @@ import os
 @testable import PinSnap
 import Testing
 
-private actor R1MCPAsyncLatch {
-    private var signaled = false
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        if signaled { return }
-        await withCheckedContinuation { continuation in
-            if signaled {
-                continuation.resume()
-            } else {
-                continuations.append(continuation)
-            }
-        }
-    }
-
-    func signal() {
-        signaled = true
-        let pending = continuations
-        continuations.removeAll()
-        pending.forEach { $0.resume() }
-    }
-}
-
-private final class R1GatedListener: MCPSocketListener, @unchecked Sendable {
+private final class GatedMCPSocketListener: MCPSocketListener, @unchecked Sendable {
     private let lock = NSLock()
-    private let teardownGate: R1MCPAsyncLatch?
-    private let teardownEntered = R1MCPAsyncLatch()
+    private let teardownGate: AsyncTestLatch?
+    private let teardownEntered = AsyncTestLatch()
     private var onConnection: (@Sendable (any MCPSocketConnection) -> Void)?
     private(set) var startCount = 0
     private(set) var stopCount = 0
     let port: Int
 
-    init(port: Int, teardownGate: R1MCPAsyncLatch? = nil) {
+    init(port: Int, teardownGate: AsyncTestLatch? = nil) {
         self.port = port
         self.teardownGate = teardownGate
     }
@@ -79,7 +56,7 @@ private final class R1SessionActivityBox: ScreenSessionStateProviding {
     func set(_ value: Bool) { lock.withLock { active = value } }
 }
 
-struct RoundOneMCPRegressionTests {
+struct MCPProtocolLifecycleTests {
     private func makeSessionProcessor() -> (MCPRequestProcessor, String) {
         let box = MCPTokenBox()
         box.update(testMCPToken)
@@ -91,7 +68,7 @@ struct RoundOneMCPRegressionTests {
         return (processor, "")
     }
 
-    @Test("R1-13 DELETE with mismatched or duplicate MCP-Protocol-Version returns 400 and preserves session")
+    @Test("DELETE with mismatched or duplicate MCP-Protocol-Version returns 400 and preserves session")
     func deleteValidatesProtocolVersionBeforeTerminating() async throws {
         let (processor, _) = makeSessionProcessor()
         let initResult = try #require(await sendThroughParser(
@@ -148,7 +125,7 @@ struct RoundOneMCPRegressionTests {
         return response?.status ?? 0
     }
 
-    @Test("R1-16 HEAD /mcp 405 serialized response contains status/headers only and zero body bytes")
+    @Test("HEAD /mcp 405 serialized response contains status/headers only and zero body bytes")
     func head405SerializedHasEmptyBody() async throws {
         let (processor, _) = makeSessionProcessor()
         var parser = MCPHTTPParser()
@@ -169,8 +146,8 @@ struct RoundOneMCPRegressionTests {
     }
 
     private func makeController(
-        factoryStorage: OSAllocatedUnfairLock<[R1GatedListener]>,
-        teardownGateForPort: @escaping @Sendable (Int) -> R1MCPAsyncLatch? = { _ in nil }
+        factoryStorage: OSAllocatedUnfairLock<[GatedMCPSocketListener]>,
+        teardownGateForPort: @escaping @Sendable (Int) -> AsyncTestLatch? = { _ in nil }
     ) -> MCPServerController {
         MCPServerController(
             tokenStore: FakeTokenStore(initialToken: testMCPToken),
@@ -178,17 +155,17 @@ struct RoundOneMCPRegressionTests {
             sessionRegistry: MCPSessionRegistry(),
             toolExecutor: FakeMCPToolExecutor(),
             makeListener: { port in
-                let listener = R1GatedListener(port: port, teardownGate: teardownGateForPort(port))
+                let listener = GatedMCPSocketListener(port: port, teardownGate: teardownGateForPort(port))
                 factoryStorage.withLock { $0.append(listener) }
                 return listener
             }
         )
     }
 
-    @Test("R1-14 superseded port-change stop tail cannot restart stale port or overwrite newer disable intent")
+    @Test("Superseded port-change stop tail cannot restart stale port or overwrite newer disable intent")
     func portChangeSupersededByDisableConvergesToDisabled() async throws {
-        let storage = OSAllocatedUnfairLock<[R1GatedListener]>(initialState: [])
-        let gate = R1MCPAsyncLatch()
+        let storage = OSAllocatedUnfairLock<[GatedMCPSocketListener]>(initialState: [])
+        let gate = AsyncTestLatch()
         let controller = makeController(
             factoryStorage: storage,
             teardownGateForPort: { port in port == 5000 ? gate : nil }
@@ -217,10 +194,10 @@ struct RoundOneMCPRegressionTests {
         #expect(storage.withLock { $0.map(\.port) } == [5000])
     }
 
-    @Test("R1-14 superseded stop tail cannot clear newer start token or prevent running on new port")
+    @Test("Superseded stop tail cannot clear newer start token or prevent running on new port")
     func stopSupersededByNewStartKeepsTokenAndBindsNewPort() async throws {
-        let gated = R1MCPAsyncLatch()
-        let storage = OSAllocatedUnfairLock<[R1GatedListener]>(initialState: [])
+        let gated = AsyncTestLatch()
+        let storage = OSAllocatedUnfairLock<[GatedMCPSocketListener]>(initialState: [])
         let controller = makeController(
             factoryStorage: storage,
             teardownGateForPort: { port in port == 5000 ? gated : nil }
@@ -255,9 +232,9 @@ struct RoundOneMCPRegressionTests {
     }
 
     @MainActor
-    @Test("R1-14 AppDelegate MainActor chained Saves preserve submission order into controller")
+    @Test("AppDelegate MainActor chained Saves preserve submission order into controller")
     func mainActorPreferenceTaskChainingPreservesOrder() async {
-        let storage = OSAllocatedUnfairLock<[R1GatedListener]>(initialState: [])
+        let storage = OSAllocatedUnfairLock<[GatedMCPSocketListener]>(initialState: [])
         let controller = makeController(factoryStorage: storage)
         let appDelegate = AppDelegate()
         appDelegate.mcpServerController = controller
@@ -271,7 +248,7 @@ struct RoundOneMCPRegressionTests {
     }
 
     @MainActor
-    @Test("R1-15 capture discards image with screen_locked_or_inactive when session locks mid-capture")
+    @Test("Capture discards image with screen_locked_or_inactive when session locks mid-capture")
     func captureDiscardsImageWhenSessionLocks() async throws {
         let activity = R1SessionActivityBox(true)
         let capturer = FakeScreenCapturer(defaultImage: makeTestImage(width: 32, height: 24))
@@ -292,7 +269,7 @@ struct RoundOneMCPRegressionTests {
     }
 
     @MainActor
-    @Test("R1-15 OCR discards text with screen_locked_or_inactive when session locks during OCR")
+    @Test("OCR discards text with screen_locked_or_inactive when session locks during OCR")
     func ocrDiscardsTextWhenSessionLocks() async throws {
         let activity = R1SessionActivityBox(true)
         let ocr = FakeOCRRecognizer()

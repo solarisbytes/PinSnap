@@ -4,10 +4,7 @@ import OSLog
 
 @MainActor
 final class ScrollCaptureCoordinator {
-    let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "ScrollCapture"
-    )
+    let logger = Logger.pinSnap(category: "ScrollCapture")
     let screenCaptureService: ScreenCapturing
     let pasteboardService: PasteboardService
     let pinManager: PinManager
@@ -141,7 +138,7 @@ final class ScrollCaptureCoordinator {
             height: thumbHeight,
             bitsPerComponent: 8,
             bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            space: CGColorSpace.pinSnapSRGB,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         ) else { return nil }
         context.interpolationQuality = .low

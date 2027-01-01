@@ -71,7 +71,7 @@ struct PinGeometryTests {
     }
 
     @Test(
-        "M9 & L2: Extreme-aspect pins stay >=1pt; shrinking below minScale never zooms in, enlarging stays continuous"
+        "Extreme-aspect pins stay >=1pt; shrinking below minScale never zooms in, enlarging stays continuous"
     )
     func extremeAspectRatioAndSubMinScaleZoom() {
         let visible = CGRect(x: 0, y: 0, width: 1000, height: 800)

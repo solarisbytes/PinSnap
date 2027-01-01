@@ -7,12 +7,12 @@ import Testing
 import UniformTypeIdentifiers
 
 @MainActor
-struct RoundOneHDRRegressionTests {
-    @Test("R1-01 inline Copy HEIC is cropped to non-zero-offset selection and not full screen")
+struct HDRClipboardRaceTests {
+    @Test("Inline Copy HEIC is cropped to non-zero-offset selection and not full screen")
     func inlineHEICIsCroppedAndCarriesGainMap() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         let session = try #require(fixture.manager.activeSession)
 
         // Right half of fixture is dark red (~0.2), left half is HDR bright (~4.0).
@@ -21,9 +21,9 @@ struct RoundOneHDRRegressionTests {
         await fixture.manager.inlineCopyTask?.value
 
         let heicData = try #require(fixture.board.data(forType: NSPasteboard.PasteboardType(UTType.heic.identifier)))
-        let heicImage = try decodeR1HEIC(heicData)
+        let heicImage = try decodeHEICImage(heicData)
         #expect(heicImage.width == 40 && heicImage.height == 30)
-        let rightMean = try meanR1Red(heicImage)
+        let rightMean = try meanRedChannel(heicImage)
         #expect(rightMean < 100)
         #expect(HDRTestFixtures.hasISOAuxiliaryData(in: heicData))
         let pngData = try #require(fixture.board.data(forType: .png))
@@ -39,23 +39,23 @@ struct RoundOneHDRRegressionTests {
         #expect(fixture.manager.exportSelection(from: session, reason: .copy) == nil)
         await fixture.manager.inlineCopyTask?.value
         let leftData = try #require(fixture.board.data(forType: NSPasteboard.PasteboardType(UTType.heic.identifier)))
-        let leftImage = try decodeR1HEIC(leftData)
+        let leftImage = try decodeHEICImage(leftData)
         #expect(leftImage.width == 40 && leftImage.height == 30)
-        let leftMean = try meanR1Red(leftImage)
+        let leftMean = try meanRedChannel(leftImage)
         #expect(leftMean > rightMean + 40, "leftMean=\(leftMean) rightMean=\(rightMean)")
         #expect(HDRTestFixtures.hasISOAuxiliaryData(in: leftData))
     }
 
-    @Test("R1-02 external clipboard change during gated HEIC encode prevents stale commit and alerts")
+    @Test("External clipboard change during gated HEIC encode prevents stale commit and alerts")
     func inlineCopyAbortsWhenPasteboardChangesDuringEncode() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         fixture.board.setString("original-clipboard", forType: .string)
         fixture.manager.onCaptureError = { _ in
             Issue.record("Superseded clipboard copy must not report an error")
         }
-        let gate = R1SemaphoreGate()
+        let gate = TestSemaphoreGate()
         fixture.manager.hdrInlineHEICEncoder = { image in
             gate.markStarted()
             gate.waitUntilReleased()
@@ -77,15 +77,15 @@ struct RoundOneHDRRegressionTests {
         #expect(fixture.board.data(forType: NSPasteboard.PasteboardType(UTType.heic.identifier)) == nil)
     }
 
-    @Test("R1-02 newer PinSnap SDR copy invalidates gated HDR inline copy without stale alert")
+    @Test("Newer PinSnap SDR copy invalidates gated HDR inline copy without stale alert")
     func inlineCopyCancelledByNewerSDRPinSnapCopy() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         fixture.board.setString("prior", forType: .string)
         var errors: [String] = []
         fixture.manager.onCaptureError = { errors.append($0) }
-        let gate = R1SemaphoreGate()
+        let gate = TestSemaphoreGate()
         fixture.manager.hdrInlineHEICEncoder = { image in
             gate.markStarted()
             gate.waitUntilReleased()
@@ -114,15 +114,15 @@ struct RoundOneHDRRegressionTests {
         #expect(manager.pasteboardService.writeImage(image, pointSize: CGSize(width: 20, height: 20)))
     }
 
-    @Test("R1-02 snapshot fileCopy render uses pre-render changeCount and does not clobber external copy")
+    @Test("Snapshot fileCopy render uses pre-render changeCount and does not clobber external copy")
     func fileCopyRenderUsesPreRenderChangeCount() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         fixture.board.setString("before-file-copy", forType: .string)
         var errors: [String] = []
         fixture.manager.onCaptureError = { errors.append($0) }
-        let gate = R1SemaphoreGate()
+        let gate = TestSemaphoreGate()
         fixture.manager.fileCopySnapshotRenderer = { snapshot, format in
             gate.markStarted()
             gate.waitUntilReleased()
@@ -134,17 +134,17 @@ struct RoundOneHDRRegressionTests {
         fixture.board.clearContents()
         fixture.board.setString("external-during-render", forType: .string)
         gate.release()
-        #expect(await waitForR1MainActor { fixture.manager.fileCopyTasks.isEmpty })
+        #expect(await waitUntilMainActor { fixture.manager.fileCopyTasks.isEmpty })
         #expect(fixture.board.string(forType: .string) == "external-during-render")
         #expect(errors.isEmpty)
-        #expect(r1ImageFileLeftovers(in: fixture.tempStore.directoryURL).isEmpty)
+        #expect(hdrImageFileLeftovers(in: fixture.tempStore.directoryURL).isEmpty)
     }
 
-    @Test("R1-04 fileCopy snapshot render failure alerts once and cancellation stays silent with zero temp files")
+    @Test("fileCopy snapshot render failure alerts once and cancellation stays silent with zero temp files")
     func fileCopyRenderFailureAndCancellation() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         fixture.board.setString("keep-me", forType: .string)
         var errors: [String] = []
         fixture.manager.onCaptureError = { errors.append($0) }
@@ -154,12 +154,12 @@ struct RoundOneHDRRegressionTests {
             throw HDRTestError.simulatedFailure
         }
         fixture.manager.copyImageAsFileAsync(snapshot: snapshot, successMessage: "copied")
-        #expect(await waitForR1MainActor { fixture.manager.fileCopyTasks.isEmpty })
+        #expect(await waitUntilMainActor { fixture.manager.fileCopyTasks.isEmpty })
         #expect(errors == [L10n.tr("capture.hdr.copyFailed")])
         #expect(fixture.board.string(forType: .string) == "keep-me")
 
         errors = []
-        let gate = R1SemaphoreGate()
+        let gate = TestSemaphoreGate()
         fixture.manager.fileCopySnapshotRenderer = { snapshot, format in
             gate.markStarted()
             gate.waitUntilReleased()
@@ -169,9 +169,9 @@ struct RoundOneHDRRegressionTests {
         #expect(await eventuallyAsync { gate.hasStarted() })
         fixture.manager.cancelPendingFileCopies()
         gate.release()
-        #expect(await waitForR1MainActor { fixture.manager.fileCopyTasks.isEmpty })
+        #expect(await waitUntilMainActor { fixture.manager.fileCopyTasks.isEmpty })
         #expect(errors.isEmpty)
         #expect(fixture.board.string(forType: .string) == "keep-me")
-        #expect(r1ImageFileLeftovers(in: fixture.tempStore.directoryURL).isEmpty)
+        #expect(hdrImageFileLeftovers(in: fixture.tempStore.directoryURL).isEmpty)
     }
 }

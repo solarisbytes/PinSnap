@@ -231,7 +231,7 @@ enum MultiScreenStitcher {
     }
 
     private static func makeRGBContext(width: Int, height: Int) -> CGContext? {
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let colorSpace = CGColorSpace.pinSnapSRGB
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         return CGContext(
             data: nil,

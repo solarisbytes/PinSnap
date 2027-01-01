@@ -37,10 +37,7 @@ final class UpdateService {
         static let lastCheckDate = "update.lastCheckDate"
     }
 
-    private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "Update"
-    )
+    private let logger = Logger.pinSnap(category: "Update")
     private let defaults: UserDefaults
     private let now: () -> Date
     private let checkInterval: TimeInterval

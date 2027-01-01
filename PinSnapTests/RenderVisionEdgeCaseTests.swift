@@ -77,7 +77,7 @@ struct RenderVisionEdgeCaseTests {
         return bytes
     }
 
-    @Test("C1: Mosaic and Gaussian blur ignore historical low opacity and match 100% opacity output exactly")
+    @Test("Mosaic and Gaussian blur ignore historical low opacity and match 100% opacity output exactly")
     func redactionEffectsIgnoreStaleLowOpacity() throws {
         let base = try makeSplitColorImage()
         let rect = CGRect(x: 10, y: 10, width: 60, height: 60)
@@ -106,7 +106,7 @@ struct RenderVisionEdgeCaseTests {
         }
     }
 
-    @Test("M4: Magnifier annotations overlapping redacted areas do not reveal original unredacted pixels")
+    @Test("Magnifier annotations overlapping redacted areas do not reveal original unredacted pixels")
     func magnifierDoesNotLeakRedactedPixels() throws {
         let base = try makeSplitColorImage(width: 100, height: 100)
         let source = CGRect(x: 30, y: 30, width: 20, height: 20)
@@ -150,7 +150,7 @@ struct RenderVisionEdgeCaseTests {
         #expect(diffPixels > 100)
     }
 
-    @Test("L1: Redacting a grayscale source does not fail and tiny crops with export borders do not crash")
+    @Test("Redacting a grayscale source does not fail and tiny crops with export borders do not crash")
     func grayscaleRedactionAndTinyExportBorder() throws {
         let gray = try makeGrayscaleImage()
         let fullRect = CGRect(x: 0, y: 0, width: 60, height: 60)
@@ -176,7 +176,7 @@ struct RenderVisionEdgeCaseTests {
         #expect(tinyStyled != nil)
     }
 
-    @Test("M5: 2x Retina thin arrow export heads scale proportionally and match 1x visual proportions")
+    @Test("2x Retina thin arrow export heads scale proportionally and match 1x visual proportions")
     func retinaThinArrowScalesProportionally() throws {
         let img1x = try makeSplitColorImage(width: 100, height: 100)
         let img2x = try makeSplitColorImage(width: 200, height: 200)
@@ -225,7 +225,7 @@ struct RenderVisionEdgeCaseTests {
         return max(0, maxY - minY + 1)
     }
 
-    @Test("M6: Dragging left/right handles with 16:9 locked does not violate minSize.height")
+    @Test("Dragging left/right handles with 16:9 locked does not violate minSize.height")
     func lockedAspectRatioLeftRightRespectsMinHeight() {
         let bounds = CGRect(x: 0, y: 0, width: 800, height: 600)
         let initial = CGRect(x: 200, y: 200, width: 160, height: 90)
@@ -254,7 +254,7 @@ struct RenderVisionEdgeCaseTests {
         #expect(resizedRight.width >= minSize.height * (16.0 / 9.0) - 0.01)
     }
 
-    @Test("L2: At non-integer 1.8x scale, pixelCropRect does not add 1 pixel due to floating-point ULP")
+    @Test("At non-integer 1.8x scale, pixelCropRect does not add 1 pixel due to floating-point ULP")
     func nonIntegerScalePixelCropNoULPOvershoot() {
         let screenSize = CGSize(width: 1680, height: 1050)
         let pixelSize = CGSize(width: 3024, height: 1890)
@@ -269,7 +269,7 @@ struct RenderVisionEdgeCaseTests {
     }
 
     @Test(
-        "H3: OCR/barcode reading-order sort is a strict weak order and invariant across tolerance-cycle permutations"
+        "OCR/barcode reading-order sort is a strict weak order and invariant across tolerance-cycle permutations"
     )
     func readingOrderSorterIsDeterministicAcrossCyclePermutations() {
         struct BoxItem: Equatable {
@@ -297,7 +297,7 @@ struct RenderVisionEdgeCaseTests {
         #expect(ordered == ["TL", "TR", "BL"])
     }
 
-    @Test("L1: BarcodeService.webURL rejects empty-host URLs")
+    @Test("BarcodeService.webURL rejects empty-host URLs")
     func barcodeWebURLRejectsEmptyHost() {
         #expect(BarcodeService.webURL(from: ["http://:80/a"]) == nil)
         #expect(BarcodeService.webURL(from: ["https://user@/a"]) == nil)

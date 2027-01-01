@@ -19,10 +19,7 @@ enum LastRegionAction: Sendable {
 
 @MainActor
 final class CaptureManager {
-    let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "Capture"
-    )
+    let logger = Logger.pinSnap(category: "Capture")
     let permissionService: ScreenCapturePermissionProviding
     let screenCaptureService: ScreenCapturing
     let pasteboardService: PasteboardService
@@ -376,15 +373,14 @@ extension CaptureManager {
             onCaptureError?(L10n.tr("capture.error.noScreen"))
             return nil
         }
-        guard let displayNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        else {
+        guard let displayID = screen.displayID else {
             onCaptureError?(L10n.tr("capture.error.unknownDisplay"))
             return nil
         }
         return CaptureScreenSnapshot(
             frame: screen.frame,
             scale: screen.backingScaleFactor,
-            displayID: displayNumber.uint32Value
+            displayID: displayID
         )
     }
 }

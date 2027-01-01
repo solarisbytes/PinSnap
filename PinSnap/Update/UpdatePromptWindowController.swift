@@ -11,10 +11,7 @@ enum UpdatePromptPresentation {
 /// Non-modal update prompt window: activates only when explicitly triggered by the user; does not use NSAlert.runModal.
 @MainActor
 final class UpdatePromptWindowController: NSWindowController, NSWindowDelegate {
-    private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "Update"
-    )
+    private let logger = Logger.pinSnap(category: "Update")
 
     private let titleLabel = UIComponentFactory.label("", fontSize: 16, weight: .semibold)
     private let detailLabel = UIComponentFactory.noteLabel(

@@ -13,8 +13,9 @@ extension SettingsMCPView {
     }
 
     func applyPermissionState(granted: Bool) {
-        permissionIconView.image = SettingsIconFactory.permissionStatusIcon(granted: granted)
-        permissionIconView.contentTintColor = nil
+        let symbolName = granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
+        permissionIconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
+        permissionIconView.contentTintColor = granted ? .systemGreen : .systemOrange
         if granted {
             permissionLabel.stringValue = L10n.tr("settings.mcp.permissionGranted")
             permissionButton.isHidden = true

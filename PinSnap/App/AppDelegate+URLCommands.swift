@@ -14,21 +14,10 @@ extension AppDelegate {
     }
 
     private func dispatchURLCommand(_ command: URLCommand) {
-        if dispatchPinURLCommand(command) { return }
         switch command {
         case .capture: startImmediateCapture(autoOCR: false)
         case .captureOCR: startImmediateCapture(autoOCR: true)
         case let .delayedCapture(seconds): startDelayedCapture(seconds: seconds)
-        case let .openWhiteboard(hex, width, height):
-            openWhiteboard(colorHex: hex, width: width, height: height)
-        case .openCodeCard:
-            openCodeCardFromClipboardOrBlank()
-        default: break
-        }
-    }
-
-    private func dispatchPinURLCommand(_ command: URLCommand) -> Bool {
-        switch command {
         case .pinClipboard: handlePinAction()
         case .togglePinsVisibility: toggleAllPinsVisibility()
         case .showAllPins: pinManager.showAllPins()
@@ -36,8 +25,10 @@ extension AppDelegate {
         case .closeAllPins: closeAllPins()
         case .reopenLastClosedPin: reopenLastClosedPin()
         case .restoreAllMouseEvents: restoreAllMouseEvents()
-        default: return false
+        case let .openWhiteboard(hex, width, height):
+            openWhiteboard(colorHex: hex, width: width, height: height)
+        case .openCodeCard:
+            openCodeCardFromClipboardOrBlank()
         }
-        return true
     }
 }

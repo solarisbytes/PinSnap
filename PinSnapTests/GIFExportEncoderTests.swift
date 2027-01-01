@@ -27,7 +27,7 @@ struct GIFExportEncoderTests {
 
         var options = GIFExportOptions(maximumWidth: 160)
         options.duration = 0.5
-        let progressValues = R1RecBox<[Double]>([])
+        let progressValues = TestLockBox<[Double]>([])
         let result = try await GIFExportEncoder.export(
             from: sourceURL,
             to: targetURL,
@@ -123,7 +123,7 @@ struct GIFExportEncoderTests {
         let targetURL = root.appendingPathComponent("existing.gif")
         try await makeMP4(at: sourceURL, frameCount: 10, width: 64, height: 48)
         try Data("old".utf8).write(to: targetURL)
-        let progressValues = R1RecBox<[Double]>([])
+        let progressValues = TestLockBox<[Double]>([])
         let failing = GIFExportFileLifecycle.CommitOperations(
             atomicDataWrite: { _, _ in throw GIFExportTestError.expectedFailure }
         )

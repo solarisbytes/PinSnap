@@ -3,10 +3,7 @@ import OSLog
 
 @MainActor
 final class CodeCardWindowController: NSWindowController, NSWindowDelegate {
-    private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "CodeCard"
-    )
+    private let logger = Logger.pinSnap(category: "CodeCard")
 
     private let preferencesStore: CodeCardPreferencesStore
     let canvasView = CodeCardCanvasView()

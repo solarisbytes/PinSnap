@@ -22,41 +22,25 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
     var onRecordingStateChanged: ((Bool) -> Void)?
     var onClose: (() -> Void)?
     var onRefreshMCPStatus: (() -> Void)?
-    private var copyMCPConfigHandler: (() -> Void)?
-    private var rotateMCPTokenHandler: (() -> Void)?
-    private var mcpPermissionCheckHandler: (() -> Void)?
-    private var mcpRetryHandler: (() -> Void)?
 
     var onCopyMCPConfig: (() -> Void)? {
-        get { copyMCPConfigHandler }
-        set {
-            copyMCPConfigHandler = newValue
-            mcpTabView.onCopyMCPConfig = newValue
-        }
+        get { mcpTabView.onCopyMCPConfig }
+        set { mcpTabView.onCopyMCPConfig = newValue }
     }
 
     var onRotateMCPToken: (() -> Void)? {
-        get { rotateMCPTokenHandler }
-        set {
-            rotateMCPTokenHandler = newValue
-            mcpTabView.onRotateMCPToken = newValue
-        }
+        get { mcpTabView.onRotateMCPToken }
+        set { mcpTabView.onRotateMCPToken = newValue }
     }
 
     var onMCPPermissionCheck: (() -> Void)? {
-        get { mcpPermissionCheckHandler }
-        set {
-            mcpPermissionCheckHandler = newValue
-            mcpTabView.onMCPPermissionCheck = newValue
-        }
+        get { mcpTabView.onMCPPermissionCheck }
+        set { mcpTabView.onMCPPermissionCheck = newValue }
     }
 
     var onMCPRetry: (() -> Void)? {
-        get { mcpRetryHandler }
-        set {
-            mcpRetryHandler = newValue
-            mcpTabView.onMCPRetry = newValue
-        }
+        get { mcpTabView.onMCPRetry }
+        set { mcpTabView.onMCPRetry = newValue }
     }
 
     init(
@@ -111,12 +95,16 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
 
     func selectTab(_ tab: SettingsTab) {
         shortcutsTabView.cancelAllRecording()
-        let previousIndex = SettingsTab.allCases.firstIndex(of: selectedTab) ?? 0
-        let nextIndex = SettingsTab.allCases.firstIndex(of: tab) ?? 0
-        let direction = nextIndex == previousIndex ? 0 : (nextIndex > previousIndex ? 1 : -1)
         selectedTab = tab
         sidebarViewController.select(tab: tab)
-        detailViewController.showPane(tabView(for: tab), title: tab.title, direction: direction)
+        detailViewController.showPane(tabView(for: tab), title: tab.title)
+    }
+
+    static func normalizedSettingsSnapshot(_ snapshot: AppSettingsSnapshot) -> AppSettingsSnapshot {
+        var normalized = snapshot
+        normalized.ignoredBundleIDs = ShortcutStore.normalizeBundleIdentifiers(snapshot.ignoredBundleIDs)
+        normalized.defaultDirectoryChange = .unchanged
+        return normalized
     }
 
     func reload(snapshot: AppSettingsSnapshot) {
@@ -260,11 +248,19 @@ final class ShortcutSettingsWindowController: NSWindowController, NSWindowDelega
 
     private func rebuildLocalizedViews() {
         shortcutsTabView.cancelAllRecording()
+        let copyHandler = mcpTabView.onCopyMCPConfig
+        let rotateHandler = mcpTabView.onRotateMCPToken
+        let permHandler = mcpTabView.onMCPPermissionCheck
+        let retryHandler = mcpTabView.onMCPRetry
         generalTabView = SettingsGeneralTabView(launchAtLoginService: launchAtLoginService)
         capturePinTabView = SettingsCapturePinTabView()
         saveTabView = SettingsSaveTabView(savePreferencesStore: savePreferencesStore)
         shortcutsTabView = SettingsShortcutsTabView(shortcuts: currentSnapshot.shortcuts)
         mcpTabView = SettingsMCPView()
+        mcpTabView.onCopyMCPConfig = copyHandler
+        mcpTabView.onRotateMCPToken = rotateHandler
+        mcpTabView.onMCPPermissionCheck = permHandler
+        mcpTabView.onMCPRetry = retryHandler
         wireCallbacks()
         applySnapshotToViews(currentSnapshot)
         window?.title = L10n.tr("settings.window.title")
@@ -282,10 +278,6 @@ private extension ShortcutSettingsWindowController {
         }
         wireGeneralAndCaptureCallbacks()
         wireSaveAndShortcutCallbacks()
-        mcpTabView.onCopyMCPConfig = copyMCPConfigHandler
-        mcpTabView.onRotateMCPToken = rotateMCPTokenHandler
-        mcpTabView.onMCPPermissionCheck = mcpPermissionCheckHandler
-        mcpTabView.onMCPRetry = mcpRetryHandler
         mcpTabView.onPreferencesChanged = { [weak self] prefs in
             self?.mutateSnapshot {
                 $0.mcpServerEnabled = prefs.enabled

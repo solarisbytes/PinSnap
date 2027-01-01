@@ -44,7 +44,7 @@ private final class GIFPanelOpenSignal: @unchecked Sendable {
 struct GIFExportCoordinatorCancellationTests {
     @Test("Idle cancel is a no-op and does not dismiss unrelated interval UI")
     func idleCancelIsNoOp() {
-        let intervalCancels = R1RecBox(0)
+        let intervalCancels = TestLockBox(0)
         let coordinator = GIFExportCoordinator(
             progressWindowFactory: { FakeGIFCancellationProgressWindow() }
         )
@@ -61,7 +61,7 @@ struct GIFExportCoordinatorCancellationTests {
         let sourceURL = root.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: sourceURL)
 
-        let exportCount = R1RecBox(0)
+        let exportCount = TestLockBox(0)
         let panelOpened = GIFPanelOpenSignal()
         let coordinator = GIFExportCoordinator(
             exportHandler: { _, targetURL, _, _ in
@@ -88,8 +88,8 @@ struct GIFExportCoordinatorCancellationTests {
         try Data("source".utf8).write(to: sourceURL)
 
         let progress = FakeGIFCancellationProgressWindow()
-        let errorCount = R1RecBox(0)
-        let progressClosedBeforeError = R1RecBox(false)
+        let errorCount = TestLockBox(0)
+        let progressClosedBeforeError = TestLockBox(false)
         let coordinator = GIFExportCoordinator(
             exportHandler: { _, _, _, _ in
                 throw NSError(domain: "GIFExportCoordinatorCancellationTests", code: 1)

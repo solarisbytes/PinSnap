@@ -104,7 +104,13 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.14).cgColor
+        updateBorderColor()
+    }
+
+    private func updateBorderColor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.14).cgColor
+        }
     }
 
     func popoverDidClose(_ notification: Notification) {
@@ -115,6 +121,7 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
 
     private func buildUI() {
         HUDCardStyle.apply(to: self, cornerRadius: HUDStyle.Radius.large)
+        updateBorderColor()
         HUDStyle.applyShadow(to: layer, opacity: 0.22, radius: 16, offsetY: -4)
 
         let row = NSStackView(views: [
@@ -237,10 +244,10 @@ final class CodeCardDockView: NSVisualEffectView, NSPopoverDelegate {
     }
 
     private func makeSplitCopyButton() -> NSView {
-        let pill = NSView()
-        pill.wantsLayer = true
-        pill.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-        pill.layer?.cornerRadius = HUDStyle.Radius.small
+        let pill = SettingsThemedView(
+            cornerRadius: HUDStyle.Radius.small,
+            backgroundColor: { .controlAccentColor }
+        )
 
         copyButton.title = L10n.tr("codeCard.action.copyShort")
         copyButton.font = .systemFont(ofSize: 12, weight: .semibold)

@@ -179,10 +179,7 @@ extension ScrollCaptureCoordinator {
     }
 
     private func currentVisibleFrame(for request: ScrollCaptureRequest) -> CGRect {
-        let matched = NSScreen.screens.first { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                .uint32Value == request.displayID
-        }
+        let matched = NSScreen.screens.first { $0.displayID == request.displayID }
         return matched?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? request.visibleFrame
     }
 }

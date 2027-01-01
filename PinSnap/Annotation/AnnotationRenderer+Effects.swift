@@ -233,6 +233,6 @@ extension AnnotationRenderer {
         if let space = image.colorSpace, space.model == .rgb {
             return space
         }
-        return CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        return CGColorSpace.pinSnapSRGB
     }
 }

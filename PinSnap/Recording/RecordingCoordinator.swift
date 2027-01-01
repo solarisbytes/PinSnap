@@ -11,10 +11,7 @@ enum RecordingCompletionNotice: Equatable {
 
 @MainActor
 final class RecordingCoordinator {
-    let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "Recording"
-    )
+    let logger = Logger.pinSnap(category: "Recording")
     let preferencesStore: RecordingPreferencesStore
     let savePreferencesStore: SavePreferencesStore
     let stagingDirectoryURL: URL
@@ -60,7 +57,7 @@ final class RecordingCoordinator {
     var isTerminating = false
     var startSourceTask: Task<Void, Never>?
     var finishTask: Task<Void, Never>?
-    var pendingPanel: PendingRecordingSavePanel?
+    var pendingPanel: AsyncModalPanelSession<NSSavePanel>?
     var terminationWaitTimeout: TimeInterval = 2.0
     var semaphoreWaiter: @Sendable (DispatchSemaphore, TimeInterval) -> Bool = { semaphore, timeout in
         semaphore.wait(timeout: .now() + timeout) == .success

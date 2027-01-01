@@ -15,7 +15,7 @@ extension AppDelegate {
         let prefs = mcpPreferencesStore.load()
         let toolService = MCPToolService(
             screenCapturer: ScreenCaptureService(),
-            ocrRecognizer: OCRService(),
+            ocrRecognizer: ocrService,
             permissionProvider: permissionService,
             snapshotProvider: SystemScreenSnapshotProvider(),
             sessionStateProvider: monitor,

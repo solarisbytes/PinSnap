@@ -171,7 +171,6 @@ final class SettingsShortcutsTabView: NSView {
             pointSize: 10,
             weight: .semibold,
             size: 20,
-            tint: { SettingsPalette.tertiary },
             accessibilityLabel: clearLabel,
             target: self,
             action: #selector(clearShortcutClicked(_:))

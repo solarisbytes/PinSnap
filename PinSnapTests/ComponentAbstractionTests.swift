@@ -96,39 +96,6 @@ struct ComponentAbstractionTests {
         #expect(!NSColorPanel.shared.isVisible)
     }
 
-    @Test("StepperPresetField normalizes text, stepper, and preset edits consistently")
-    func stepperPresetFieldNormalization() {
-        let field = StepperPresetField(
-            labelText: "Radius",
-            minValue: 0,
-            maxValue: 20,
-            initialValue: 4,
-            presets: [0, 8],
-            fallbackValue: 4
-        )
-        #expect(field.value == 4)
-        field.value = 25
-        #expect(field.textField.stringValue == "20")
-        #expect(field.stepper.integerValue == 20)
-
-        field.textField.stringValue = "8.6"
-        #expect(field.value == 9)
-        field.textField.stringValue = "not-a-number"
-        #expect(field.value == 4)
-        #expect(field.textField.accessibilityIdentifier() == "")
-
-        let buttons = field.subviews
-            .compactMap { $0 as? NSStackView }
-            .flatMap(\.arrangedSubviews)
-            .compactMap { $0 as? NSButton }
-        #expect(buttons.map(\.title) == ["0", "8"])
-        if let presetAction = buttons.first?.action, let firstButton = buttons.first {
-            NSApp.sendAction(presetAction, to: firstButton.target, from: firstButton)
-        }
-        #expect(field.value == 0)
-        #expect(field.stepper.integerValue == 0)
-    }
-
     @Test("AnnotationSessionLogic select hit action and eraser segment sampling are deterministic")
     func sessionLogicHelpers() {
         let textItem = AnnotationItem(kind: .text(origin: CGPoint(x: 30, y: 30), content: "hi", fontSize: 18))

@@ -5,8 +5,8 @@ import Testing
 import UniformTypeIdentifiers
 
 @MainActor
-struct RoundTwoHDRPreferenceTests {
-    @Test("CR2-02 selection style persistence and style reset preserve HDR opt-in; Settings resetAll clears it")
+struct HDRPreferenceTests {
+    @Test("Selection style persistence and style reset preserve HDR opt-in; Settings resetAll clears it")
     func stylePersistencePreservesHDRPreference() throws {
         let suite = "PinSnapTests.CR2HDRPrefs.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -42,16 +42,16 @@ struct RoundTwoHDRPreferenceTests {
 }
 
 @MainActor
-struct RoundTwoClipboardSupersessionTests {
-    @Test("CR2-03 newer HDR inline copy supersedes older gated snapshot fileCopy cross-family")
+struct HDRClipboardSupersessionTests {
+    @Test("Newer HDR inline copy supersedes older gated snapshot fileCopy cross-family")
     func newerInlineSupersedesOlderFileCopy() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         fixture.manager.pinManager.ordersWindowsFront = false
         let session = try #require(fixture.manager.activeSession)
         let snapshot = try #require(session.makeExportSourceSnapshot(preferHDRHEIC: true))
-        let gate = R1SemaphoreGate()
+        let gate = TestSemaphoreGate()
         fixture.manager.fileCopySnapshotRenderer = { snap, format in
             gate.markStarted()
             gate.waitUntilReleased()
@@ -63,7 +63,7 @@ struct RoundTwoClipboardSupersessionTests {
         #expect(fixture.manager.exportSelection(from: session, reason: .copy) == nil)
         gate.release()
         await fixture.manager.inlineCopyTask?.value
-        #expect(await waitForR1MainActor { fixture.manager.fileCopyTasks.isEmpty })
+        #expect(await waitUntilMainActor { fixture.manager.fileCopyTasks.isEmpty })
 
         let heicType = NSPasteboard.PasteboardType(UTType.heic.identifier)
         #expect(fixture.board.data(forType: heicType) != nil)
@@ -75,14 +75,14 @@ struct RoundTwoClipboardSupersessionTests {
         #expect(urls.isEmpty)
     }
 
-    @Test("CR2-03 newer fileCopy supersedes older gated HDR inline copy in reverse order")
+    @Test("Newer fileCopy supersedes older gated HDR inline copy in reverse order")
     func newerFileCopySupersedesOlderInline() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         let session = try #require(fixture.manager.activeSession)
         let snapshot = try #require(session.makeExportSourceSnapshot(preferHDRHEIC: true))
-        let gate = R1SemaphoreGate()
+        let gate = TestSemaphoreGate()
         fixture.manager.hdrInlineHEICEncoder = { image in
             gate.markStarted()
             gate.waitUntilReleased()
@@ -94,7 +94,7 @@ struct RoundTwoClipboardSupersessionTests {
         fixture.manager.copyImageAsFileAsync(snapshot: snapshot, successMessage: "new-file")
         gate.release()
         await fixture.manager.inlineCopyTask?.value
-        #expect(await waitForR1MainActor {
+        #expect(await waitUntilMainActor {
             fixture.manager.fileCopyTasks.isEmpty && fixture.board.pasteboardItems?.isEmpty == false
         })
 
@@ -109,15 +109,15 @@ struct RoundTwoClipboardSupersessionTests {
 }
 
 @MainActor
-struct RoundTwoPinHintAndTempPermissionTests {
-    @Test("CR2-04 HDR-eligible pin emits canonical SDR hint once; SDR pin emits none")
+struct HDRPinHintAndTempPermissionTests {
+    @Test("HDR-eligible pin emits canonical SDR hint once; SDR pin emits none")
     func pinDowngradeNoticeEligibilityAndDeduplication() throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
+        let fixture = try makeHDRManagerFixture()
         fixture.manager.pinManager.ordersWindowsFront = false
         defer {
             for item in fixture.manager.pinManager.items { item.window.close() }
-            cleanupR1HDRFixture(fixture)
+            cleanupHDRManagerFixture(fixture)
         }
         var statuses: [String] = []
         fixture.manager.onStatusMessage = { statuses.append($0) }
@@ -142,7 +142,7 @@ struct RoundTwoPinHintAndTempPermissionTests {
         sdrSession.finish(reason: .cancel)
     }
 
-    @Test("CR2-05 TempScreenshotFileStore tightens pre-existing 0755 directory to 0700")
+    @Test("TempScreenshotFileStore tightens pre-existing 0755 directory to 0700")
     func preexistingDirectoryPermissionsTightened() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("CR2TempPerm-\(UUID().uuidString)", isDirectory: true)

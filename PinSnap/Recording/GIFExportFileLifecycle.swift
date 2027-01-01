@@ -9,13 +9,7 @@ enum GIFExportFileLifecycle {
         _ directoryURL: URL,
         fileManager: FileManager = .default
     ) throws -> URL {
-        try fileManager.createDirectory(
-            at: directoryURL,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directoryURL.path)
-        return directoryURL
+        try StagingFileSupport.makeStagingDirectory(directoryURL, fileManager: fileManager)
     }
 
     static func makeStagingURL(in directoryURL: URL) -> URL {
@@ -30,23 +24,12 @@ enum GIFExportFileLifecycle {
         in directoryURL: URL,
         fileManager: FileManager = .default
     ) -> Int {
-        guard let urls = try? fileManager.contentsOfDirectory(
-            at: directoryURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: [.skipsSubdirectoryDescendants]
-        ) else { return 0 }
-
-        let parentPath = directoryURL.standardizedFileURL.path
-        var removed = 0
-        for url in urls {
-            let name = url.lastPathComponent
-            guard name.hasPrefix(stagingPrefix), name.hasSuffix(partialSuffix),
-                  url.deletingLastPathComponent().standardizedFileURL.path == parentPath,
-                  let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-                  values.isSymbolicLink != true, values.isRegularFile == true else { continue }
-            if (try? fileManager.removeItem(at: url)) != nil { removed += 1 }
-        }
-        return removed
+        StagingFileSupport.cleanOrphanFiles(
+            in: directoryURL,
+            prefix: stagingPrefix,
+            suffix: partialSuffix,
+            fileManager: fileManager
+        )
     }
 
     struct CommitOperations: Sendable {

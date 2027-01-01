@@ -243,7 +243,7 @@ struct CodeCardLayoutAndRendererTests {
         #expect(!metrics.visualLines[2].displayText.hasPrefix("+"))
     }
 
-    @Test("C1: Emoji, flags, ZWJ, and combining characters wrap safely at soft-wrap boundaries without infinite loops")
+    @Test("Emoji, flags, ZWJ, and combining characters wrap safely at soft-wrap boundaries without infinite loops")
     func multiUTF16GraphemeSoftWrapTerminates() {
         var style = CodeCardStyle.default
         style.widthMode = .compact
@@ -258,7 +258,7 @@ struct CodeCardLayoutAndRendererTests {
     }
 
     @Test(
-        "H7/H8/M1/L1: Very tall wrapped content scales proportionally, long titles fit, and 2x/3x pin sizes match"
+        "Very tall wrapped content scales proportionally, long titles fit, and 2x/3x pin sizes match"
     )
     func isotropicClampTitleClipAndPinPointSize() throws {
         var style = CodeCardStyle.default

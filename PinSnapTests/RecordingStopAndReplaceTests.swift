@@ -6,12 +6,12 @@ import ScreenCaptureKit
 import Testing
 
 @MainActor
-struct RoundOneRecordingRegressionTests {
-    @Test("R1-06 real VideoAssetWriter Stop in preparing drains queued appends before finish and saves frames")
+struct RecordingStopAndReplaceTests {
+    @Test("Real VideoAssetWriter Stop in preparing drains queued appends before finish and saves frames")
     func realWriterQueueBacklogDrainedOnPreparingStop() async throws {
         let fixture = try RecordingCoordinatorFixture()
         let backend = GatedFirstAppendBackend()
-        let writerBox = R1RecBox<VideoAssetWriter?>(nil)
+        let writerBox = TestLockBox<VideoAssetWriter?>(nil)
         let coordinator = RecordingCoordinator(
             preferencesStore: fixture.preferencesStore,
             savePreferencesStore: fixture.savePreferencesStore,
@@ -50,7 +50,7 @@ struct RoundOneRecordingRegressionTests {
         #expect(FileManager.default.fileExists(atPath: savedURL.path))
     }
 
-    @Test("R1-06 zero-frame real writer Stop cancels partial and produces no destination file")
+    @Test("Zero-frame real writer Stop cancels partial and produces no destination file")
     func zeroFrameRealWriterStopCleansUpWithoutOutput() async throws {
         let fixture = try RecordingCoordinatorFixture()
         // Zero-frame Stop on a real writer also finishes cleanly without producing a destination file.
@@ -82,7 +82,7 @@ struct RoundOneRecordingRegressionTests {
         #expect(files.isEmpty)
     }
 
-    @Test("R1-06 async writer whose flushed count lags queued appends saves on Stop instead of discarding")
+    @Test("Async writer whose flushed count lags queued appends saves on Stop instead of discarding")
     func laggingWriterSummaryDecidesSave() async throws {
         let fixture = try RecordingCoordinatorFixture()
         let coordinator = RecordingCoordinator(
@@ -111,7 +111,7 @@ struct RoundOneRecordingRegressionTests {
         #expect(coordinator.lastSavedURL != nil)
     }
 
-    @Test("R1-07 failed replace leaves existing destination byte-identical and removes partial sibling")
+    @Test("Failed replace leaves existing destination byte-identical and removes partial sibling")
     func atomicReplaceFailurePreservesDestination() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("R1AtomicReplace-\(UUID().uuidString)", isDirectory: true)
@@ -147,11 +147,11 @@ struct RoundOneRecordingRegressionTests {
         #expect(Set(destinationEntries) == ["Recording.mp4", "Staging"])
     }
 
-    @Test("R1-07 coordinator fileMover runs off MainActor while security scope remains active")
+    @Test("Coordinator fileMover runs off MainActor while security scope remains active")
     func finalMoveOffMainActorKeepsScopeAlive() async throws {
         let fixture = try RecordingCoordinatorFixture()
         let accessCounts = fixture.accessCounts
-        let sawMainThread = R1RecBox<Bool?>(nil)
+        let sawMainThread = TestLockBox<Bool?>(nil)
         let coordinator = RecordingCoordinator(
             preferencesStore: fixture.preferencesStore,
             savePreferencesStore: fixture.savePreferencesStore,
@@ -182,7 +182,7 @@ struct RoundOneRecordingRegressionTests {
         #expect(coordinator.state == .finished)
     }
 
-    @Test("R1-08 timeline session end includes frame duration, fps 60 floor, and idle tail")
+    @Test("Timeline session end includes frame duration, fps 60 floor, and idle tail")
     func timelineEndUsesFPSAndLastAppendedDuration() throws {
         var timeline30 = RecordingTimeline(fps: 30)
         let t0 = CMTime(seconds: 0, preferredTimescale: 600)
@@ -203,7 +203,7 @@ struct RoundOneRecordingRegressionTests {
         #expect(abs((timeline60.sessionEndTime?.seconds ?? 0) - 2.0) < 0.0001)
     }
 
-    @Test("R1-09 userDeclined with preflight permission true saves recorded frames and fires permission guidance once")
+    @Test("UserDeclined with preflight permission true saves recorded frames and fires permission guidance once")
     func userDeclinedSavesFramesAndGuidesOnce() async throws {
         let fixture = try RecordingCoordinatorFixture()
         let coordinator = fixture.makeCoordinator()

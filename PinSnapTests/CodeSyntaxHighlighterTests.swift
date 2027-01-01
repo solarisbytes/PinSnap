@@ -205,7 +205,7 @@ struct CodeSyntaxHighlighterTests {
     }
 
     @Test(
-        "M7: CSS dots/units, JSON negatives, Go/Bash raw strings, JSX/TS/CRLF heuristics, HTML multiline tags"
+        "CSS dots/units, JSON negatives, Go/Bash raw strings, JSX/TS/CRLF heuristics, HTML multiline tags"
     )
     func lexerAndDetectorEdgeCases() {
         let cssLines = [".card { width: 90deg; margin: 2em; height: 1e-5; }"]

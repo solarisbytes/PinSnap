@@ -19,8 +19,8 @@ private func makeBoundedWriter(
     )
 }
 
-struct RoundTwoWriterAdmissionTests {
-    @Test("CR2-01 default cap 12 bounds admitted sample buffers while backend append is blocked")
+struct RecordingWriterAdmissionTests {
+    @Test("Default cap 12 bounds admitted sample buffers while backend append is blocked")
     func defaultAdmissionCapBoundsBacklog() async throws {
         let backend = GatedFirstAppendBackend()
         let writer = makeBoundedWriter(backend: backend, cap: 12)
@@ -46,7 +46,7 @@ struct RoundTwoWriterAdmissionTests {
         writer.cancel()
     }
 
-    @Test("CR2-01 small custom cap 3 rejects 97 of 100 and drains cleanly on finish")
+    @Test("Small custom cap 3 rejects 97 of 100 and drains cleanly on finish")
     func smallAdmissionCapAndDrain() async throws {
         let backend = GatedFirstAppendBackend()
         let writer = makeBoundedWriter(backend: backend, cap: 3)
@@ -71,7 +71,7 @@ struct RoundTwoWriterAdmissionTests {
         #expect(backend.appendedCount == 3)
     }
 
-    @Test("CR2-01 graceful finish with fewer pending frames than cap saves all admitted frames")
+    @Test("Graceful finish with fewer pending frames than cap saves all admitted frames")
     func gracefulFinishBelowCapSavesAdmitted() async throws {
         let backend = GatedFirstAppendBackend()
         let writer = makeBoundedWriter(backend: backend, cap: 12)
@@ -103,7 +103,7 @@ struct RoundTwoWriterAdmissionTests {
 @MainActor
 private func recordStateSnapshots(
     _ coordinator: RecordingCoordinator,
-    into box: R1LockBox<[Bool]>
+    into box: TestLockBox<[Bool]>
 ) {
     coordinator.onStateChanged = { [weak coordinator] in
         guard let coordinator else { return }
@@ -127,13 +127,13 @@ private func startFirstFrame(
 }
 
 @MainActor
-struct RoundTwoRecordingNotificationTests {
-    @Test("CR2-06 terminal transitions notify after isSessionActive becomes false")
+struct RecordingNotificationTests {
+    @Test("Terminal transitions notify after isSessionActive becomes false")
     func terminalNotificationsSeeSettledState() async throws {
         let cancelFixture = try RecordingCoordinatorFixture()
         let cancelCoordinator = cancelFixture.makeCoordinator()
         try await startFirstFrame(cancelFixture, cancelCoordinator)
-        let cancelSnapshots = R1LockBox<[Bool]>([])
+        let cancelSnapshots = TestLockBox<[Bool]>([])
         recordStateSnapshots(cancelCoordinator, into: cancelSnapshots)
         cancelCoordinator.cancelRecording()
         #expect(cancelSnapshots.get().last == false)
@@ -149,7 +149,7 @@ struct RoundTwoRecordingNotificationTests {
             hudFactory: { FakeRecordingHUD() },
             automaticallySchedulesTimer: false
         )
-        let failureSnapshots = R1LockBox<[Bool]>([])
+        let failureSnapshots = TestLockBox<[Bool]>([])
         recordStateSnapshots(failingCoordinator, into: failureSnapshots)
         failingCoordinator.start(request: writerFailureFixture.makeRequest())
         #expect(failingCoordinator.state == .idle)
@@ -163,12 +163,12 @@ struct RoundTwoRecordingNotificationTests {
         )
     }
 
-    @Test("CR2-06 successful finish notifies settled inactive state and menu state matches")
+    @Test("Successful finish notifies settled inactive state and menu state matches")
     func finishSuccessNotificationIsSettled() async throws {
         let fixture = try RecordingCoordinatorFixture()
         let coordinator = fixture.makeCoordinator()
         try await startFirstFrame(fixture, coordinator)
-        let snapshots = R1LockBox<[Bool]>([])
+        let snapshots = TestLockBox<[Bool]>([])
         recordStateSnapshots(coordinator, into: snapshots)
         coordinator.stopRecording()
         await coordinator.finishTask?.value
@@ -191,7 +191,7 @@ struct RoundTwoRecordingNotificationTests {
         let fixture = try RecordingCoordinatorFixture()
         let coordinator = fixture.makeCoordinator()
         try await startFirstFrame(fixture, coordinator, emitFrame: withFrame)
-        let snapshots = R1LockBox<[Bool]>([])
+        let snapshots = TestLockBox<[Bool]>([])
         recordStateSnapshots(coordinator, into: snapshots)
         coordinator.handleStreamStopped(reason, generation: coordinator.machine.generation)
         await coordinator.finishTask?.value
@@ -200,7 +200,7 @@ struct RoundTwoRecordingNotificationTests {
     }
 }
 
-struct RoundTwoFilterAndMoveTests {
+struct RecordingFilterAndMoveTests {
     private func makeSource(critical: [Int]) -> ScreenRecordingSource {
         let spec = RecordingStreamSpec(
             displayID: 99,
@@ -217,12 +217,12 @@ struct RoundTwoFilterAndMoveTests {
         return ScreenRecordingSource(spec: spec, permissionGrantedProvider: { true })
     }
 
-    @Test("CR2-07 stale closed ID absent from content does not trigger extra filter refreshes")
+    @Test("Stale closed ID absent from content does not trigger extra filter refreshes")
     func staleClosedIDMatchesOnFirstAttempt() async {
         let source = makeSource(critical: [10])
         source.filterRetrySleeper = { _ in }
-        let fetches = R1LockBox(0)
-        let updates = R1LockBox(0)
+        let fetches = TestLockBox(0)
+        let updates = TestLockBox(0)
         source.filterUpdateOperationOverride = {
             fetches.update { $0 += 1 }
             updates.update { $0 += 1 }
@@ -239,12 +239,12 @@ struct RoundTwoFilterAndMoveTests {
         source.stop()
     }
 
-    @Test("CR2-07 missing critical HUD retries once until HUD appears in snapshot")
+    @Test("Missing critical HUD retries once until HUD appears in snapshot")
     func criticalHUDLateRegistrationRetries() async {
         let source = makeSource(critical: [10])
         source.filterRetrySleeper = { _ in }
-        let attempts = R1LockBox(0)
-        let matchedIDs = R1LockBox<[Set<Int>]>([])
+        let attempts = TestLockBox(0)
+        let matchedIDs = TestLockBox<[Set<Int>]>([])
         source.filterUpdateOperationOverride = {
             let attempt = attempts.update { value -> Int in
                 value += 1
@@ -267,7 +267,7 @@ struct RoundTwoFilterAndMoveTests {
         source.stop()
     }
 
-    @Test("CR2-08 cross-volume copy plus sibling move succeeds and cleans staging and partial")
+    @Test("Cross-volume copy plus sibling move succeeds and cleans staging and partial")
     func crossVolumeFallbackSuccess() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("CR2MoveSuccess-\(UUID().uuidString)", isDirectory: true)
@@ -295,7 +295,7 @@ struct RoundTwoFilterAndMoveTests {
         #expect(!remaining.contains { $0.hasSuffix(".partial.mp4") })
     }
 
-    @Test("CR2-08 replaceItem failure preserves original bytes and removes hidden sibling")
+    @Test("ReplaceItem failure preserves original bytes and removes hidden sibling")
     func replaceFailureRollsBackSibling() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("CR2MoveRollback-\(UUID().uuidString)", isDirectory: true)

@@ -29,7 +29,7 @@ enum RecordingSessionState: Equatable, Sendable {
     }
 }
 
-/// Pure M1 session state machine. M2 pause transitions are intentionally omitted.
+/// Pure recording session state machine.
 /// Policy: Stop during preparation transitions to stopping (zero committed frames); once stopping is committed,
 /// repeated Stop/Cancel are idempotent no-ops so an in-flight save is never double-finished or half-cancelled.
 struct RecordingSessionMachine: Equatable, Sendable {

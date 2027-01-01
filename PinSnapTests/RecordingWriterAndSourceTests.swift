@@ -7,11 +7,11 @@ import ScreenCaptureKit
 import Testing
 
 @MainActor
-struct RoundOneRecordingWriterSourceTests {
-    @Test("R1-11 failed first backend append leaves appendedFrameCount zero and latches out later appends")
+struct RecordingWriterAndSourceTests {
+    @Test("Failed first backend append leaves appendedFrameCount zero and latches out later appends")
     func firstAppendFailureLatchesFailureAndCount() async throws {
         let backend = FailingAppendBackend()
-        let failures = R1RecBox(0)
+        let failures = TestLockBox(0)
         let writer = VideoAssetWriter(
             testingBackend: backend,
             callbacks: VideoWriterCallbacks(
@@ -36,7 +36,7 @@ struct RoundOneRecordingWriterSourceTests {
         writer.cancel()
     }
 
-    @Test("R1-11 real AVAssetWriterBackend writes readable MP4 with positive duration and expected dimensions")
+    @Test("Real AVAssetWriterBackend writes readable MP4 with positive duration and expected dimensions")
     func realAVAssetWriterProducesPlayableMP4() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("R1RealAVWriter-\(UUID().uuidString)", isDirectory: true)
@@ -130,11 +130,11 @@ struct RoundOneRecordingWriterSourceTests {
         return sampleBuffer
     }
 
-    @Test("R1-12 .stopped frame status delivers systemStopped once and suppresses later -3821 callback")
+    @Test(".stopped frame status delivers systemStopped once and suppresses later -3821 callback")
     func stoppedFrameStatusLatchesTerminalCallback() throws {
         let source = makeBareSource()
-        let stoppedReasons = R1RecBox<[RecordingInterruptionReason]>([])
-        let sampleCount = R1RecBox(0)
+        let stoppedReasons = TestLockBox<[RecordingInterruptionReason]>([])
+        let sampleCount = TestLockBox(0)
         source.setHandlersForCallbackTesting(RecordingStreamHandlers(
             onSampleBuffer: { _, _ in sampleCount.update { $0 += 1 } },
             onStopped: { reason in stoppedReasons.update { $0.append(reason) } }
@@ -155,11 +155,11 @@ struct RoundOneRecordingWriterSourceTests {
         source.stop()
     }
 
-    @Test("R1-12 filter refresh retries until window count matches and stop cancels pending retry")
+    @Test("Filter refresh retries until window count matches and stop cancels pending retry")
     func filterRefreshRetriesAndCancellation() async {
         let source = makeBareSource()
-        let attempts = R1RecBox(0)
-        let delays = R1RecBox<[TimeInterval]>([])
+        let attempts = TestLockBox(0)
+        let delays = TestLockBox<[TimeInterval]>([])
         source.filterRetrySleeper = { delay in delays.update { $0.append(delay) } }
         source.filterUpdateOperationOverride = {
             attempts.update { count -> Bool in
@@ -174,7 +174,7 @@ struct RoundOneRecordingWriterSourceTests {
         #expect((delays.get().last ?? 0) > (delays.get().first ?? 0))
 
         // Pending sleeper is cancelled by stop() before any attempt runs, without fixed sleeps.
-        let sleeperEntered = R1RecBox<CheckedContinuation<Void, Never>?>(nil)
+        let sleeperEntered = TestLockBox<CheckedContinuation<Void, Never>?>(nil)
         source.filterRetrySleeper = { _ in
             try await withTaskCancellationHandler {
                 await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -185,7 +185,7 @@ struct RoundOneRecordingWriterSourceTests {
                 sleeperEntered.get()?.resume()
             }
         }
-        let attemptCounter = R1RecBox(0)
+        let attemptCounter = TestLockBox(0)
         source.filterUpdateOperationOverride = {
             attemptCounter.update { $0 += 1 }
             return false

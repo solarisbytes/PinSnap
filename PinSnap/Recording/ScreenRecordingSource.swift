@@ -70,10 +70,7 @@ enum ScreenRecordingStreamErrorMapper {
 /// SCStream video-only source. Sample delivery is serialized on `sampleQueue`; mutable fields are protected by
 /// `stateLock`, and deliberate stop invalidates generation before async stopCapture completes.
 final class ScreenRecordingSource: NSObject, ScreenStreamProviding, @unchecked Sendable {
-    static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "ScreenRecordingSource"
-    )
+    static let logger = Logger.pinSnap(category: "ScreenRecordingSource")
 
     private let spec: RecordingStreamSpec
     private let sampleQueue: DispatchQueue

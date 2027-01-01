@@ -70,7 +70,7 @@ struct GIFExportCoordinatorTests {
         let sourceURL = root.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: sourceURL)
 
-        let calls = R1RecBox<[GIFExportOptions]>([])
+        let calls = TestLockBox<[GIFExportOptions]>([])
         var duration: TimeInterval = 4
         let coordinator = GIFExportCoordinator(
             stagingDirectoryURL: root.appendingPathComponent("staging"),
@@ -109,7 +109,7 @@ struct GIFExportCoordinatorTests {
         let sourceURL = root.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: sourceURL)
 
-        let exportCount = R1RecBox(0)
+        let exportCount = TestLockBox(0)
         let coordinator = GIFExportCoordinator(
             exportHandler: { _, targetURL, _, _ in
                 exportCount.update { $0 += 1 }
@@ -151,7 +151,7 @@ struct GIFExportCoordinatorTests {
 
         let signal = GIFStartSignal()
         let progress = FakeGIFProgressWindow()
-        let statuses = R1RecBox<[String]>([])
+        let statuses = TestLockBox<[String]>([])
         let coordinator = GIFExportCoordinator(
             exportHandler: { _, _, _, _ in
                 signal.signal()
@@ -180,9 +180,9 @@ struct GIFExportCoordinatorTests {
         let sourceURL = root.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: sourceURL)
 
-        let activeScopes = R1RecBox(0)
-        let acquireCount = R1RecBox(0)
-        let releaseCount = R1RecBox(0)
+        let activeScopes = TestLockBox(0)
+        let acquireCount = TestLockBox(0)
+        let releaseCount = TestLockBox(0)
         let coordinator = GIFExportCoordinator(
             exportHandler: { _, targetURL, _, _ in
                 #expect(activeScopes.get() == 1)
@@ -224,7 +224,7 @@ struct GIFExportCoordinatorTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let sourceURL = root.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: sourceURL)
-        let activeScopes = R1RecBox(0)
+        let activeScopes = TestLockBox(0)
         let coordinator = GIFExportCoordinator(
             exportHandler: { _, targetURL, _, _ in
                 Issue.record("Encoder must not run without source access")
@@ -234,7 +234,7 @@ struct GIFExportCoordinatorTests {
         )
         coordinator.sourceDurationProvider = { _ in 2 }
         coordinator.sourceAccessProvider = { _ in nil }
-        let errors = R1RecBox(0)
+        let errors = TestLockBox(0)
         coordinator.onError = { _, _ in errors.update { $0 += 1 } }
         coordinator.exportLastRecording(from: sourceURL)
         await coordinator.waitForCurrentExport()
@@ -252,8 +252,8 @@ struct GIFExportCoordinatorTests {
 
     @Test("Long-range interval panel cancellation closes its window and completes once")
     func intervalPanelCancellationClosesWindow() {
-        let result = R1RecBox<GIFExportOptions?>(nil)
-        let callbacks = R1RecBox(0)
+        let result = TestLockBox<GIFExportOptions?>(nil)
+        let callbacks = TestLockBox(0)
         let session = GIFExportIntervalPanelSession(sourceDuration: 30) { _, options in
             result.update { $0 = options }
             callbacks.update { $0 += 1 }
@@ -287,8 +287,8 @@ struct GIFExportCoordinatorTests {
         let sourceURL = root.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: sourceURL)
 
-        let oldProgress = R1RecBox<(@Sendable (Double) -> Void)?>(nil)
-        let presenters = R1RecBox<[FakeGIFProgressWindow]>([])
+        let oldProgress = TestLockBox<(@Sendable (Double) -> Void)?>(nil)
+        let presenters = TestLockBox<[FakeGIFProgressWindow]>([])
         let coordinator = GIFExportCoordinator(
             exportHandler: { _, targetURL, _, progress in
                 if oldProgress.get() == nil {

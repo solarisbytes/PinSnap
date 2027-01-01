@@ -7,12 +7,12 @@ import Testing
 import UniformTypeIdentifiers
 
 @MainActor
-struct RoundOneHDRNoticeAndLayoutTests {
-    @Test("R1-03 real copy flow emits localized downgrade notice via onStatusMessage and dedups until edit recovery")
+struct HDRNoticeAndLayoutTests {
+    @Test("Real copy flow emits localized downgrade notice via onStatusMessage and dedups until edit recovery")
     func managerExportDowngradeNoticeSurvivesOverlayCloseAndResetsOnEdit() throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         var statuses: [String] = []
         fixture.manager.onStatusMessage = { statuses.append($0) }
         let session = try #require(fixture.manager.activeSession)
@@ -53,11 +53,11 @@ struct RoundOneHDRNoticeAndLayoutTests {
         #expect(session.selectionView.hintText == nil)
     }
 
-    @Test("R1-03 SavePanel switching to PNG surfaces format downgrade reason via callback, not hidden overlay")
+    @Test("SavePanel switching to PNG surfaces format downgrade reason via callback, not hidden overlay")
     func panelFormatSwitchToPNGEmitsFormatNotice() async throws {
         guard #available(macOS 15.0, *) else { return }
-        let fixture = try makeR1HDRFixture()
-        defer { cleanupR1HDRFixture(fixture) }
+        let fixture = try makeHDRManagerFixture()
+        defer { cleanupHDRManagerFixture(fixture) }
         var statuses: [String] = []
         fixture.manager.onStatusMessage = { statuses.append($0) }
         let session = try #require(fixture.manager.activeSession)
@@ -82,19 +82,19 @@ struct RoundOneHDRNoticeAndLayoutTests {
         #expect(FileManager.default.fileExists(atPath: targetURL.path))
     }
 
-    @Test("R1-05 cancelled queued quick saves leave slot cleanly and never write; queued renders complete before slot")
+    @Test("Cancelled queued quick saves leave slot cleanly and never write; queued renders complete before slot")
     func quickSaveSlotCancellationAndPreSlotRendering() async throws {
-        let context = try makeR1QuickSlotService()
+        let context = try makeQuickSlotService()
         let service = context.service
         defer {
             context.defaults.removePersistentDomain(forName: context.suite)
             try? FileManager.default.removeItem(at: context.directory)
         }
 
-        let writeGate = R1Signal()
-        let firstWriteStarted = R1Signal()
-        let writeCount = R1LockBox(0)
-        let renderCount = R1LockBox(0)
+        let writeGate = AsyncTestLatch()
+        let firstWriteStarted = AsyncTestLatch()
+        let writeCount = TestLockBox(0)
+        let renderCount = TestLockBox(0)
         service.quickSaveWriter = { _, _ in
             let current = writeCount.update { count -> Int in
                 count += 1
@@ -140,7 +140,7 @@ struct RoundOneHDRNoticeAndLayoutTests {
         #expect(writeCount.get() == 5)
     }
 
-    @Test("R1-10 active recording blocks startCapture, OCR capture, and recapture without touching capture service")
+    @Test("Active recording blocks startCapture, OCR capture, and recapture without touching capture service")
     func recordingActiveBlocksCaptureEntries() async throws {
         let sdr = try HDRTestFixtures.makeSDRImage(width: 100, height: 80)
         let scripted = HDRScriptedCapture(sdrImage: sdr)
@@ -155,8 +155,8 @@ struct RoundOneHDRNoticeAndLayoutTests {
         manager.screenSnapshotProvider = {
             CaptureScreenSnapshot(frame: CGRect(x: 0, y: 0, width: 100, height: 80), scale: 1, displayID: 1)
         }
-        let blockedCount = R1LockBox(0)
-        let statuses = R1LockBox<[String]>([])
+        let blockedCount = TestLockBox(0)
+        let statuses = TestLockBox<[String]>([])
         manager.isRecordingActiveProvider = { true }
         manager.onRecordingActiveCaptureBlocked = { blockedCount.update { $0 += 1 } }
         manager.onStatusMessage = { message in statuses.update { $0.append(message) } }
@@ -173,7 +173,7 @@ struct RoundOneHDRNoticeAndLayoutTests {
         #expect(manager.activeSession == nil)
     }
 
-    @Test("R1-17 General and CapturePin settings tabs keep bottom controls reachable inside scroll containers")
+    @Test("General and CapturePin settings tabs keep bottom controls reachable inside scroll containers")
     func settingsTabsBottomControlsReachable() throws {
         let suite = "PinSnapTests.R1Layout.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

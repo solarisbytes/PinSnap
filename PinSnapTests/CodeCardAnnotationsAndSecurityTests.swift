@@ -239,7 +239,7 @@ struct CodeCardAnnotationsAndSecurityTests {
         #expect(badCLI.terminationStatus == 2)
     }
 
-    @Test("M2: Backspace merging and Enter splitting blurred lines keeps blur marks fail-closed")
+    @Test("Backspace merging and Enter splitting blurred lines keeps blur marks fail-closed")
     func blurSurvivesMergeAndSplit() {
         var marks = CodeLineAnnotations()
         marks.blurredLines = [1]
@@ -258,7 +258,7 @@ struct CodeCardAnnotationsAndSecurityTests {
     }
 
     @MainActor
-    @Test("M8/M5/M6/L3: Diff false-positive exclusion, dotfile detection, and Finder fileURL pasteboard interception")
+    @Test("Diff false-positive exclusion, dotfile detection, and Finder fileURL pasteboard interception")
     func diffFalsePositivesDotfilesPasteboardAndPinMenus() throws {
         #expect(!CodeCardDiffDetector.looksLikeGitDiff("-- note 1\n-- note 2\nSELECT 1;"))
         #expect(!CodeCardDiffDetector.looksLikeGitDiff("items:\n- foo\n- bar"))
@@ -296,7 +296,7 @@ struct CodeCardAnnotationsAndSecurityTests {
     }
 
     @MainActor
-    @Test("L3: Non-text pins (color/image) do not include a beautify as code card menu entry")
+    @Test("Non-text pins (color/image) do not include a beautify as code card menu entry")
     func nonTextPinsOmitBeautifyMenu() {
         let manager = PinManager()
         manager.ordersWindowsFront = false

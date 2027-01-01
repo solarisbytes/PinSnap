@@ -117,7 +117,7 @@ enum WhiteboardFactory {
             max(Int((size.height * safeScale).rounded()), WhiteboardPreferences.minHeight),
             WhiteboardPreferences.maxHeight * 3
         )
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let colorSpace = CGColorSpace.pinSnapSRGB
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         guard let context = CGContext(
             data: nil,

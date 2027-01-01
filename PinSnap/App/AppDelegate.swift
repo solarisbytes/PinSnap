@@ -3,10 +3,7 @@ import OSLog
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "App"
-    )
+    let logger = Logger.pinSnap(category: "App")
 
     let shortcutStore = ShortcutStore()
     let appPreferencesStore = AppPreferencesStore()

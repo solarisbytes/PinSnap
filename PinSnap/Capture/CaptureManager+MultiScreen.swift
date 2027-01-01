@@ -3,12 +3,11 @@ import AppKit
 extension CaptureManager {
     func resolveAllScreenSnapshots() -> [CaptureScreenSnapshot] {
         NSScreen.screens.compactMap { screen in
-            guard let displayNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            else { return nil }
+            guard let displayID = screen.displayID else { return nil }
             return CaptureScreenSnapshot(
                 frame: screen.frame,
                 scale: screen.backingScaleFactor,
-                displayID: displayNumber.uint32Value
+                displayID: displayID
             )
         }
     }

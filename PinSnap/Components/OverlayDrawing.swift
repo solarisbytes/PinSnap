@@ -38,7 +38,7 @@ enum OverlayDrawing {
         let padding: CGFloat = 5
         let boxSize = CGSize(width: textSize.width + padding * 2, height: textSize.height + padding * 1.2)
         let box = SelectionGeometry.labelFrame(labelSize: boxSize, near: selection, in: bounds)
-        NSColor(white: 0.15, alpha: 0.88).setFill()
+        HUDStyle.surfaceTranslucent.setFill()
         let path = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
         path.fill()
         if let borderColor {
@@ -90,7 +90,7 @@ enum OverlayDrawing {
         )
         let box = CGRect(origin: origin, size: boxSize)
         let path = NSBezierPath(roundedRect: box, xRadius: HUDStyle.Radius.small, yRadius: HUDStyle.Radius.small)
-        NSColor(white: 0.15, alpha: 0.90).setFill()
+        HUDStyle.surfaceTranslucent.setFill()
         path.fill()
         if let borderColor {
             borderColor.setStroke()

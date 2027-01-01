@@ -197,10 +197,7 @@ extension ScrollCaptureCoordinator {
 
     func handleScreenParametersChanged() {
         guard isActive, let request = activeRequest else { return }
-        let matched = NSScreen.screens.first { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                .uint32Value == request.displayID
-        }
+        let matched = NSScreen.screens.first { $0.displayID == request.displayID }
         guard let screen = matched,
               screen.frame == request.screenFrame,
               abs(screen.backingScaleFactor - request.screenScale) < 0.01

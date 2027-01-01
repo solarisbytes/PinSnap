@@ -101,7 +101,7 @@ extension SettingsShortcutsTabView {
         } else {
             let base = bundleID.split(separator: ".").last.map(String.init) ?? displayName
             let letter = base.first(where: { $0.isLetter || $0.isNumber }).map { String($0).uppercased() } ?? "A"
-            iconView.image = SettingsIconFactory.appPlaceholderIcon(letter: letter, bundleID: bundleID)
+            iconView.image = Self.makeAppPlaceholderIcon(letter: letter, bundleID: bundleID)
         }
         NSLayoutConstraint.activate([
             iconView.widthAnchor.constraint(equalToConstant: 28),
@@ -133,7 +133,6 @@ extension SettingsShortcutsTabView {
             pointSize: 11,
             weight: .medium,
             size: 24,
-            tint: { SettingsPalette.tertiary },
             accessibilityLabel: label,
             target: self,
             action: #selector(removeIgnoredAppClicked(_:))
@@ -165,6 +164,26 @@ extension SettingsShortcutsTabView {
         }
         let identifiers = urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
         addIgnoredBundleIdentifiers(identifiers)
+    }
+
+    private static func makeAppPlaceholderIcon(letter: String, bundleID: String) -> NSImage {
+        let palette: [NSColor] = [.systemBlue, .systemPurple, .systemOrange, .systemYellow, .systemGreen, .systemGray]
+        let hash = bundleID.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7FFF_FFFF }
+        let color = palette[hash % palette.count]
+        return NSImage(size: NSSize(width: 28, height: 28), flipped: true) { _ in
+            color.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 28, height: 28), xRadius: 7, yRadius: 7).fill()
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                .foregroundColor: NSColor.white
+            ]
+            let size = (letter as NSString).size(withAttributes: attributes)
+            (letter as NSString).draw(
+                at: NSPoint(x: (28 - size.width) / 2, y: (28 - size.height) / 2),
+                withAttributes: attributes
+            )
+            return true
+        }
     }
 
     @objc

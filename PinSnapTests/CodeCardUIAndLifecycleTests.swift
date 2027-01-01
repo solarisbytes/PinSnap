@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct CodeCardUIAndLifecycleTests {
     @Test(
-        "C2/H2: Reloading shorter code clears undo stack to avoid crashes; normal Undo syncs document"
+        "Reloading shorter code clears undo stack to avoid crashes; normal Undo syncs document"
     )
     func reloadClearsUndoAndUndoSyncsDocument() throws {
         let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
@@ -49,7 +49,7 @@ struct CodeCardUIAndLifecycleTests {
     }
 
     @Test(
-        "M9: Inline CRLF line selection is exact and style changes do not pollute undo stack"
+        "Inline CRLF line selection is exact and style changes do not pollute undo stack"
     )
     func crlfSelectionAndUndoCleanliness() throws {
         let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
@@ -77,7 +77,7 @@ struct CodeCardUIAndLifecycleTests {
     }
 
     @Test(
-        "H5/H6/M3: Diff banner resets on reload, apply hides banner, clear is scoped, clearAll resets"
+        "Diff banner resets on reload, apply hides banner, clear is scoped, clearAll resets"
     )
     func diffControlsClearAndBannerReset() {
         let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
@@ -129,7 +129,7 @@ struct CodeCardUIAndLifecycleTests {
     }
 
     @Test(
-        "F1: dimUnfocusedLines matches between preview helper and offline export for diff/blur/highlight mixes"
+        "DimUnfocusedLines matches between preview helper and offline export for diff/blur/highlight mixes"
     )
     func dimSemanticsMatchBetweenPreviewAndExport() {
         let code = "line0\nline1\nline2\nline3"
@@ -159,7 +159,7 @@ struct CodeCardUIAndLifecycleTests {
         #expect(mixedMetrics.visualLines[3].opacity == 1.0)
     }
 
-    @Test("F2: Active IME marked text prevents annotation shift and document change emission")
+    @Test("Active IME marked text prevents annotation shift and document change emission")
     func imeMarkedTextDefersCodeSync() {
         let canvas = CodeCardCanvasView(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
         canvas.applyDocument(CodeCardDocument(code: "let a = 1"))
@@ -180,7 +180,7 @@ struct CodeCardUIAndLifecycleTests {
     }
 
     @Test(
-        "H11/L2/M10/F5: Default font selectable, 48pt default selected, transient popover close deactivates ColorWell"
+        "Default font selectable, 48pt default selected, transient popover close deactivates ColorWell"
     )
     func fontCatalogPaddingAndColorWellDeactivation() {
         let names = CodeCardFontCatalog.availableMonospaceFontNames()
@@ -256,7 +256,7 @@ struct CodeCardUIAndLifecycleTests {
     }
 
     @Test(
-        "H10/M11: Minimum-size window dock fits cleanly, ⌘W closes, IME composition blocks ⌘↩ copy"
+        "Minimum-size window dock fits cleanly, ⌘W closes, IME composition blocks ⌘↩ copy"
     )
     func layoutBoundsAndKeyboardShortcuts() throws {
         let suite = "PinSnapTests.CodeCardUI.\(UUID().uuidString)"

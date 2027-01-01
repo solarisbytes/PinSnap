@@ -19,10 +19,7 @@ final class SCStreamScrollFrameSource: NSObject, ScrollFrameSource, @unchecked S
     /// SCStreamError.systemStoppedStream raw value (-3821), introduced as a named case in macOS 15.
     static let systemStoppedStreamCode = -3821
 
-    static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "io.github.solarisbytes.PinSnap",
-        category: "ScrollStreamSource"
-    )
+    static let logger = Logger.pinSnap(category: "ScrollStreamSource")
 
     private let spec: ScrollStreamSpec
     private let sampleQueue = DispatchQueue(label: "io.github.solarisbytes.PinSnap.scstream.samples")

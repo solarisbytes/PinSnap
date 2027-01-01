@@ -50,7 +50,7 @@ final class SettingsSwitch: NSSwitch {
     private func toggle() {
         guard isEnabled else { return }
         let next: NSControl.StateValue = state == .on ? .off : .on
-        if window?.isVisible == true, !SettingsAnimation.reduceMotion {
+        if window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             animator().state = next
         } else {
             state = next

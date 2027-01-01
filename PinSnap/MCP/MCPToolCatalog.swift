@@ -1,10 +1,10 @@
 import Foundation
 
-/// Static tool catalog and JSON Schema contracts for the three P1 tools.
+/// Static tool catalog and JSON Schema contracts for the MCP tools.
 enum MCPToolCatalog {
     static let toolNames = ["list_displays", "capture_screen", "ocr_screen"]
 
-    /// M0-unverified conservative default: omit outputSchema/structuredContent for capture_screen on all sessions
+    /// Conservative default: omit outputSchema/structuredContent for capture_screen on all sessions
     /// so clients preferring structuredContent never drop the image block.
     static let captureScreenEmitsStructuredContent = false
 

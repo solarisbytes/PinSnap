@@ -40,8 +40,8 @@ Turn a snippet into a clean, readable card with syntax highlighting, 8 editor th
 
 PinSnap includes an **opt-in** local MCP (Model Context Protocol) server so compatible desktop AI clients can request live screenshots and on-device OCR over Streamable HTTP. It is **off by default** and binds strictly to IPv4 loopback (`http://127.0.0.1:43789/mcp` by default; port editable from `1024` to `65535`) — never LAN interfaces, never Bonjour-advertised, and never exposed through CORS.
 
-1. Open **Settings → General → MCP Server**, review the privacy disclosure, enable **Enable local MCP server (for AI tools)**, optionally change the port, and click **Save**. Status shows `Listening on http://127.0.0.1:<port>/mcp (loopback only)` once bound.
-2. Click **Copy MCP Client Config** (explicit user click only; the only clipboard write performed by MCP). It copies an `mcpServers` JSON snippet containing the endpoint URL and `Authorization: Bearer <token>` header. The 256-bit random bearer token lives in **macOS Keychain** (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, service `io.github.solarisbytes.PinSnap.mcp`) and is never shown inline in Settings, stored in `UserDefaults`, or placed in URLs. Use **Rotate Token** to immediately invalidate the old token, all sessions, and in-flight requests. A config snippet for reference (placeholder only — use Copy Config for a working token):
+1. Open **Settings → MCP**, review the privacy disclosure, enable **Local MCP Server**, and optionally adjust the port (changes apply immediately). Status shows `Listening · 127.0.0.1:<port>` once bound.
+2. Click **Copy Config** (explicit user click only; the only clipboard write performed by MCP). It copies an `mcpServers` JSON snippet containing the endpoint URL and `Authorization: Bearer <token>` header. The 256-bit random bearer token lives in **macOS Keychain** (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, service `io.github.solarisbytes.PinSnap.mcp`) and is never shown inline in Settings, stored in `UserDefaults`, or placed in URLs. Use **Rotate Token** to immediately invalidate the old token, all sessions, and in-flight requests. A config snippet for reference (placeholder only — use Copy Config for a working token):
    ```json
    {
      "mcpServers": {
@@ -56,7 +56,7 @@ PinSnap includes an **opt-in** local MCP (Model Context Protocol) server so comp
    }
    ```
 3. Point an HTTP-capable MCP client at the copied snippet. Three tools are provided: `list_displays` (display geometry, permission/session state, no pixel capture), `capture_screen` (full display or display-local top-left `rect` points as SDR PNG/JPEG with `maxLongEdge` downscaling; returns an image block plus compact JSON metadata text block), and `ocr_screen` (full-resolution SDR local Vision OCR text). `MCP-Protocol-Version` `2025-06-18` and `2025-03-26` are negotiated; sessions default to **no idle time-based expiry** (cleared by `DELETE`, token rotation, listener stop/disable/port change, or app quit).
-4. Tools require **Screen Recording** permission and an unlocked active session (never call `requestAccess()` or open System Settings automatically), exclude PinSnap's own windows/pins, and **never read or write the clipboard, write files to disk, record capture history, show overlays, or change activation policy**. Client config conventions vary by AI client (`type: "http"`, URL-only, or header support); external client handshakes are listed as unverified manual items in the [MCP PRD status note](docs/mcp-server-prd.md).
+4. Tools require **Screen Recording** permission and an unlocked active session (never call `requestAccess()` or open System Settings automatically), exclude PinSnap's own windows/pins, and **never read or write the clipboard, write files to disk, record capture history, show overlays, or change activation policy**. Client config conventions vary by AI client (`type: "http"`, URL-only, or header support); external client handshakes are tracked as unverified manual items in [TODO.md](TODO.md).
 
 **Entitlements and privacy**: App Sandbox remains enabled. The only added entitlement is `com.apple.security.network.server` (`true`), whose sole purpose is binding this inbound `127.0.0.1` loopback listener (alongside the existing `network.client` used for update checks and accepted loopback socket responses); no temporary sandbox exceptions, audio-input, automation, or ATS exceptions (`NSAllowsArbitraryLoads`) are added. Screen content may include private messages, passwords, or code: **while PinSnap itself processes and serves data locally and never uploads screenshots, a connected AI client receives the returned screenshots/OCR text and may send them to its cloud model provider.** Enable MCP only for clients you trust with on-screen content, and disable it when not needed.
 
@@ -94,12 +94,13 @@ PinSnap needs **Screen Recording** permission on first capture. Grant it in **Sy
 
 ## Settings
 
-Open **Settings…** from the menu bar or press `⌘,`. Changes apply when you click **Save**; **Reset Defaults** restores the default preferences while keeping the authorized save folder.
+Open **Settings…** from the menu bar or press `⌘,`. Changes apply immediately.
 
-- **General**: launch at login, color magnifier during capture, window snapping, copy screenshots as files, automatic update checks, UI language, and the opt-in local MCP server with its privacy disclosure.
-- **Capture & Pin**: default delayed-capture seconds, default pin window shadow and corner radius, HDR capture (macOS 15+ Apple Silicon), whiteboard background/size, and application bundle IDs ignored by global hotkeys.
+- **General**: launch at login, automatic update checks, and UI language.
+- **Capture & Pins**: color magnifier during capture, window snapping, copy screenshots as files, default delayed-capture seconds, HDR capture (macOS 15+ Apple Silicon), default pin window shadow and corner radius, and whiteboard background/size.
 - **Save & Export**: default save folder (security-scoped bookmark), default format (PNG/JPEG/HEIC/WebP), lossy compression quality, filename template with placeholders, automatic save on copy/pin, and prefer HDR HEIC when eligible.
-- **Shortcuts**: click a shortcut button and press the new key combination; duplicate conflicts and registration failures are reported, and optional actions default to unassigned.
+- **Shortcuts**: click a shortcut button and press the new key combination (duplicate conflicts and registration failures are reported, optional actions default to unassigned), plus application bundle IDs ignored by global hotkeys.
+- **MCP**: opt-in local loopback MCP server toggle, port configuration, Screen Recording permission status, config copy/token rotation, and privacy disclosure.
 
 ## Requirements
 

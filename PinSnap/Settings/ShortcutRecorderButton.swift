@@ -47,29 +47,33 @@ final class ShortcutRecorderButton: NSButton {
         needsDisplay = true
     }
 
+    override var focusRingMaskBounds: NSRect { isRecording ? .zero : bounds }
+
+    override func drawFocusRingMask() {
+        guard !isRecording else { return }
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+    }
+
     override func draw(_: NSRect) {
         drawBackground()
-        drawFocusOrRecordingRing()
+        drawRecordingRingIfNeeded()
         drawKeycapTitle()
     }
 
-    private func drawFocusOrRecordingRing() {
-        if isRecording {
-            let ringPath = NSBezierPath(
-                roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75),
-                xRadius: 6,
-                yRadius: 6
-            )
-            let accentSoft = SettingsPalette.resolved(
-                SettingsPalette.accentSoft,
-                appearance: effectiveAppearance
-            )
-            accentSoft.setStroke()
-            ringPath.lineWidth = 2.5
-            ringPath.stroke()
-        } else if window?.firstResponder === self {
-            SettingsFocusRing.draw(in: bounds, cornerRadius: 6, appearance: effectiveAppearance)
-        }
+    private func drawRecordingRingIfNeeded() {
+        guard isRecording else { return }
+        let ringPath = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75),
+            xRadius: 6,
+            yRadius: 6
+        )
+        let accentSoft = SettingsPalette.resolved(
+            SettingsPalette.accentSoft,
+            appearance: effectiveAppearance
+        )
+        accentSoft.setStroke()
+        ringPath.lineWidth = 2.5
+        ringPath.stroke()
     }
 
     private func drawBackground() {
@@ -139,7 +143,7 @@ final class ShortcutRecorderButton: NSButton {
         translatesAutoresizingMaskIntoConstraints = false
         isBordered = false
         setButtonType(.momentaryChange)
-        focusRingType = .none
+        focusRingType = .default
         font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
         target = self
@@ -158,6 +162,7 @@ final class ShortcutRecorderButton: NSButton {
         isRecording = true
         state = .on
         title = L10n.tr("settings.shortcuts.recording")
+        noteFocusRingMaskChanged()
         needsDisplay = true
         onBeginRecording?(self)
         window?.makeFirstResponder(self)
@@ -168,6 +173,7 @@ final class ShortcutRecorderButton: NSButton {
         isRecording = false
         state = .off
         title = shortcut?.displayString ?? L10n.tr("settings.shortcuts.notSet")
+        noteFocusRingMaskChanged()
         needsDisplay = true
         onEndRecording?()
     }

@@ -323,7 +323,7 @@ enum RenderEngine {
         let colorSpace: CGColorSpace = if let space = image.colorSpace, space.model == .rgb {
             space
         } else {
-            CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            CGColorSpace.pinSnapSRGB
         }
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         return CGContext(

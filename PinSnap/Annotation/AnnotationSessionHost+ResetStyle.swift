@@ -30,26 +30,4 @@ extension AnnotationSessionHost where Self: NSView {
         sessionApplyStyleToSelection { _ in updated }
         sessionSyncToolbarSelectionState()
     }
-
-    func sessionNudgeSelectedAnnotation(keyCode: UInt16, step: CGSize) {
-        guard let selected = selectedAnnotation else { return }
-        let delta = AnnotationSessionLogic.arrowNudgeDelta(keyCode: keyCode, step: step)
-        guard delta != .zero else { return }
-        let moved = AnnotationEditing.moved(selected, by: delta, in: sessionInteractionBounds)
-        guard moved != selected else { return }
-        if history.replace(id: selected.id, with: moved) {
-            syncSessionHistoryState()
-            sessionNotifyAnnotationsChanged()
-        }
-    }
-
-    func deleteSelectedAnnotation() {
-        commitPendingOpacityChangeIfNeeded()
-        guard activeTextField == nil, let id = selectedAnnotationID else { return }
-        if history.remove(id: id) {
-            selectedAnnotationID = nil
-            syncSessionHistoryState()
-            sessionNotifyAnnotationsChanged()
-        }
-    }
 }

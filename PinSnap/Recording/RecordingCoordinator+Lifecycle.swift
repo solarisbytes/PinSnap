@@ -46,7 +46,7 @@ extension RecordingCoordinator {
         activeConfiguration = nil
         recordingStartedClock = nil
         zeroFrameInterruption = nil
-        pendingPanel?.complete(nil)
+        pendingPanel?.complete(nil, closePanel: true)
         pendingPanel = nil
     }
 
